@@ -169,7 +169,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         if proxy.isSecureTextEntry == true { inputType = 0x81 }
         let before = proxy.documentContextBeforeInput ?? ""
-        return ["before": String(before.suffix(200)), "inputType": inputType]
+        // Cursor no meio de uma palavra: a correção troca a palavra inteira (antes + depois)
+        let after = proxy.documentContextAfterInput ?? ""
+        return ["before": String(before.suffix(200)), "after": String(after.prefix(60)), "inputType": inputType]
     }
 
     /// Troca os `count` caracteres antes do cursor por `text` (sugestões).

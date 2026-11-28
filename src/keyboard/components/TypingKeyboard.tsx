@@ -279,6 +279,8 @@ export interface TextSink {
   getInputContext(): Promise<InputContext>;
   /** Anda com o cursor (negativo = para a esquerda), em caracteres. */
   moveCursor?(offset: number): Promise<boolean>;
+  /** Campo do próprio teclado: avisa quando o cursor muda por fora (toque entre as letras, colar). */
+  onSelectionChange?(cb: () => void): () => void;
 }
 
 interface Props {
@@ -397,7 +399,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       suggestionBar.current?.show([]);
       return;
     }
-    const word = context.currentWord();
+    // Cursor no meio de uma palavra ("pala|vra"): as sugestões são para a palavra inteira
+    const word = context.currentWord() + context.wordTail();
     const prev = context.previousWord();
     const contextWords = context.previousWords(CONTEXT_WORDS);
     const recent = context.recentWords(RECENT_WORDS);
@@ -418,7 +421,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     if (needsFullSuggest(word, prev, contextWords)) {
       fullTimer.current = setTimeout(() => {
         fullTimer.current = null;
-        if (context.currentWord() === word) show(suggest(word, 3, prev, false, contextWords, recent));
+        if (context.currentWord() + context.wordTail() === word) show(suggest(word, 3, prev, false, contextWords, recent));
       }, 0);
     }
   };
@@ -436,6 +439,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     if (!context.allowsAutoCorrect() || modeRef.current !== 'alpha') return false;
     const word = context.currentWord();
     if (!word) return false;
+    // Espaço no meio de uma palavra: a pessoa está separando, não terminando a palavra
+    if (context.wordTail()) return false;
     const prev = context.previousWord();
     // Mantida pela pessoa, ou com maiúscula no meio da frase (nome, apelido): fica como está
     if (keepAsTyped.current.has(word.toLowerCase()) || (word[0] !== word[0].toLowerCase() && !context.wordStartsSentence())) {
@@ -494,8 +499,14 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   // Contexto do campo: ao abrir, ao trocar de campo e quando o cursor muda por fora
   useEffect(() => {
     context.reset();
-    // Campo do próprio teclado: o texto só muda por aqui, não há o que vigiar
-    if (internal) return () => context.dispose();
+    // Campo do próprio teclado: só o cursor muda por fora (toque entre as letras, colar)
+    if (internal) {
+      const off = out.current.onSelectionChange?.(() => context.onSelectionChange({}));
+      return () => {
+        off?.();
+        context.dispose();
+      };
+    }
     const offShow = KeyboardBridge.onKeyboardShow(e => {
       context.reset();
       setEmojiOpen(false);
@@ -632,8 +643,10 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
           autoSpace.current = false;
           lastFix.current = null;
           out.current.sendEnter();
-          // No formulário, ↵ passa para o próximo campo (o texto não ganha quebra)
+          // No formulário, o campo decide: texto longo (descrição) pula linha; os outros
+          // passam ao próximo campo. O contexto relê o campo para saber o que aconteceu
           if (!internal) context.insert('\n');
+          else context.resync();
           // Enter: se estava em símbolos, volta para letras
           if (modeRef.current === 'symbols') setMode('alpha');
           refresh.current();
@@ -730,16 +743,35 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       } else if (item.literal || !word) {
         // Manter o que foi digitado (e não corrigir mais essa palavra). Escolher
         // a palavra "entre aspas" é um pedido claro: aprende na hora
+        const tail = word ? context.wordTail() : '';
         if (word) {
-          keepAsTyped.current.add(word.toLowerCase());
-          learn(word, prev, item.correct ? 1 : LEARN_EXPLICIT);
+          keepAsTyped.current.add((word + tail).toLowerCase());
+          learn(word + tail, prev, item.correct ? 1 : LEARN_EXPLICIT);
         }
-        out.current.insertText(' ');
-        context.insert(' ');
+        if (tail && out.current.moveCursor) {
+          // Cursor no meio da palavra: só vai para o fim dela (não parte a palavra com um espaço)
+          out.current.moveCursor(Array.from(tail).length).catch(() => {});
+        } else {
+          out.current.insertText(' ');
+          context.insert(' ');
+        }
       } else {
         learn(item.text, prev);
-        out.current.replaceTextBeforeCursor(word.length, `${item.text} `);
-        context.replace(word.length, `${item.text} `);
+        const tail = context.wordTail();
+        if (tail && out.current.moveCursor) {
+          // Cursor no meio da palavra: vai para o fim dela e troca a palavra toda
+          // (sem espaço novo: depois dela já vem o resto do texto)
+          const sink = out.current;
+          sink
+            .moveCursor!(Array.from(tail).length)
+            .then(() => sink.replaceTextBeforeCursor(word.length + tail.length, item.text))
+            .catch(() => {});
+          context.dropTail(tail.length);
+          context.replace(word.length, item.text);
+        } else {
+          out.current.replaceTextBeforeCursor(word.length, `${item.text} `);
+          context.replace(word.length, `${item.text} `);
+        }
       }
       autoSpace.current = true;
       lastSpaceAt.current = 0;

@@ -567,11 +567,11 @@ function LeadForm({
                   <Text style={styles.countryDial}>+{country.dial}</Text>
                 </Pressable>
                 <View style={styles.flex}>
-                  <KeyboardFormField spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} />
+                  <KeyboardFormField spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
                 </View>
               </View>
             ) : (
-              <KeyboardFormField spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} />
+              <KeyboardFormField spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
             )}
             {/* O número vira o link da conversa */}
             {f.key === 'phone' && form.values.phone.trim() ? (
@@ -593,7 +593,7 @@ function LeadForm({
                 spec={NEW_TAG_FIELD}
                 value={form.values.newTag ?? ''}
                 active={form.active === 'newTag'}
-                onPress={() => form.setActive('newTag')}
+                onPress={() => form.setActive('newTag')} {...form.caretProps('newTag')}
               />
             </View>
             <ActionButton testID="tag-add" icon="check" label={t('Adicionar')} onPress={confirmTag} />

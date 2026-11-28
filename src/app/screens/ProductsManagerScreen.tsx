@@ -262,9 +262,11 @@ export function ProductsManagerScreen({ onBack }: { onBack?: () => void } = {}) 
       />
       <Text style={styles.label}>{t('Descrição (opcional)')}</Text>
       <TextInput
-        style={styles.input}
+        style={[styles.input, styles.textArea]}
         placeholder={segment.examples.folderDescription}
         placeholderTextColor={colors.textMuted}
+        // Descrição: ↵ pula linha (como na descrição do produto)
+        multiline
         value={form.description}
         onChangeText={description => setFolderForm({ ...form, description })}
       />

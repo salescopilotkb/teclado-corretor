@@ -357,7 +357,7 @@ function TextForm({ item, onCancel, onSaved, onDelete }: FormProps<TextShortcut>
       deleteMessage={t('Excluir "{name}" do app e do teclado?', { name: item?.title ?? '' })}
       keys={<KeyboardFormKeys sink={form.sink} activeKey={form.active} spec={active} />}>
       {TEXT_FIELDS.map(f => (
-        <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} />
+        <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
       ))}
       <Text style={styles.hint}>{t('Variáveis: {{nome}}, {{empresa}} e {{telefone}} são trocadas pelos dados do seu perfil.')}</Text>
     </FormShell>
@@ -389,7 +389,7 @@ function LinkForm({ item, onCancel, onSaved, onDelete }: FormProps<LinkShortcut>
       deleteMessage={t('Excluir "{name}" do app e do teclado?', { name: item?.title ?? '' })}
       keys={<KeyboardFormKeys sink={form.sink} activeKey={form.active} spec={active} />}>
       {LINK_FIELDS.map(f => (
-        <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} />
+        <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
       ))}
     </FormShell>
   );
@@ -486,7 +486,7 @@ function AudioForm({ item, onCancel, onSaved, onDelete }: FormProps<AudioShortcu
       onDelete={onDelete}
       deleteMessage={t('Excluir "{name}" do app e do teclado?', { name: item?.title ?? '' })}
       keys={<KeyboardFormKeys sink={form.sink} activeKey={form.active} spec={AUDIO_FIELDS[0]} />}>
-      <KeyboardFormField spec={AUDIO_FIELDS[0]} value={form.values.title ?? ''} active onPress={() => form.setActive('title')} />
+      <KeyboardFormField spec={AUDIO_FIELDS[0]} value={form.values.title ?? ''} active onPress={() => form.setActive('title')} {...form.caretProps('title')} />
 
       <Text style={styles.section}>{t('Áudio')}</Text>
       {recording ? (

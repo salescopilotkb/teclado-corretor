@@ -93,6 +93,8 @@ export type ShareResult = 'direct' | 'chooser' | 'copied';
 export interface InputContext {
   before: string;
   inputType: number;
+  /** Texto logo depois do cursor (cursor no meio de uma palavra: a correção troca a palavra inteira). */
+  after?: string;
 }
 
 /** Cursor mudou de lugar (no iOS vem sem posição). */

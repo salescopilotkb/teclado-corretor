@@ -316,7 +316,7 @@ function AgendaForm({
           onChange={setKind}
         />
         {AGENDA_FIELDS.map(f => (
-          <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} />
+          <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
         ))}
 
         {/* Dia: setas para trocar sem abrir outro calendário */}

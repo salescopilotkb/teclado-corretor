@@ -33,6 +33,8 @@ export type MicPermission = 'granted' | 'denied' | 'blocked';
 export interface InputContext {
   before: string;
   inputType: number;
+  /** Texto logo depois do cursor (correção da palavra inteira). */
+  after?: string;
 }
 
 export interface SelectionChangeEvent {
@@ -48,6 +50,8 @@ export interface WebKeyboardTarget {
   enter(): void;
   /** Texto antes do cursor no campo de teste. */
   textBeforeCursor(): string;
+  /** Texto depois do cursor (a correção troca a palavra inteira com o cursor no meio dela). */
+  textAfterCursor?(): string;
   /** Anda com o cursor (negativo = para a esquerda), em caracteres. */
   moveCursor?(offset: number): boolean;
   /** Envia fotos/vídeos na conversa de teste (com legenda embaixo, como no WhatsApp). */
@@ -131,6 +135,7 @@ export const KeyboardBridge = {
   },
   getInputContext: async (): Promise<InputContext> => ({
     before: target ? target.textBeforeCursor().slice(-200) : '',
+    after: target?.textAfterCursor ? target.textAfterCursor().slice(0, 60) : '',
     inputType: 1,
   }),
   replaceTextBeforeCursor: async (count: number, text: string) => {

@@ -514,6 +514,8 @@ class CustomKeyboardService : InputMethodService() {
         val map = Arguments.createMap()
         val ic = currentInputConnection
         map.putString("before", ic?.getTextBeforeCursor(200, 0)?.toString() ?: "")
+        // Cursor no meio de uma palavra: a correção troca a palavra inteira (antes + depois)
+        map.putString("after", ic?.getTextAfterCursor(60, 0)?.toString() ?: "")
         map.putInt("inputType", currentInputEditorInfo?.inputType ?: 0)
         return map
     }

@@ -548,7 +548,7 @@ function ProductForm({
 
   const field = (key: string) => {
     const spec = fields.find(f => f.key === key)!;
-    return <KeyboardFormField key={key} spec={spec} value={form.values[key] ?? ''} active={form.active === key} onPress={() => form.setActive(key)} />;
+    return <KeyboardFormField key={key} spec={spec} value={form.values[key] ?? ''} active={form.active === key} onPress={() => form.setActive(key)} {...form.caretProps(key)} />;
   };
 
   const pickImage = (source: KeyboardPickSource) => {
@@ -680,7 +680,7 @@ function ProductForm({
 
 const FOLDER_FIELDS: FormFieldSpec[] = [
   { key: 'name', label: 'Nome da pasta', placeholder: 'Toque e digite' },
-  { key: 'description', label: 'Descrição', placeholder: 'Opcional' },
+  { key: 'description', label: 'Descrição', placeholder: 'Opcional', kind: 'multiline' },
 ];
 
 function FolderForm({
@@ -713,7 +713,7 @@ function FolderForm({
       />
       <ScrollView style={styles.flex} contentContainerStyle={styles.form} keyboardShouldPersistTaps="always">
         {FOLDER_FIELDS.map(f => (
-          <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} />
+          <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
         ))}
         {folder &&
           (confirming ? (

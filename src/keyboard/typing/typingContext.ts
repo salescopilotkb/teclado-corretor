@@ -89,6 +89,24 @@ export class TypingContext {
     private readonly readContext: () => Promise<InputContext> = () => KeyboardBridge.getInputContext(),
   ) {}
 
+  /** Texto logo depois do cursor (relido do campo; digitar no cursor não muda). */
+  private after = '';
+
+  /**
+   * Cursor no meio de uma palavra: as letras dela que ficam DEPOIS do cursor
+   * ("pala|vra" → "vra"). A correção e as sugestões usam a palavra inteira.
+   */
+  wordTail(): string {
+    if (!this.currentWord()) return '';
+    const m = /^[A-Za-zÀ-ÖØ-öø-ÿ'’-]+/.exec(this.after);
+    return m ? m[0] : '';
+  }
+
+  /** A sugestão trocou a palavra inteira: o rabo dela saiu de depois do cursor. */
+  dropTail(count: number) {
+    this.after = this.after.slice(count);
+  }
+
   /** Palavra que está sendo digitada (letras logo antes do cursor). */
   currentWord(): string {
     let i = this.before.length;
@@ -235,6 +253,7 @@ export class TypingContext {
         // Digitou enquanto a resposta vinha: a cópia local é mais nova
         if (this.version !== asked) return;
         this.before = (ctx.before ?? '').slice(-MAX_CONTEXT);
+        this.after = ctx.after ?? '';
         this.inputType = ctx.inputType ?? CLASS_TEXT;
         this.onChange();
       })
@@ -244,6 +263,7 @@ export class TypingContext {
   /** Campo novo (o teclado abriu): esquece o que sabia do campo anterior. */
   reset() {
     this.before = '';
+    this.after = '';
     this.cursor = null;
     this.expected = [];
     this.version++;

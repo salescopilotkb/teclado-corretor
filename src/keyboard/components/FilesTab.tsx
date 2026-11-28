@@ -879,7 +879,7 @@ function NameForm({
     <View style={styles.flex}>
       <Header title={title} onBack={onCancel} actionLabel={t('Salvar')} onAction={() => name && onSave(name)} disabled={!name} />
       <View style={styles.form}>
-        <KeyboardFormField spec={fields[0]} value={form.values.name ?? ''} active onPress={() => form.setActive('name')} />
+        <KeyboardFormField spec={fields[0]} value={form.values.name ?? ''} active onPress={() => form.setActive('name')} {...form.caretProps('name')} />
       </View>
       <View style={styles.flex} />
       <KeyboardFormKeys sink={form.sink} activeKey={form.active} />

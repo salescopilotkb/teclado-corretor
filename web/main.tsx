@@ -186,6 +186,9 @@ function Chat({ visible }: { visible: boolean }) {
         textBeforeCursor() {
           return draftRef.current.slice(0, Math.min(caret.current, draftRef.current.length));
         },
+        textAfterCursor() {
+          return draftRef.current.slice(Math.min(caret.current, draftRef.current.length));
+        },
         // Espaço arrastado: anda caractere por caractere (emoji inteiro)
         moveCursor(offset) {
           const v = draftRef.current;
