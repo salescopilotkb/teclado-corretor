@@ -54,6 +54,7 @@ export interface WebKeyboardTarget {
   textAfterCursor?(): string;
   /** Anda com o cursor (negativo = para a esquerda), em caracteres. */
   moveCursor?(offset: number): boolean;
+  moveCursorLines?(lines: number): boolean;
   /** Envia fotos/vídeos na conversa de teste (com legenda embaixo, como no WhatsApp). */
   sendMedia?(urls: string[], caption?: string): void;
 }
@@ -145,6 +146,11 @@ export const KeyboardBridge = {
     return true;
   },
   /** Espaço arrastado: anda com o cursor no campo de teste. */
+  moveCursorLines: async (lines: number) => {
+    const ok = target?.moveCursorLines?.(lines) ?? false;
+    if (ok) selectionListeners.forEach(cb => cb({}));
+    return ok;
+  },
   moveCursor: async (offset: number) => {
     const ok = target?.moveCursor?.(offset) ?? false;
     if (ok) selectionListeners.forEach(cb => cb({}));
@@ -166,6 +172,10 @@ export const KeyboardBridge = {
     return !!customHeightHandler;
   },
   getKeyboardHeights: async (): Promise<KeyboardHeights> => heightsProvider?.() ?? { normal: 350, max: 700 },
+  /** Modo cursor: toque duplo, no navegador do celular (no computador não faz nada). */
+  hapticCursorMode: () => {
+    (globalThis as { navigator?: { vibrate?: (p: number[]) => boolean } }).navigator?.vibrate?.([15, 60, 35]);
+  },
   /** No navegador do celular, a vibração da página (no computador não faz nada). */
   hapticLongPress: () => {
     (globalThis as { navigator?: { vibrate?: (ms: number) => boolean } }).navigator?.vibrate?.(30);

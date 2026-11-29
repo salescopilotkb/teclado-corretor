@@ -73,6 +73,9 @@ const r2Unavailable = (r: { ok: false; status: number; error: string }) =>
 // ── Envio de arquivo ───────────────────────────────────────────────────────
 
 /** O arquivo do aparelho como Blob (no navegador ele já vem pronto). */
+/** Envio sem andar nada por este tempo: desiste (internet caiu no meio). */
+const STALL_MS = 45_000;
+
 async function blobOf(media: LocalMedia): Promise<Blob> {
   if (media.file) return media.file;
   const res = await fetch(media.uri);
@@ -113,7 +116,10 @@ export async function uploadToLocker(media: LocalMedia, onProgress?: (fraction: 
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', reply.data.uploadUrl);
     xhr.setRequestHeader('Content-Type', mime);
+    // Parado (nenhum byte por STALL_MS): desiste e libera os botões, em vez de esperar 10 min
+    let lastMove = Date.now();
     xhr.upload.onprogress = e => {
+      lastMove = Date.now();
       if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
     };
     xhr.onload = () => {
@@ -127,6 +133,13 @@ export async function uploadToLocker(media: LocalMedia, onProgress?: (fraction: 
     xhr.onerror = () => reject(new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.')));
     xhr.ontimeout = () => reject(new UploadError(t('O envio demorou demais. Tente de novo com uma conexão melhor.')));
     xhr.timeout = 10 * 60 * 1000;
+    const watch = setInterval(() => {
+      if (Date.now() - lastMove < STALL_MS) return;
+      clearInterval(watch);
+      xhr.abort();
+      reject(new UploadError(t('O envio parou (internet fraca ou instável). Tente de novo.')));
+    }, 5000);
+    xhr.onloadend = () => clearInterval(watch);
     xhr.send(blob);
   });
 
@@ -167,6 +180,7 @@ interface FolderRow {
   created_at: string;
   visibility?: FileFolder['visibility'];
   share_token?: string;
+  cover_url?: string | null;
 }
 
 interface FileRow {
@@ -197,6 +211,8 @@ const folderRow = (f: FileFolder): FolderRow => ({
   name: f.name,
   created_at: f.createdAt,
   ...(f.visibility ? { visibility: f.visibility } : {}),
+  // Capa: só vai quando a pessoa escolheu ou tirou (banco sem a coluna não quebra a pasta)
+  ...(f.coverUrl !== undefined ? { cover_url: f.coverUrl || null } : {}),
   ...keyboardFields(f),
 });
 
@@ -237,6 +253,7 @@ const folderFrom = (r: FolderRow): FileFolder => ({
   shareToken: r.share_token || undefined,
   inKeyboard: r.in_keyboard ?? true,
   position: positionOf(r.position ?? 0),
+  ...(r.cover_url ? { coverUrl: r.cover_url } : {}),
 });
 
 /** 0 é a posição padrão do banco (nunca reordenado): no app, sem posição. As escolhidas começam em 1. */
@@ -322,6 +339,34 @@ function scheduleFlush() {
 const missingTable = (error: { code?: string; message?: string }) =>
   error.code === '42P01' || error.code === 'PGRST205' || /does not exist|could not find the table/i.test(error.message ?? '');
 
+/**
+ * O banco recusou a mudança por um motivo que não passa com o tempo: limite do plano,
+ * pasta/arquivo de referência que não existe, valor inválido, coluna que não existe.
+ * Erros sem código (sem internet) ou do servidor (5xx, 401, 429) voltam a tentar.
+ */
+function refusedForGood(result: { error: { code?: string; message?: string } | null; status?: number }): boolean {
+  const err = result.error;
+  if (!err) return false;
+  if (/^plan_limit:/.test(err.message ?? '')) return true;
+  const status = result.status ?? 0;
+  if (!status || status >= 500 || status === 401 || status === 408 || status === 429) return false;
+  // 23xxx: regra do banco (chave estrangeira, único, obrigatório); 22xxx: valor inválido;
+  // PGRST1xx/2xx: pedido que o PostgREST nunca vai aceitar; 42501: sem permissão (RLS)
+  return /^(23|22|PGRST[12]|42501|42703)/.test(err.code ?? '') || status === 400 || status === 403 || status === 409;
+}
+
+/** Guarda as últimas recusas (para entender um problema de sincronização sem o celular). */
+const REFUSED_KEY = 'locker.refused';
+function rememberRefusal(op: Op, err: { code?: string; message?: string }) {
+  try {
+    const list = JSON.parse(storage.getString(REFUSED_KEY) ?? '[]') as unknown[];
+    const entry = { at: new Date().toISOString(), kind: op.kind, id: op.id, code: err.code ?? '', message: (err.message ?? '').slice(0, 200) };
+    storage.set(REFUSED_KEY, JSON.stringify([...list, entry].slice(-20)));
+  } catch {
+    // diagnóstico só: nunca atrapalha a fila
+  }
+}
+
 let installed: boolean | null = null;
 let flushing: Promise<boolean> | null = null;
 
@@ -342,7 +387,7 @@ async function doFlush(): Promise<boolean> {
   let ops = readPending();
   while (ops.length) {
     const op = ops[0];
-    const result =
+    let result =
       op.kind === 'folder'
         ? await supabase.from('locker_folders').upsert(op.row)
         : op.kind === 'file'
@@ -350,11 +395,20 @@ async function doFlush(): Promise<boolean> {
           : op.kind === 'deleteFolder'
             ? await supabase.from('locker_folders').delete().eq('id', op.id)
             : await supabase.from('locker_files').delete().eq('id', op.id);
+    // Banco sem a coluna da capa (supabase/locker-cover.sql não rodou): a pasta sobe sem ela
+    if (result.error && op.kind === 'folder' && 'cover_url' in op.row && /cover_url/i.test(result.error.message ?? '')) {
+      const { cover_url: _cover, ...rest } = op.row;
+      result = await supabase.from('locker_folders').upsert(rest);
+    }
     if (result.error) {
       if (missingTable(result.error)) installed = false;
-      // Recusado pelo plano (supabase/plans.sql): tentar de novo não adianta. Sai da
-      // fila e fica só no aparelho; o resto da fila continua subindo
-      if (!/^plan_limit:/.test(result.error.message ?? '')) return false; // sem internet ou Locker não instalado: tenta de novo depois
+      // Sem internet, sessão vencida, servidor fora ou Locker não instalado: tenta de novo
+      // depois, na mesma ordem. Recusado DE VEZ pelo banco (limite do plano, pasta que não
+      // existe lá, dado inválido): sai da fila e fica só no aparelho. Antes, uma recusa
+      // assim travava a fila para sempre: nada mais subia (arquivos novos, pasta virando
+      // "só com o link"), e o link mandado ao cliente abria como "desativado".
+      if (!refusedForGood(result)) return false;
+      rememberRefusal(op, result.error);
     }
     // Tira da fila o que subiu (outra mudança pode ter entrado enquanto isso)
     ops = readPending().filter(o => o !== op && !(o.kind === op.kind && o.id === op.id && JSON.stringify(o) === JSON.stringify(op)));
@@ -450,8 +504,17 @@ async function doPull(): Promise<void> {
   const ownerId = await lockerOwner(userId);
   if (!ownerId) return;
 
+  const FOLDER_COLS = 'id, parent_id, name, position, in_keyboard, created_at, visibility, share_token';
+  const readFolders = async () => {
+    const withCover = await supabase.from('locker_folders').select(`${FOLDER_COLS}, cover_url`).eq('user_id', ownerId).is('trashed_at', null);
+    // Banco sem a coluna da capa ainda: lê sem ela
+    if (withCover.error && /cover_url/i.test(withCover.error.message ?? '')) {
+      return supabase.from('locker_folders').select(FOLDER_COLS).eq('user_id', ownerId).is('trashed_at', null);
+    }
+    return withCover;
+  };
   const [folders, files] = await Promise.all([
-    supabase.from('locker_folders').select('id, parent_id, name, position, in_keyboard, created_at, visibility, share_token').eq('user_id', ownerId).is('trashed_at', null),
+    readFolders(),
     supabase.from('locker_files').select('id, folder_id, name, kind, mime, size_bytes, storage, object_key, url, duration, position, in_keyboard, created_at, share_token').eq('user_id', ownerId).is('trashed_at', null),
   ]);
   const error = folders.error ?? files.error;

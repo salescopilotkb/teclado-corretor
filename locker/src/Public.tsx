@@ -23,7 +23,9 @@ export function publicRoute(): { kind: 'f' | 'd'; token: string } | null {
 
 type PublicFileInfo = { name: string; kind: string; mime: string; size: number; createdAt: string; url: string; download: string };
 type PublicFolderInfo = {
-  folder: { id: string; name: string; root: { name: string } };
+  folder: { id: string; name: string; root: { name: string }; cover?: string | null };
+  /** Quem compartilhou: nome (do negócio) e foto de perfil. */
+  owner?: { name: string; avatar: string | null } | null;
   path: Array<{ id: string; name: string }>;
   folders: Array<{ id: string; name: string }>;
   files: Array<PublicFileInfo & { link: string }>;
@@ -93,19 +95,59 @@ export function PublicPage({ route }: { route: { kind: 'f' | 'd'; token: string 
 // -----------------------------------------------------------------------------
 // Moldura: marca KEYCON em cima, o conteúdo, e o convite discreto embaixo
 // -----------------------------------------------------------------------------
-function Shell({ title, actions, children, toast }: { title?: string; actions?: React.ReactNode; children: React.ReactNode; toast?: string }) {
+function Shell({
+  title,
+  actions,
+  children,
+  toast,
+  cover,
+  avatar,
+  owner,
+}: {
+  title?: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+  toast?: string;
+  /** Capa da pasta (formato das capas do Facebook). */
+  cover?: string | null;
+  /** Foto de perfil de quem compartilhou: no lugar do ícone do KEYCON. */
+  avatar?: string | null;
+  owner?: string;
+}) {
+  const mark = avatar ? (
+    <img className="pub-avatar" src={avatar} alt={owner ?? ''} width={40} height={40} />
+  ) : (
+    <a className="brand" href="https://keyconapp.com" target="_blank" rel="noreferrer">
+      <img src="/k-mark.png" alt="" width={32} height={32} />
+      <span>Locker</span>
+    </a>
+  );
   return (
     <div className="pub">
-      <header className="pub-top">
-        <a className="brand" href="https://keyconapp.com" target="_blank" rel="noreferrer">
-          <img src="/k-mark.png" alt="" width={32} height={32} />
-          <span>Locker</span>
-        </a>
-        {title ? <h1 className="pub-title">{title}</h1> : <span className="pub-title" />}
-        <div className="pub-actions">
-          {actions}
-        </div>
-      </header>
+      {cover ? (
+        // Capa no topo: a imagem, uma camada preta em degradê (da esquerda para a
+        // direita) para o nome e a foto aparecerem mesmo numa imagem clara
+        <header className="pub-cover">
+          <img className="pub-cover-img" src={cover} alt="" />
+          <div className="pub-cover-shade" />
+          <div className="pub-cover-content">
+            {mark}
+            <div className="pub-cover-text">
+              {title ? <h1 className="pub-cover-title">{title}</h1> : null}
+              {owner ? <span className="pub-cover-owner">{owner}</span> : null}
+            </div>
+          </div>
+          <div className="pub-actions pub-cover-actions">{actions}</div>
+        </header>
+      ) : (
+        <header className="pub-top">
+          {mark}
+          {title ? <h1 className="pub-title">{title}</h1> : <span className="pub-title" />}
+          <div className="pub-actions">
+            {actions}
+          </div>
+        </header>
+      )}
       <main className="pub-main">{children}</main>
       <footer className="pub-foot muted">
         <LanguagePicker compact />
@@ -278,6 +320,9 @@ function PublicFolder({ token }: { token: string }) {
   return (
     <Shell
       title={data.folder.root.name}
+      cover={data.folder.cover}
+      avatar={data.owner?.avatar}
+      owner={data.owner?.name}
       toast={toast}
       actions={
         <button className="icon-btn" aria-label={t('Copiar link')} title={t('Copiar link')} onClick={() => copy(lockerLink('d', token), setToast)}>

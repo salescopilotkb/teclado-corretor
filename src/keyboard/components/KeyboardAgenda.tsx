@@ -1,9 +1,11 @@
 import { t } from '../../i18n';
 /**
- * Agenda no teclado expandido: calendário do mês e, embaixo, as reuniões e tarefas
- * (em abas, reuniões primeiro) do mês inteiro. Tocar num dia mostra só as daquele dia; "Mês" volta
- * para o mês todo. Cadastro de reunião ou tarefa. Grava no mesmo lugar que a
- * Agenda do app.
+ * Agenda no teclado expandido: calendário do mês e, embaixo, as abas Mês, Reuniões e
+ * Tarefas. "Mês" mostra tudo do mês; Reuniões e Tarefas mostram as do dia tocado (ou
+ * do mês, sem dia escolhido). Cadastro de reunião ou tarefa: cliente no topo (com
+ * "Novo", que abre o cadastro do CRM e volta com o cliente escolhido), título,
+ * WhatsApp (só com cliente), assunto, a mensagem para o cliente, dia e horário. Grava
+ * no mesmo lugar que a Agenda do app.
  */
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
@@ -38,11 +40,27 @@ interface Props {
   onInsert: (text: string) => void;
   onClose: () => void;
   onChanged: () => void;
-  /** Veio do CRM ("Agendar"): abre direto o cadastro com o cliente. */
+  /** Veio do CRM ("Agendar" ou o "Novo" do cadastro): abre o cadastro com o cliente. */
   presetClient?: CRMLead | null;
+  /** "Novo" cliente no cadastro: abre o cadastro do CRM (e volta para cá depois). */
+  onNewClient?: () => void;
   /** A gaveta foi puxada para baixo: volta ao teclado de letras. */
   onCollapse?: () => void;
 }
+
+/**
+ * Cadastro guardado enquanto a pessoa cria o cliente no CRM ("Novo"): ao voltar, o
+ * compromisso continua como estava, já com o cliente novo escolhido.
+ */
+interface AgendaDraft {
+  item: ScheduleItem | null;
+  kind: AgendaKind;
+  date: string;
+  time: string;
+  clientId: string;
+  values: Record<string, string>;
+}
+let agendaDraft: AgendaDraft | null = null;
 
 /** Dia do mês visto para um compromisso novo (hoje, se for o mês de hoje; senão o dia 1). */
 function newItemDate(view: CalendarMonth): string {
@@ -51,19 +69,29 @@ function newItemDate(view: CalendarMonth): string {
   return today.startsWith(first.slice(0, 8)) ? today : first;
 }
 
-export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onChanged, presetClient, onCollapse }: Props) {
+/** O que vai para o cliente: a mensagem escrita para o compromisso ou, sem ela, a confirmação. */
+const messageFor = (item: ScheduleItem) => item.message?.trim() || confirmationMessage(item);
+
+export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onChanged, presetClient, onNewClient, onCollapse }: Props) {
   // null = o mês inteiro (ao abrir a aba); um dia = só os compromissos dele
   const [day, setDay] = useState<string | null>(null);
   const [view, setView] = useState(() => monthOf(todayISO()));
-  const [form, setForm] = useState<{ item: ScheduleItem | null } | null>(() => (presetClient ? { item: null } : null));
+  // Volta do CRM com um cadastro guardado: reabre ele
+  const [form, setForm] = useState<{ item: ScheduleItem | null } | null>(() =>
+    agendaDraft ? { item: agendaDraft.item } : presetClient ? { item: null } : null,
+  );
 
   if (form) {
+    const draft = agendaDraft;
+    agendaDraft = null;
     return (
       <AgendaForm
         item={form.item}
-        date={form.item?.date ?? day ?? newItemDate(view)}
+        date={draft?.date ?? form.item?.date ?? day ?? newItemDate(view)}
         leads={leads || []}
-        presetClient={form.item ? null : presetClient ?? null}
+        presetClient={form.item && !draft ? null : presetClient ?? null}
+        draft={draft}
+        onNewClient={onNewClient}
         onCancel={() => setForm(null)}
         onDeleted={() => {
           onChanged();
@@ -84,30 +112,32 @@ export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onC
   return (
     <View style={{ flex: 1 }}>
       {onCollapse && <ResizeHandle id="agenda" mode="drawer" onCollapse={onCollapse} />}
-    <AgendaCalendar
-      agenda={agenda || []}
-      leads={leads || []}
-      day={day}
-      onSelectDay={iso => setDay(d => (d === iso ? null : iso))}
-      onMonth={() => setDay(null)}
-      view={view}
-      onViewChange={v => {
-        // Outro mês: volta para a lista do mês inteiro
-        setView(v);
-        setDay(null);
-      }}
-      onClose={onClose}
-      onNew={() => setForm({ item: null })}
-      onEdit={item => setForm({ item })}
-      onToggle={item => {
-        Repo.saveAgendaItem({ ...item, done: !item.done });
-        onChanged();
-      }}
-      onInsert={onInsert}
-    />
+      <AgendaCalendar
+        agenda={agenda || []}
+        leads={leads || []}
+        day={day}
+        onSelectDay={iso => setDay(d => (d === iso ? null : iso))}
+        onMonth={() => setDay(null)}
+        view={view}
+        onViewChange={v => {
+          // Outro mês: volta para a lista do mês inteiro
+          setView(v);
+          setDay(null);
+        }}
+        onClose={onClose}
+        onNew={() => setForm({ item: null })}
+        onEdit={item => setForm({ item })}
+        onToggle={item => {
+          Repo.saveAgendaItem({ ...item, done: !item.done });
+          onChanged();
+        }}
+        onInsert={onInsert}
+      />
     </View>
   );
 }
+
+type ListTab = 'month' | AgendaKind;
 
 function AgendaCalendar({
   agenda = [],
@@ -140,35 +170,45 @@ function AgendaCalendar({
   const styles = useStyles();
   const safeAgenda = agenda || [];
   const busy = useMemo(() => busyDays(safeAgenda), [safeAgenda]);
-  // Reuniões primeiro (aba aberta ao entrar), tarefas em segundo
-  const [tab, setTab] = useState<AgendaKind>('meeting');
-  // O mês inteiro ou só o dia tocado, em ordem de dia e horário (dia todo primeiro)
+  // Mês (tudo do mês), Reuniões e Tarefas (do dia tocado, ou do mês sem dia escolhido)
+  const [tab, setTab] = useState<ListTab>('month');
+  const byTime = (x: ScheduleItem, y: ScheduleItem) => x.date.localeCompare(y.date) || (x.time ?? '').localeCompare(y.time ?? '');
   const monthPrefix = `${view.year}-${String(view.month + 1).padStart(2, '0')}-`;
-  const scope = (day ? itemsOn(safeAgenda, day) : safeAgenda.filter(i => i.date.startsWith(monthPrefix))).sort(
-    (x, y) => x.date.localeCompare(y.date) || (x.time ?? '').localeCompare(y.time ?? ''),
-  );
-  const count = { task: scope.filter(i => i.kind === 'task').length, meeting: scope.filter(i => i.kind === 'meeting').length };
-  const shown = scope.filter(i => i.kind === tab);
-  const empty = day
-    ? tab === 'task'
-      ? t('Nenhuma tarefa neste dia. Toque em "Novo" para agendar.')
-      : t('Nenhuma reunião neste dia. Toque em "Novo" para agendar.')
-    : tab === 'task'
-      ? t('Nenhuma tarefa neste mês. Toque em "Novo" para agendar.')
-      : t('Nenhuma reunião neste mês. Toque em "Novo" para agendar.');
+  const monthItems = safeAgenda.filter(i => i.date.startsWith(monthPrefix)).sort(byTime);
+  const scope = (day ? itemsOn(safeAgenda, day) : monthItems).sort(byTime);
+  const count: Record<ListTab, number> = {
+    month: monthItems.length,
+    meeting: scope.filter(i => i.kind === 'meeting').length,
+    task: scope.filter(i => i.kind === 'task').length,
+  };
+  const shown = tab === 'month' ? monthItems : scope.filter(i => i.kind === tab);
+  const empty =
+    tab === 'month'
+      ? t('Nada neste mês. Toque em "Novo" para agendar.')
+      : day
+        ? tab === 'task'
+          ? t('Nenhuma tarefa neste dia. Toque em "Novo" para agendar.')
+          : t('Nenhuma reunião neste dia. Toque em "Novo" para agendar.')
+        : tab === 'task'
+          ? t('Nenhuma tarefa neste mês. Toque em "Novo" para agendar.')
+          : t('Nenhuma reunião neste mês. Toque em "Novo" para agendar.');
 
   /** WhatsApp do compromisso (o digitado ou o do cliente do CRM). */
   const phoneOf = (item: ScheduleItem) => item.clientPhone || (item.clientId ? leads.find(l => l.id === item.clientId)?.phone : undefined);
 
-  const confirmMeeting = (item: ScheduleItem) => {
-    const message = confirmationMessage(item);
+  /** Abre a conversa com a mensagem do compromisso (sem WhatsApp: a mensagem entra no campo). */
+  const sendMessage = (item: ScheduleItem) => {
+    const message = messageFor(item);
     const link = whatsappLink(phoneOf(item), message);
-    if (link) {
-      KeyboardBridge.openUrl(link).catch(() => onInsert(message));
-    } else {
-      onInsert(message);
-    }
+    if (link) KeyboardBridge.openUrl(link).catch(() => onInsert(message));
+    else onInsert(message);
   };
+
+  const TABS: Array<{ key: ListTab; label: string }> = [
+    { key: 'month', label: t('Mês') },
+    { key: 'meeting', label: t('Reuniões') },
+    { key: 'task', label: t('Tarefas') },
+  ];
 
   return (
     <View style={styles.flex}>
@@ -180,33 +220,41 @@ function AgendaCalendar({
         keyboardShouldPersistTaps="always"
         ListHeaderComponent={
           <View style={styles.calendarBox}>
-            <MonthCalendar view={view} onViewChange={onViewChange} selected={day ?? ''} onSelect={onSelectDay} busy={busy} compact />
+            <MonthCalendar
+              view={view}
+              onViewChange={onViewChange}
+              selected={day ?? ''}
+              onSelect={iso => {
+                onSelectDay(iso);
+                // Tocou num dia estando em "Mês": mostra as reuniões daquele dia
+                if (tab === 'month') setTab('meeting');
+              }}
+              busy={busy}
+              compact
+            />
             <View style={styles.scopeRow}>
               <Text style={styles.dayTitle} numberOfLines={1}>
-                {day ? formatDayLong(day) : `${monthName(view.month)} ${view.year}`}
+                {day && tab !== 'month' ? formatDayLong(day) : `${monthName(view.month)} ${view.year}`}
               </Text>
-              {/* Dia escolhido: "Mês" volta para os compromissos do mês inteiro */}
-              {day ? (
-                <Pressable testID="agenda-month" accessibilityRole="button" hitSlop={8} style={styles.monthBtn} onPress={onMonth}>
-                  <Icon name="calendario" size={14} color={colors.primaryText} />
-                  <Text style={styles.monthBtnText}>{t('Mês')}</Text>
-                </Pressable>
-              ) : null}
             </View>
-            {/* Abas: reuniões e tarefas (com quantas há no mês ou no dia) */}
+            {/* Abas: Mês, Reuniões e Tarefas (com quantas há) */}
             <View style={styles.tabs}>
-              {(['meeting', 'task'] as AgendaKind[]).map(k => {
-                const on = tab === k;
+              {TABS.map(({ key, label }) => {
+                const on = tab === key;
                 return (
                   <Pressable
-                    key={k}
-                    testID={`agenda-tab-${k}`}
+                    key={key}
+                    testID={`agenda-tab-${key}`}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
                     style={[styles.tab, on && styles.tabOn]}
-                    onPress={() => setTab(k)}>
+                    onPress={() => {
+                      setTab(key);
+                      // "Mês": o mês inteiro (sai do dia escolhido)
+                      if (key === 'month') onMonth();
+                    }}>
                     <Text style={[styles.tabText, on && styles.tabTextOn]} numberOfLines={1}>
-                      {k === 'task' ? t('Tarefas') : t('Reuniões')} ({count[k]})
+                      {label} ({count[key]})
                     </Text>
                   </Pressable>
                 );
@@ -216,53 +264,56 @@ function AgendaCalendar({
         }
         ListEmptyComponent={<Text style={styles.empty}>{empty}</Text>}
         renderItem={({ item }) => {
-          // Com WhatsApp: o ícone abre direto a conversa com a pessoa (como no CRM)
-          const chat = whatsappLink(phoneOf(item));
+          // Com WhatsApp: o ícone abre a conversa já com a mensagem do compromisso
+          const phone = phoneOf(item);
+          const chat = whatsappLink(phone);
           return (
-          <View style={[styles.item, item.done && styles.itemDone]}>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: item.done }}
-              hitSlop={8}
-              style={[styles.check, item.done && styles.checkOn]}
-              onPress={() => onToggle(item)}>
-              {item.done && <Icon name="check" size={14} color={colors.onPrimary} />}
-            </Pressable>
-            <Pressable style={styles.flex} onPress={() => onEdit(item)}>
-              <Text style={[styles.itemTitle, item.done && styles.itemTitleDone]} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text style={styles.itemMeta} numberOfLines={1}>
-                {day ? '' : `${formatDayShort(item.date)} · `}
-                {item.time ? item.time : t('Dia todo')}
-                {item.clientName ? ` · ${item.clientName}` : ''}
-                {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
-              </Text>
-              {/* O assunto embaixo do horário: para saber do que se trata */}
-              {item.notes ? (
-                <Text style={styles.itemNotes} numberOfLines={1}>
-                  {item.notes}
-                </Text>
-              ) : null}
-            </Pressable>
-            {chat ? (
+            <View style={[styles.item, item.done && styles.itemDone]}>
               <Pressable
-                testID={`agenda-${item.id}-whatsapp`}
-                accessibilityRole="link"
-                accessibilityLabel={t('Conversar no WhatsApp')}
-                hitSlop={6}
-                style={styles.chat}
-                onPress={() => KeyboardBridge.openUrl(chat).catch(() => {})}>
-                <Icon name="whatsapp" size={18} color={colors.primaryText} />
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: item.done }}
+                hitSlop={8}
+                style={[styles.check, item.done && styles.checkOn]}
+                onPress={() => onToggle(item)}>
+                {item.done && <Icon name="check" size={14} color={colors.onPrimary} />}
               </Pressable>
-            ) : null}
-            {item.kind === 'meeting' && !item.done && (
-              <Pressable accessibilityLabel={t('Enviar confirmação')} style={styles.send} onPress={() => confirmMeeting(item)}>
-                <Icon name="respostas" size={16} color={colors.primaryText} />
-                <Text style={styles.sendText}>{t('Confirmar')}</Text>
+              <Pressable style={styles.flex} onPress={() => onEdit(item)}>
+                <Text style={[styles.itemTitle, item.done && styles.itemTitleDone]} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                <Text style={styles.itemMeta} numberOfLines={1}>
+                  {day && tab !== 'month' ? '' : `${formatDayShort(item.date)} · `}
+                  {item.time ? item.time : t('Dia todo')}
+                  {tab === 'month' ? ` · ${item.kind === 'task' ? t('Tarefa') : t('Reunião')}` : ''}
+                  {item.clientName ? ` · ${item.clientName}` : ''}
+                  {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
+                </Text>
+                {/* O assunto embaixo do horário: para saber do que se trata */}
+                {item.notes ? (
+                  <Text style={styles.itemNotes} numberOfLines={1}>
+                    {item.notes}
+                  </Text>
+                ) : null}
               </Pressable>
-            )}
-          </View>
+              {chat ? (
+                <Pressable
+                  testID={`agenda-${item.id}-whatsapp`}
+                  accessibilityRole="link"
+                  accessibilityLabel={t('Conversar no WhatsApp')}
+                  hitSlop={6}
+                  style={styles.chat}
+                  onPress={() => sendMessage(item)}>
+                  <Icon name="whatsapp" size={18} color={colors.primaryText} />
+                </Pressable>
+              ) : null}
+              {/* Sem WhatsApp: a mensagem entra direto na conversa aberta */}
+              {!chat && !item.done && (item.kind === 'meeting' || item.message) ? (
+                <Pressable accessibilityLabel={t('Enviar mensagem')} style={styles.send} onPress={() => sendMessage(item)}>
+                  <Icon name="respostas" size={16} color={colors.primaryText} />
+                  <Text style={styles.sendText}>{t('Enviar')}</Text>
+                </Pressable>
+              ) : null}
+            </View>
           );
         }}
       />
@@ -270,17 +321,23 @@ function AgendaCalendar({
   );
 }
 
-const AGENDA_FIELDS: FormFieldSpec[] = [
-  { key: 'title', label: 'Título', placeholder: 'Ex.: Reunião de apresentação' },
-  { key: 'clientPhone', label: 'WhatsApp', placeholder: 'Ex.: +55 11 99999-9999', kind: 'phone' },
-  { key: 'notes', label: 'Assunto', placeholder: 'Opcional' },
-];
+const TITLE: FormFieldSpec = { key: 'title', label: 'Título', placeholder: 'Ex.: Reunião de apresentação' };
+const PHONE: FormFieldSpec = { key: 'clientPhone', label: 'WhatsApp', placeholder: 'Ex.: +55 11 99999-9999', kind: 'phone' };
+const NOTES: FormFieldSpec = { key: 'notes', label: 'Assunto', placeholder: 'Opcional' };
+const MESSAGE: FormFieldSpec = {
+  key: 'message',
+  label: 'Mensagem para o cliente (opcional)',
+  placeholder: 'O que vai no WhatsApp ao tocar em conversar',
+  kind: 'multiline',
+};
 
 function AgendaForm({
   item,
   date: initialDate,
   leads,
   presetClient,
+  draft,
+  onNewClient,
   onCancel,
   onDeleted,
   onSaved,
@@ -289,28 +346,53 @@ function AgendaForm({
   date: string;
   leads: CRMLead[];
   presetClient: CRMLead | null;
+  /** Voltou do "Novo" cliente: o cadastro como estava. */
+  draft: AgendaDraft | null;
+  onNewClient?: () => void;
   onCancel: () => void;
   onDeleted: () => void;
   onSaved: (item: ScheduleItem) => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
-  const [kind, setKind] = useState<AgendaKind>(item?.kind ?? 'meeting');
+  const [kind, setKind] = useState<AgendaKind>(draft?.kind ?? item?.kind ?? 'meeting');
   const [date, setDate] = useState(initialDate);
-  const [time, setTime] = useState<string>(item?.time ?? '');
-  const [clientId, setClientId] = useState<string>(item?.clientId ?? presetClient?.id ?? '');
+  const [time, setTime] = useState<string>(draft?.time ?? item?.time ?? '');
+  // Voltou do CRM com o cliente novo: ele já vem escolhido
+  const [clientId, setClientId] = useState<string>(presetClient?.id ?? draft?.clientId ?? item?.clientId ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const form = useKeyboardForm(AGENDA_FIELDS, {
-    title: item?.title ?? (presetClient ? t('Reunião com {clientName}', { clientName: presetClient.clientName }) : ''),
-    clientPhone: item?.clientPhone ?? presetClient?.phone ?? '',
-    notes: item?.notes ?? '',
+  const client = leads.find(l => l.id === clientId) ?? (presetClient && presetClient.id === clientId ? presetClient : undefined);
+  // WhatsApp só com cliente escolhido (ou num compromisso antigo que já tinha número)
+  const showPhone = !!client || !!item?.clientPhone || !!draft?.values.clientPhone;
+  const fields = useMemo(() => (showPhone ? [TITLE, PHONE, NOTES, MESSAGE] : [TITLE, NOTES, MESSAGE]), [showPhone]);
+  const form = useKeyboardForm(fields, {
+    // Sem título ainda e com cliente (do "Agendar" ou do "Novo"): "Reunião com Ana"
+    title: draft?.values.title || item?.title || (presetClient ? t('Reunião com {clientName}', { clientName: presetClient.clientName }) : ''),
+    clientPhone: (presetClient && presetClient.id === clientId ? presetClient.phone : undefined) ?? draft?.values.clientPhone ?? item?.clientPhone ?? '',
+    notes: draft?.values.notes ?? item?.notes ?? '',
+    message: draft?.values.message ?? item?.message ?? '',
   });
   const title = form.values.title.trim();
   const chatLink = whatsappLink(form.values.clientPhone?.trim());
 
+  const pickClient = (id: string) => {
+    // Tocar no escolhido tira a escolha (cliente é opcional)
+    const next = id === clientId ? '' : id;
+    setClientId(next);
+    const lead = leads.find(l => l.id === next);
+    // O WhatsApp vem do cliente (trocou de cliente: troca o número)
+    form.setValue('clientPhone', lead?.phone ?? '');
+    if (!next && form.active === 'clientPhone') form.setActive('title');
+  };
+
+  const newClient = () => {
+    // Guarda o cadastro como está: volta do CRM com o cliente novo já escolhido
+    agendaDraft = { item, kind, date, time, clientId, values: { ...form.values } };
+    onNewClient?.();
+  };
+
   const save = () => {
     if (!title) return;
-    const client = leads.find(l => l.id === clientId);
     onSaved({
       id: item?.id ?? newAgendaId(),
       kind,
@@ -319,31 +401,74 @@ function AgendaForm({
       time: time || undefined,
       clientId: client?.id,
       clientName: client?.clientName,
-      clientPhone: form.values.clientPhone?.trim() || client?.phone || undefined,
+      clientPhone: (showPhone ? form.values.clientPhone?.trim() : '') || client?.phone || undefined,
       // Google Meet desligado por enquanto: só preserva o link de compromissos antigos
       meetUrl: item?.meetUrl,
       notes: form.values.notes.trim() || undefined,
+      message: form.values.message?.trim() || undefined,
       done: item?.done ?? false,
     });
   };
+
+  const field = (f: FormFieldSpec) => (
+    <KeyboardFormField key={f.key} spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
+  );
 
   return (
     <View style={styles.flex}>
       <Header title={item ? t('Editar compromisso') : t('Novo compromisso')} onBack={onCancel} actionLabel={t('Salvar')} onAction={save} disabled={!title} />
       <ScrollView style={styles.flex} contentContainerStyle={styles.form} keyboardShouldPersistTaps="always">
-        <ChoiceRow
-          options={[
-            { value: 'meeting' as AgendaKind, label: t('Reunião') },
-            { value: 'task' as AgendaKind, label: t('Tarefa') },
-          ]}
-          value={kind}
-          onChange={setKind}
-        />
-        {AGENDA_FIELDS.map(f => (
-          <React.Fragment key={f.key}>
-            <KeyboardFormField spec={f} value={form.values[f.key] ?? ''} active={form.active === f.key} onPress={() => form.setActive(f.key)} {...form.caretProps(f.key)} />
+        {/* Reunião ou tarefa: em destaque, numa área à parte, no centro */}
+        <View style={styles.kindBox}>
+          {(['meeting', 'task'] as AgendaKind[]).map(k => {
+            const on = kind === k;
+            return (
+              <Pressable
+                key={k}
+                testID={`agenda-kind-${k}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                style={[styles.kind, on && styles.kindOn]}
+                onPress={() => setKind(k)}>
+                <Icon name={k === 'task' ? 'check' : 'calendario'} size={15} color={on ? colors.onPrimary : colors.textMuted} />
+                <Text style={[styles.kindText, on && styles.kindTextOn]}>{k === 'task' ? t('Tarefa') : t('Reunião')}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Cliente (opcional): "Novo" abre o cadastro do CRM; tocar no escolhido tira */}
+        <Text style={styles.section}>{t('Cliente')}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.clients}>
+          {onNewClient ? (
+            <Pressable testID="agenda-new-client" accessibilityRole="button" style={styles.newClient} onPress={newClient}>
+              <Icon name="adicionar" size={14} color={colors.onPrimary} />
+              <Text style={styles.newClientText}>{t('Novo')}</Text>
+            </Pressable>
+          ) : null}
+          {leads.map(l => {
+            const on = l.id === clientId;
+            return (
+              <Pressable
+                key={l.id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                style={[styles.clientChip, on && styles.clientChipOn]}
+                onPress={() => pickClient(l.id)}>
+                <Text style={[styles.clientText, on && styles.clientTextOn]} numberOfLines={1}>
+                  {l.clientName}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {field(TITLE)}
+        {showPhone ? (
+          <>
+            {field(PHONE)}
             {/* O número vira o link da conversa (tocar abre o WhatsApp) */}
-            {f.key === 'clientPhone' && form.values.clientPhone?.trim() ? (
+            {form.values.clientPhone?.trim() ? (
               chatLink ? (
                 <Pressable accessibilityRole="link" style={styles.chatHint} onPress={() => KeyboardBridge.openUrl(chatLink).catch(() => {})}>
                   <Icon name="whatsapp" size={14} color={colors.primaryText} />
@@ -355,8 +480,10 @@ function AgendaForm({
                 <Text style={styles.hintError}>{t('Número incompleto: inclua o DDD.')}</Text>
               )
             ) : null}
-          </React.Fragment>
-        ))}
+          </>
+        ) : null}
+        {field(NOTES)}
+        {field(MESSAGE)}
 
         {/* Dia: setas para trocar sem abrir outro calendário */}
         <View style={styles.dateRow}>
@@ -371,27 +498,8 @@ function AgendaForm({
 
         <Text style={styles.section}>{t('Horário')}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always">
-          <ChoiceRow options={[{ value: '', label: t('Dia todo') }, ...TIME_SLOTS.map(t => ({ value: t, label: t }))]} value={time} onChange={setTime} />
+          <ChoiceRow options={[{ value: '', label: t('Dia todo') }, ...TIME_SLOTS.map(s => ({ value: s, label: s }))]} value={time} onChange={setTime} />
         </ScrollView>
-
-        {leads.length > 0 && (
-          <>
-            <Text style={styles.section}>{t('Cliente')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always">
-              <ChoiceRow
-                options={[{ value: '', label: t('Nenhum') }, ...leads.map(l => ({ value: l.id, label: l.clientName }))]}
-                value={clientId}
-                onChange={newId => {
-                  setClientId(newId);
-                  if (!form.values.clientPhone) {
-                    const lead = leads.find(l => l.id === newId);
-                    if (lead?.phone) form.setValue('clientPhone', lead.phone);
-                  }
-                }}
-              />
-            </ScrollView>
-          </>
-        )}
 
         {item && (
           <Pressable
@@ -415,17 +523,7 @@ const useStyles = makeStyles(colors => ({
   list: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm },
   calendarBox: { backgroundColor: colors.surface, ...glassBorder(colors), borderRadius: radius.lg, padding: spacing.sm, marginBottom: spacing.xs },
   dayTitle: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
-  scopeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, minHeight: 32 },
-  monthBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: spacing.md,
-    minHeight: 28,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
-  },
-  monthBtnText: { fontSize: 12, fontWeight: '600', color: colors.primaryText },
+  scopeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, minHeight: 28 },
   tabs: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm, padding: 3, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
   tab: { flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   tabOn: { backgroundColor: colors.primary },
@@ -471,8 +569,50 @@ const useStyles = makeStyles(colors => ({
     backgroundColor: colors.primarySoft,
   },
   sendText: { fontSize: 12, fontWeight: '600', color: colors.primaryText },
-  form: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, gap: spacing.sm },
+  form: { paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.md, gap: spacing.sm },
   section: { fontSize: 12, fontWeight: '600', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: spacing.xs },
+  // Reunião / Tarefa: um bloco à parte, centralizado e em destaque
+  kindBox: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+    marginVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    ...glassBorder(colors),
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  kind: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.lg, minHeight: 36, borderRadius: radius.pill },
+  kindOn: { backgroundColor: colors.primary },
+  kindText: { fontSize: 14, fontWeight: '600', color: colors.textMuted },
+  kindTextOn: { color: colors.onPrimary },
+  clients: { gap: 6, alignItems: 'center', paddingRight: spacing.md },
+  newClient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+  },
+  newClientText: { fontSize: 13, fontWeight: '700', color: colors.onPrimary },
+  clientChip: {
+    minHeight: 34,
+    maxWidth: 180,
+    paddingHorizontal: spacing.md,
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+  },
+  clientChipOn: { backgroundColor: colors.primarySoft },
+  clientText: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
+  clientTextOn: { color: colors.primaryText, fontWeight: '600' },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',

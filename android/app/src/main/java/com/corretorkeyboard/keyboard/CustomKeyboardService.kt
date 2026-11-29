@@ -637,6 +637,19 @@ class CustomKeyboardService : InputMethodService() {
         return true
     }
 
+    /**
+     * Espaço arrastado para cima/baixo: sobe ou desce `lines` linhas (negativo = sobe)
+     * com as setas do sistema, que seguem as linhas como aparecem no campo (inclusive
+     * as quebradas pela largura) e mantêm a coluna.
+     */
+    fun moveCursorLines(lines: Int): Boolean {
+        currentInputConnection ?: return false
+        if (lines == 0) return true
+        val code = if (lines < 0) android.view.KeyEvent.KEYCODE_DPAD_UP else android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        repeat(kotlin.math.abs(lines)) { sendDownUpKeyEvents(code) }
+        return true
+    }
+
     /** O cursor mudou (digitação, toque no texto, colar...): o JS confere o contexto. */
     override fun onUpdateSelection(
         oldSelStart: Int, oldSelEnd: Int,
@@ -1006,6 +1019,19 @@ class CustomKeyboardService : InputMethodService() {
     fun hapticLongPress(): Boolean {
         val view = rootContainer ?: return false
         return view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+    }
+
+    /**
+     * Modo cursor ligado (espaço arrastado): um toque DUPLO ("tá-tum"), diferente da
+     * vibração das teclas e do segurar, para a pessoa sentir que pode arrastar.
+     */
+    fun hapticCursorMode(): Boolean {
+        val view = rootContainer ?: return false
+        val flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+        val first = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+        view.performHapticFeedback(first, flags)
+        mainHandler.postDelayed({ view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, flags) }, 90)
+        return true
     }
 
     fun setExpanded(value: Boolean): Boolean {

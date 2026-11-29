@@ -9,6 +9,8 @@ import { deleteUploadedMedia } from '../services/mediaUpload';
 import { Repo } from '../storage/storage';
 import type { AudioShortcut, LinkShortcut, TextShortcut } from '../types';
 import { normalizeUrl } from '../utils/formatters';
+import { cleanLabel } from '../catalog/catalog';
+import { productLink, syncShortLinks } from '../catalog/shortLinks';
 
 export type ShortcutKind = 'text' | 'audio' | 'link';
 
@@ -21,10 +23,14 @@ export function audioLink(a: AudioShortcut): string {
   return `[${tSell('Áudio')}${a.duration ? ` ${a.duration}` : ''}] ${a.title}: ${a.audioUrl}`;
 }
 
-/** O que vai para a conversa: a mensagem (se tiver) e o link. */
+/**
+ * O que vai para a conversa: o texto da pessoa em negrito na linha de cima (se tiver)
+ * e o link (o curto do KEYCON, quando já existe) sozinho na linha dele.
+ */
 export function linkMessage(l: LinkShortcut): string {
-  const message = l.message?.trim();
-  return message ? `${message} ${l.url}` : l.url;
+  const url = productLink({ datasheetUrl: l.url, shortUrl: l.shortUrl, shortFor: l.shortFor });
+  const label = cleanLabel(l.message);
+  return label ? `*${label}*\n${url}` : url;
 }
 
 export function saveTextShortcut(id: string | null, title: string, text: string): Saved<TextShortcut> {
@@ -45,8 +51,18 @@ export function saveLinkShortcut(id: string | null, title: string, url: string, 
   if (!clean) return { ok: false, error: t('O link não parece válido. Ex: https://seusite.com.br/pagina') };
   const tooMany = id ? null : limitError('link');
   if (tooMany) return { ok: false, error: tooMany };
-  const item: LinkShortcut = { id: id ?? newId('link'), title: title.trim(), url: clean, message: message.trim() || undefined };
+  const old = id ? Repo.getShortcuts().links.find(l => l.id === id) : undefined;
+  const item: LinkShortcut = {
+    // Mantém o link curto (o código vale para o atalho; trocar o link atualiza o destino)
+    ...(old ? { shortUrl: old.shortUrl, shortFor: old.shortFor } : {}),
+    id: id ?? newId('link'),
+    title: title.trim(),
+    url: clean,
+    message: cleanLabel(message),
+  };
   Repo.saveLinkShortcut(item);
+  // Link novo ou trocado: gera o link curto em segundo plano
+  syncShortLinks();
   return { ok: true, item };
 }
 

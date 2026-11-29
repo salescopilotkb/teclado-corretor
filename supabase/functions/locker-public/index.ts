@@ -85,11 +85,22 @@ Deno.serve(async req => {
   const folderToken = params.get('d');
   if (folderToken) {
     if (!TOKEN.test(folderToken)) return notFound();
-    const { data: root } = await db
+    // Com a capa (supabase/locker-cover.sql); sem a coluna ainda, sem capa
+    type RootRow = { id: string; user_id: string; name: string; visibility: string; trashed_at: string | null; cover_url?: string | null };
+    const withCover = await db
       .from('locker_folders')
-      .select('id, user_id, name, visibility, trashed_at')
+      .select('id, user_id, name, visibility, trashed_at, cover_url')
       .eq('share_token', folderToken)
       .maybeSingle();
+    const root: RootRow | null = withCover.error
+      ? ((
+          await db
+            .from('locker_folders')
+            .select('id, user_id, name, visibility, trashed_at')
+            .eq('share_token', folderToken)
+            .maybeSingle()
+        ).data as RootRow | null)
+      : (withCover.data as RootRow | null);
     if (!root || root.trashed_at || root.visibility === 'private') return notFound();
     // Pasta por link só nos planos Plus em diante: quem desceu
     // de plano ou ficou sem assinatura volta a ter a pasta privada, sem mudar nada nela
@@ -145,9 +156,22 @@ Deno.serve(async req => {
         download: await viewUrl(f, true),
       });
     }
+    // Quem compartilhou: nome e foto de perfil (no topo da página, no lugar do ícone do KEYCON)
+    const { data: owner } = await db.from('profiles').select('*').eq('id', root.user_id).maybeSingle();
+    const httpsOnly = (u: unknown) => (typeof u === 'string' && /^https:\/\//i.test(u) ? u : null);
+
     return json(
       {
-        folder: { id: current, name: trail.length ? trail[trail.length - 1].name : root.name, root: { name: root.name } },
+        folder: {
+          id: current,
+          name: trail.length ? trail[trail.length - 1].name : root.name,
+          root: { name: root.name },
+          // Capa da página (a da pasta compartilhada, também nas subpastas)
+          cover: httpsOnly((root as { cover_url?: string }).cover_url),
+        },
+        owner: owner
+          ? { name: (owner as { agency?: string; name?: string }).agency || (owner as { name?: string }).name || '', avatar: httpsOnly((owner as { avatar_url?: string }).avatar_url) }
+          : null,
         // Caminho a partir da pasta compartilhada (sem nada acima dela)
         path: trail,
         folders: folders.sort((a, b) => a.name.localeCompare(b.name)),

@@ -10,7 +10,7 @@
  * (descrição, mensagem) o ↵ pula linha.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { InputContext } from '../../native/KeyboardBridge';
 import { isLiteMode } from '../utils/idle';
@@ -21,6 +21,9 @@ import type { TextSink } from './TypingKeyboard';
 
 import { NO_AUTO_CAPS } from '../typing/typingContext';
 import { phoneInputDigits } from '../../crm/crm';
+import { caretAfterLines } from '../typing/cursorLines';
+import { FieldText } from './FieldText';
+import type { TextRange } from './FieldText';
 
 /** Tipos de campo do Android: o teclado usa para maiúscula automática e sugestões. */
 const INPUT_TYPE = {
@@ -76,11 +79,53 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
     return at === undefined ? value.length : Math.min(Math.max(at, 0), value.length);
   }, []);
 
-  const setCaretAt = useCallback((key: string, at: number | undefined) => {
-    const next = { ...caretsRef.current, [key]: at };
-    caretsRef.current = next;
-    setCarets(next);
+  /** Trecho selecionado em cada campo (2+ toques seguidos, "Selecionar tudo"). */
+  const [selections, setSelections] = useState<Record<string, TextRange | undefined>>({});
+  const selectionsRef = useRef(selections);
+  selectionsRef.current = selections;
+  const selectionOf = useCallback((key: string): TextRange | null => {
+    const s = selectionsRef.current[key];
+    const len = (valuesRef.current[key] ?? '').length;
+    if (!s) return null;
+    const start = Math.max(0, Math.min(s.start, len));
+    const end = Math.max(start, Math.min(s.end, len));
+    return end > start ? { start, end } : null;
   }, []);
+  const setSelection = useCallback((key: string, range: TextRange | null) => {
+    const next = { ...selectionsRef.current, [key]: range ?? undefined };
+    selectionsRef.current = next;
+    setSelections(next);
+  }, []);
+
+  const setCaretAt = useCallback(
+    (key: string, at: number | undefined) => {
+      // Mexeu no cursor: a seleção acaba (como num campo de verdade)
+      if (selectionsRef.current[key]) setSelection(key, null);
+      const next = { ...caretsRef.current, [key]: at };
+      caretsRef.current = next;
+      setCarets(next);
+    },
+    [setSelection],
+  );
+
+  /** Tira o trecho selecionado do texto; o cursor fica onde ele começava. true = tinha seleção. */
+  const dropSelection = useCallback(
+    (key: string): boolean => {
+      const sel = selectionOf(key);
+      if (!sel) return false;
+      const value = valuesRef.current[key] ?? '';
+      const next = { ...valuesRef.current, [key]: value.slice(0, sel.start) + value.slice(sel.end) };
+      valuesRef.current = next;
+      setValues(next);
+      setSelection(key, null);
+      const len = next[key].length;
+      const caretNext = { ...caretsRef.current, [key]: sel.start >= len ? undefined : sel.start };
+      caretsRef.current = caretNext;
+      setCarets(caretNext);
+      return true;
+    },
+    [selectionOf, setSelection],
+  );
 
   /**
    * Edita o texto antes do cursor: `fn` recebe o que vem antes e devolve o novo
@@ -89,6 +134,8 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
   const update = useCallback(
     (fn: (before: string) => string) => {
       const key = activeRef.current;
+      // Com um trecho selecionado, o que for digitado entra no lugar dele
+      dropSelection(key);
       const kind = fieldsRef.current.find(f => f.key === key)?.kind;
       const money = kind === 'money';
       const value = valuesRef.current[key] ?? '';
@@ -108,7 +155,7 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
       setValues(next);
       if (!money && !atEnd) setCaretAt(key, before.length);
     },
-    [caretOf, setCaretAt],
+    [caretOf, setCaretAt, dropSelection],
   );
 
   const sink = useMemo<TextSink>(
@@ -118,6 +165,10 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
         return true;
       },
       deleteBackward: async () => {
+        if (dropSelection(activeRef.current)) {
+          notifySelection();
+          return true;
+        }
         const had = caretOf(activeRef.current) > 0;
         update(v => Array.from(v).slice(0, -1).join(''));
         return had;
@@ -162,6 +213,16 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
         notifySelection();
         return true;
       },
+      // Espaço arrastado para cima/baixo: linha a linha (campos de várias linhas)
+      moveCursorLines: async (lines: number) => {
+        const key = activeRef.current;
+        if (fieldsRef.current.find(f => f.key === key)?.kind === 'money') return false;
+        const value = valuesRef.current[key] ?? '';
+        const at = caretAfterLines(value, caretOf(key), lines);
+        setCaretAt(key, at >= value.length ? undefined : at);
+        notifySelection();
+        return true;
+      },
       onSelectionChange: (cb: () => void) => {
         selectionListeners.current.add(cb);
         return () => {
@@ -169,7 +230,7 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
         };
       },
     }),
-    [update, caretOf, setCaretAt, notifySelection],
+    [update, caretOf, setCaretAt, notifySelection, dropSelection],
   );
 
   const setValue = useCallback(
@@ -208,6 +269,19 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
   const caretProps = useCallback(
     (key: string) => ({
       caret: activeRef.current === key ? caretOf(key) : undefined,
+      selection: activeRef.current === key ? selectionOf(key) : null,
+      /** 2+ toques seguidos (palavra, frase, tudo) ou "Selecionar tudo". */
+      onSelect: (range: TextRange) => {
+        focus(key);
+        const len = (valuesRef.current[key] ?? '').length;
+        const start = Math.max(0, Math.min(range.start, len));
+        const end = Math.max(start, Math.min(range.end, len));
+        const caretNext = { ...caretsRef.current, [key]: end >= len ? undefined : end };
+        caretsRef.current = caretNext;
+        setCarets(caretNext);
+        setSelection(key, end > start ? { start, end } : null);
+        notifySelection();
+      },
       onCaret: (at: number) => {
         const changed = activeRef.current !== key;
         focus(key);
@@ -224,7 +298,7 @@ export function useKeyboardForm(fields: FormFieldSpec[], initial: Record<string,
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [caretOf, setCaretAt, notifySelection, focus, update, carets, active],
+    [caretOf, selectionOf, setSelection, setCaretAt, notifySelection, focus, update, carets, selections, active],
   );
 
   const caret = caretOf(active);
@@ -240,55 +314,28 @@ interface FieldProps {
   caret?: number;
   /** Tocou entre as letras: o cursor vai para `at` (posição no texto). */
   onCaret?: (at: number) => void;
-  /** Segurou o campo e tocou em "Colar": o texto copiado entra no cursor. */
+  /** "Colar" no popup: o texto copiado entra no cursor (ou no lugar da seleção). */
   onPaste?: (text: string) => void;
+  /** Trecho selecionado (só no campo ativo). */
+  selection?: TextRange | null;
+  /** Selecionou um trecho (toques seguidos ou "Selecionar tudo"). */
+  onSelect?: (range: TextRange) => void;
 }
 
 /**
  * Visor de um campo: tocar escolhe o campo; tocar numa letra põe o cursor depois
  * dela; segurar mostra "Colar" (o que foi copiado no celular entra no cursor).
  */
-export function KeyboardFormField({ spec, value, active, onPress, caret, onCaret, onPaste }: FieldProps) {
+export function KeyboardFormField({ spec, value, active, onPress, caret, onCaret, onPaste, selection, onSelect }: FieldProps) {
   const styles = useStyles();
   const long = spec.kind === 'multiline';
   const formatted = !!(value && spec.format);
   const shown = formatted ? spec.format!(value) : value;
   // Valor formatado (preço, telefone com máscara): o cursor fica sempre no fim
   const editable = !!onCaret && !formatted;
-  const chars = Array.from(shown);
-  const caretChar = active ? (editable && caret !== undefined ? Array.from(value.slice(0, caret)).length : chars.length) : -1;
-
-  // Texto longo: mostra um trecho em volta do cursor (como o campo rola no celular)
-  const limit = long ? 150 : 60;
-  let start = 0;
-  let end = chars.length;
-  if (chars.length > limit) {
-    const anchor = active ? caretChar : chars.length;
-    start = Math.max(0, Math.min(anchor - Math.round(limit * 0.7), chars.length - limit));
-    end = Math.min(chars.length, start + limit);
-  }
-
-  // As letras só mudam quando o texto muda: o cursor piscando não refaz uma por uma
-  // (eram até 150 a cada meio segundo; travava em celular fraco)
-  const onCaretRef = useRef(onCaret);
-  onCaretRef.current = onCaret;
-  const nodes = useMemo(
-    () =>
-      chars.slice(start, end).map((c, j) => {
-        const i = start + j;
-        return editable ? (
-          // Toque na letra: o cursor vai para depois dela
-          <Text key={i} onPress={() => onCaretRef.current?.(chars.slice(0, i + 1).join('').length)} suppressHighlighting>
-            {c}
-          </Text>
-        ) : (
-          c
-        );
-      }),
-    // chars vem de `shown`
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shown, start, end, editable],
-  );
+  // Cursor (índice no texto mostrado): no valor formatado (preço, telefone) fica no fim
+  const caretAt = active ? (editable && caret !== undefined ? caret : shown.length) : undefined;
+  const colors = useColors();
 
   // Cursor piscando no campo ativo (parado em celular fraco ou em economia de bateria)
   const [blink, setBlink] = useState(true);
@@ -300,60 +347,97 @@ export function KeyboardFormField({ spec, value, active, onPress, caret, onCaret
     return () => clearInterval(timer);
   }, [active, caret]);
 
-  // Segurou o campo: "Colar" aparece por alguns segundos
-  const [pasteOpen, setPasteOpen] = useState(false);
+  // Popup pequeno acima da caixa: "Colar" (há texto copiado) e "Selecionar tudo"
+  // (há um trecho selecionado). Aparece no toque e some sozinho depois de uns segundos
+  const [popup, setPopup] = useState<{ paste: boolean; selectAll: boolean } | null>(null);
   useEffect(() => {
-    if (!pasteOpen) return;
-    const timer = setTimeout(() => setPasteOpen(false), 5000);
+    if (!popup) return;
+    const timer = setTimeout(() => setPopup(null), 4000);
     return () => clearTimeout(timer);
-  }, [pasteOpen]);
+  }, [popup]);
+  /** Há texto copiado? (Android: a cópia que o teclado acompanha; sem custo de tempo) */
+  const offerPaste = (withSelectAll = false) => {
+    if (!onPaste || !KeyboardBridge.canUseClipboard) {
+      if (withSelectAll) setPopup({ paste: false, selectAll: true });
+      return;
+    }
+    KeyboardBridge.getClipboard()
+      .then(clip => {
+        const has = !!(clip && clip.kind === 'text' && !clip.sensitive && clip.text);
+        if (has || withSelectAll) setPopup({ paste: has, selectAll: withSelectAll });
+        else setPopup(null);
+      })
+      .catch(() => (withSelectAll ? setPopup({ paste: false, selectAll: true }) : setPopup(null)));
+  };
   const paste = async () => {
-    setPasteOpen(false);
+    setPopup(null);
     const clip = await KeyboardBridge.getClipboard().catch(() => null);
     const text = clip && clip.kind === 'text' ? clip.text ?? '' : '';
     if (text) onPaste?.(text);
   };
-
-  const toChar = (i: number) => onCaret?.(chars.slice(0, i).join('').length);
-  const caretMark = <Text style={[styles.caretText, !blink && styles.caretHidden]}>|</Text>;
+  const tapAt = (at: number) => {
+    onCaret?.(at);
+    offerPaste();
+  };
+  const select = (range: TextRange) => {
+    onSelect?.(range);
+    offerPaste(true);
+  };
 
   return (
     <Pressable
       testID={`kbfield-${spec.key}`}
       accessibilityRole="button"
       accessibilityLabel={t(spec.label)}
-      onPress={() => (editable ? toChar(chars.length) : onPress())}
-      onLongPress={onPaste && KeyboardBridge.canUseClipboard ? () => {
-        KeyboardBridge.hapticLongPress();
-        if (!active) onPress();
-        setPasteOpen(true);
-      } : undefined}
-      style={[styles.field, active && styles.fieldActive]}>
+      // Toque fora das letras: o cursor vai para o fim (como num campo de texto)
+      onPress={() => (editable ? tapAt(shown.length) : onPress())}
+      style={[styles.field, active && styles.fieldActive, popup && styles.fieldOnTop]}>
+      {popup ? (
+        <View style={styles.popup} testID={`kbfield-popup-${spec.key}`}>
+          {popup.paste ? (
+            <Pressable testID={`kbfield-paste-${spec.key}`} accessibilityRole="button" hitSlop={6} style={styles.popupItem} onPress={paste}>
+              <Text style={styles.popupText}>{t('Colar')}</Text>
+            </Pressable>
+          ) : null}
+          {popup.paste && popup.selectAll ? <View style={styles.popupSep} /> : null}
+          {popup.selectAll ? (
+            <Pressable
+              testID={`kbfield-select-all-${spec.key}`}
+              accessibilityRole="button"
+              hitSlop={6}
+              style={styles.popupItem}
+              onPress={() => {
+                setPopup(null);
+                onSelect?.({ start: 0, end: shown.length });
+              }}>
+              <Text style={styles.popupText}>{t('Selecionar tudo')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       <View style={styles.labelRow}>
         <Text style={[styles.label, active && styles.labelActive]}>{t(spec.label)}</Text>
-        {pasteOpen ? (
-          <Pressable testID={`kbfield-paste-${spec.key}`} accessibilityRole="button" hitSlop={8} style={styles.pasteBtn} onPress={paste}>
-            <Text style={styles.pasteText}>{t('Colar')}</Text>
-          </Pressable>
-        ) : null}
       </View>
       <View style={styles.valueRow}>
-        {shown ? (
-          <Text style={styles.value} numberOfLines={long ? 4 : 2} suppressHighlighting>
-            {start > 0 ? '…' : ''}
-            {caretChar >= start && caretChar - start <= nodes.length ? (
-              <>
-                {nodes.slice(0, caretChar - start)}
-                {caretMark}
-                {nodes.slice(caretChar - start)}
-              </>
-            ) : (
-              nodes
-            )}
-            {end < chars.length ? '…' : ''}
-          </Text>
-        ) : active ? (
-          caretMark
+        {shown || active ? (
+          // O texto inteiro, como num campo de verdade: o cursor não ocupa espaço e o
+          // campo rola (com o dedo ou seguindo o cursor) quando passa da altura
+          <View style={styles.flex}>
+            <FieldText
+              testID={`kbfield-text-${spec.key}`}
+              text={shown}
+              caret={caretAt}
+              blink={blink}
+              selection={active ? selection : null}
+              onCaretAt={editable ? tapAt : undefined}
+              onSelect={editable && onSelect ? select : undefined}
+              selectionColor={colors.primarySoft}
+              maxLines={long ? 5 : 2}
+              lineHeight={20}
+              textStyle={styles.value}
+              caretColor={colors.primary}
+            />
+          </View>
         ) : (
           <Text style={[styles.value, styles.placeholder]} numberOfLines={long ? 4 : 2}>
             {t(spec.placeholder)}
@@ -426,13 +510,30 @@ const useStyles = makeStyles(colors => ({
   label: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
   labelActive: { color: colors.primaryText },
   valueRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2, minHeight: 22 },
-  value: { fontSize: 15, color: colors.text, flexShrink: 1 },
+  flex: { flex: 1 },
+  value: { fontSize: 15, lineHeight: 20, color: colors.text, flexShrink: 1 },
   placeholder: { color: colors.textMuted },
   caretText: { color: colors.primary, fontWeight: '300', fontSize: 16 },
   caretHidden: { color: 'transparent' },
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  pasteBtn: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.primarySoft },
-  pasteText: { fontSize: 12, fontWeight: '700', color: colors.primaryText },
+  // Popup pequeno logo acima da caixa (como o "Colar" do celular)
+  fieldOnTop: { zIndex: 10, elevation: 10 },
+  popup: {
+    position: 'absolute',
+    bottom: '100%',
+    left: spacing.md,
+    marginBottom: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: radius.md,
+    backgroundColor: colors.text,
+    paddingHorizontal: 4,
+    elevation: 12,
+    zIndex: 20,
+  },
+  popupItem: { paddingHorizontal: spacing.md, paddingVertical: 8 },
+  popupText: { fontSize: 13, fontWeight: '600', color: colors.canvas },
+  popupSep: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', marginVertical: 6, backgroundColor: colors.canvas, opacity: 0.4 },
   // Mesma altura de teclas do teclado de letras (sugestões + 4 linhas de ~48 dp)
   keys: { height: 266 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

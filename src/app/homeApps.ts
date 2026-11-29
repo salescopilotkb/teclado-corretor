@@ -43,11 +43,16 @@ const ORDER: HomeAppId[] = [
   'profile',
 ];
 
-/** Máximo de ícones escolhidos na barra (o Início fica sempre na frente). */
+/**
+ * Barra de baixo: Início fixo no começo, Ajustes fixo no fim e, entre eles, até
+ * DOCK_MAX ícones escolhidos pela pessoa. Padrão: Locker, Produtos, Agenda, Clientes.
+ */
 export const DOCK_MAX = 4;
-export const DEFAULT_DOCK: HomeAppId[] = ['clients', 'agenda', 'files', 'profile'];
-/** "Primeiros passos" some quando tudo está feito: não entra na barra. */
-const NOT_IN_DOCK: HomeAppId[] = ['steps'];
+export const DEFAULT_DOCK: HomeAppId[] = ['files', 'products', 'agenda', 'clients'];
+/** Ajustes: sempre o último da barra (não entra na escolha). */
+export const DOCK_LAST: HomeAppId = 'profile';
+/** "Primeiros passos" some quando tudo está feito; Ajustes já está fixo no fim. */
+const NOT_IN_DOCK: HomeAppId[] = ['steps', DOCK_LAST];
 
 export function homeApp(id: HomeAppId): HomeApp {
   switch (id) {
@@ -71,7 +76,7 @@ export function homeApp(id: HomeAppId): HomeApp {
     case 'tutorial':
       return { id, label: t('Tutorial'), icon: 'info', tint: c => c.info };
     case 'profile':
-      return { id, label: t('Conta'), icon: 'configuracoes', tint: c => c.iconMuted };
+      return { id, label: t('Ajustes'), icon: 'configuracoes', tint: c => c.iconMuted };
   }
 }
 

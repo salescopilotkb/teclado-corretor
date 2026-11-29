@@ -103,11 +103,14 @@ function AgendaRow({
   /** Com WhatsApp: o ícone abre direto a conversa com a pessoa (como no CRM). */
   const chat = whatsappLink(phone);
   const openChat = () => {
-    if (chat) Linking.openURL(chat).catch(() => Alert.alert(t('Erro'), t('Não foi possível abrir o WhatsApp.')));
+    // Com a mensagem escrita para o compromisso (se houver)
+    const withText = item.message?.trim() ? whatsappLink(phone, item.message.trim()) : chat;
+    if (withText) Linking.openURL(withText).catch(() => Alert.alert(t('Erro'), t('Não foi possível abrir o WhatsApp.')));
   };
 
   const handleConfirm = () => {
-    const message = confirmationMessage(item);
+    // A mensagem escrita para o compromisso; sem ela, a confirmação de sempre
+    const message = item.message?.trim() || confirmationMessage(item);
     const link = whatsappLink(phone, message);
     if (link) {
       Linking.openURL(link).catch(() => {
@@ -194,6 +197,7 @@ function AgendaForm({
   const [title, setTitle] = useState(item?.title ?? (preset ? `Reunião com ${preset.clientName}` : ''));
   const [clientPhone, setClientPhone] = useState(item?.clientPhone ?? preset?.phone ?? '');
   const [notes, setNotes] = useState(item?.notes ?? '');
+  const [message, setMessage] = useState(item?.message ?? '');
   const chatLink = whatsappLink(clientPhone.trim());
   const [date, setDate] = useState(initialDate);
   const [time, setTime] = useState(item?.time ?? '');
@@ -217,6 +221,7 @@ function AgendaForm({
       // Google Meet desligado por enquanto: só preserva o link de compromissos antigos
       meetUrl: item?.meetUrl,
       notes: notes.trim() || undefined,
+      message: message.trim() || undefined,
       done: item?.done ?? false,
     });
   };
@@ -265,6 +270,15 @@ function AgendaForm({
           value={notes}
           onChangeText={setNotes}
           placeholder={t('Assunto (opcional)')}
+          placeholderTextColor={colors.textMuted}
+          multiline
+        />
+        {/* Mensagem para o cliente: vai no WhatsApp ao tocar em conversar/confirmar */}
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          value={message}
+          onChangeText={setMessage}
+          placeholder={t('Mensagem para o cliente (opcional)')}
           placeholderTextColor={colors.textMuted}
           multiline
         />

@@ -85,11 +85,21 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
     fun moveCursor(offset: Double, promise: Promise) =
         withService(promise) { it.moveCursor(offset.toInt()) }
 
+    /** Espaço arrastado para cima/baixo: sobe ou desce linhas no campo. */
+    @ReactMethod
+    fun moveCursorLines(lines: Double, promise: Promise) =
+        withService(promise) { it.moveCursorLines(lines.toInt()) }
+
     /** Alterna para o próximo teclado ou exibe o seletor de métodos de entrada */
     /** Vibração curta de "pegou o item" (arrastar os botões do menu). */
     @ReactMethod
     fun hapticLongPress(promise: Promise) =
         withService(promise) { it.hapticLongPress() }
+
+    /** Modo cursor ligado (espaço arrastado): vibração dupla, diferente das outras. */
+    @ReactMethod
+    fun hapticCursorMode(promise: Promise) =
+        withService(promise) { it.hapticCursorMode() }
 
     /**
      * Economia de bateria ligada e celular fraco (o sistema diz que tem pouca memória,

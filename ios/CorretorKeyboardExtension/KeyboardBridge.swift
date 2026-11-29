@@ -83,6 +83,12 @@ final class KeyboardBridge: RCTEventEmitter {
         onMain(resolve, reject) { $0.moveCursor(offset.intValue); return true }
     }
 
+    @objc func moveCursorLines(_ lines: NSNumber,
+                               resolver resolve: @escaping RCTPromiseResolveBlock,
+                               rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.moveCursorLines(lines.intValue); return true }
+    }
+
     @objc func setExpanded(_ expanded: Bool,
                            resolver resolve: @escaping RCTPromiseResolveBlock,
                            rejecter reject: @escaping RCTPromiseRejectBlock) {
@@ -109,6 +115,11 @@ final class KeyboardBridge: RCTEventEmitter {
     @objc func hapticLongPress(_ resolve: @escaping RCTPromiseResolveBlock,
                                rejecter reject: @escaping RCTPromiseRejectBlock) {
         onMain(resolve, reject) { $0.hapticLongPress(); return true }
+    }
+
+    @objc func hapticCursorMode(_ resolve: @escaping RCTPromiseResolveBlock,
+                                rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.hapticCursorMode(); return true }
     }
 
     /// Modo pouca energia ligado e iPhone com pouca memória (menos de 3 GB): o

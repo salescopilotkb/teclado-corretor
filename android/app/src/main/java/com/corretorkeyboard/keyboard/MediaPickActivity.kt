@@ -109,15 +109,18 @@ class MediaPickActivity : Activity() {
     }
 
     /**
-     * Documentos (PDF, Word, Excel, PowerPoint, TXT, CSV...) pelo seletor de arquivos
-     * do sistema. "application" e "text" cobrem qualquer formato de documento.
+     * "Arquivos": QUALQUER tipo de arquivo (PDF, planilha, ZIP, áudio, foto, vídeo...)
+     * pelo seletor de arquivos do sistema, que mostra também o Google Drive e outros
+     * apps de arquivos instalados. Só arquivos que dá para abrir (CATEGORY_OPENABLE).
      */
     private fun openDocuments() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        // GET_CONTENT + "escolher com": o Android lista os apps que entregam arquivos
+        // (Arquivos, Google Drive, Dropbox, OneDrive, Fotos...) e a pessoa escolhe qual usar
+        val pick = Intent(Intent.ACTION_GET_CONTENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
-            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/*", "text/*"))
-        startActivityForResult(intent, REQUEST_DOCUMENT)
+        val chooser = Intent.createChooser(pick, CHOOSER_TITLE)
+        startActivityForResult(chooser, REQUEST_DOCUMENT)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -206,6 +209,13 @@ class MediaPickActivity : Activity() {
         private const val REQUEST_AUDIO = 3
         private const val REQUEST_MIC = 4
         private const val REQUEST_DOCUMENT = 5
+        /** Título da lista de apps em "Arquivos" (no idioma do celular). */
+        private val CHOOSER_TITLE: String
+            get() = when (java.util.Locale.getDefault().language) {
+                "pt" -> "Escolher arquivo com"
+                "es" -> "Elegir archivo con"
+                else -> "Choose file with"
+            }
         private const val STATE_CAMERA_FILE = "cameraFile"
         private const val STATE_CAMERA_MIME = "cameraMime"
         private const val DIR = "picked"

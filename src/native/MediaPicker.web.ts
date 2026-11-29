@@ -52,7 +52,7 @@ export const pickAudioFile = () => chooseFile('audio/*');
 export const pickPhotoOrVideo = () => chooseFile('image/*,video/*');
 /** Documentos: PDF, Word, Excel, PowerPoint, TXT, CSV e outros. */
 export const pickDocument = () =>
-  chooseFile('.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods,.odp,.pages,.numbers,.key,application/*,text/*');
+  chooseFile('');
 
 /** No navegador do computador não há câmera de verdade para esse fluxo. */
 export const canUseCamera = false;

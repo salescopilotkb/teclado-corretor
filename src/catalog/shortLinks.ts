@@ -11,7 +11,8 @@
  * vai direto para o link do produto (server/keyconapp/l.php).
  *
  * syncShortLinks() gera o que falta: ao salvar um produto, ao abrir o app e o
- * teclado (junto com a cópia na nuvem). Também cobre os produtos antigos.
+ * teclado (junto com a cópia na nuvem). Também cobre os produtos antigos e os
+ * atalhos de link (linkMessage em src/shortcuts).
  */
 import { supabase } from '../services/supabase';
 import { Repo } from '../storage/storage';
@@ -60,11 +61,15 @@ export function syncShortLinks(): Promise<void> {
 }
 
 async function pass() {
-  const pending = Repo.getFolders()
+  // Produtos e atalhos de link (o código é por item: "prod-..." ou "link-...")
+  const products = Repo.getFolders()
     .flatMap(f => f.products)
     .filter(needsShort)
-    .slice(0, PER_RUN)
-    .map(p => ({ id: p.id, url: p.datasheetUrl.trim() }));
+    .map(p => ({ kind: 'product' as const, id: p.id, url: p.datasheetUrl.trim() }));
+  const shortcuts = Repo.getShortcuts()
+    .links.filter(l => needsShort({ datasheetUrl: l.url, shortUrl: l.shortUrl, shortFor: l.shortFor }))
+    .map(l => ({ kind: 'shortcut' as const, id: l.id, url: l.url.trim() }));
+  const pending = [...products, ...shortcuts].slice(0, PER_RUN);
   if (!pending.length) return;
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
@@ -78,6 +83,12 @@ async function pass() {
       continue;
     }
     failures = 0;
+    if (item.kind === 'shortcut') {
+      // Grava só se o link do atalho não mudou enquanto o código era gerado
+      const l = Repo.getShortcuts().links.find(x => x.id === item.id);
+      if (l && l.url.trim() === item.url) Repo.saveLinkShortcut({ ...l, shortUrl: SHORT_LINK_BASE + code, shortFor: item.url });
+      continue;
+    }
     // Grava só se o link do produto não mudou enquanto o código era gerado
     const folder = Repo.getFolders().find(f => f.products.some(p => p.id === item.id));
     if (!folder) continue;

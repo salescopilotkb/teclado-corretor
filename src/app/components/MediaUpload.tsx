@@ -55,6 +55,14 @@ export function useUploader() {
   const [uploading, setUploading] = useState<UploadState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
+  /** Cada envio tem um número: cancelado (ou trocado por outro), o resultado atrasado é ignorado. */
+  const runId = useRef(0);
+
+  const release = useCallback(() => {
+    busy.current = false;
+    setUploading(null);
+    KeyboardBridge.setMediaUploading?.(false);
+  }, []);
 
   const run = useCallback(
     async (
@@ -63,17 +71,26 @@ export function useUploader() {
       /** Para onde vai (padrão: bucket "media"; Arquivos usa o Locker, no R2). */
       upload: typeof uploadMedia = uploadMedia,
     ) => {
-      if (busy.current) return;
+      // Antes: tocar com um envio em andamento não fazia nada (os botões pareciam quebrados)
+      if (busy.current) {
+        setError(t('Um envio ainda está em andamento. Espere terminar ou toque em Cancelar.'));
+        return;
+      }
+      const id = ++runId.current;
       busy.current = true;
       setError(null);
       KeyboardBridge.setMediaUploading?.(true);
       try {
         const media = await pick();
-        if (!media) return;
+        if (id !== runId.current || !media) return;
         setUploading({ name: media.name, progress: 0 });
-        const uploaded = await upload(media, progress => setUploading({ name: media.name, progress }));
+        const uploaded = await upload(media, progress => {
+          if (id === runId.current) setUploading({ name: media.name, progress });
+        });
+        if (id !== runId.current) return;
         onDone(uploaded, media);
       } catch (e) {
+        if (id !== runId.current) return;
         // t(): as mensagens do Android (galeria do teclado) chegam em português
         setError(
           e instanceof UploadError || e instanceof PickError || e instanceof Error
@@ -81,19 +98,23 @@ export function useUploader() {
             : t('Não foi possível enviar o arquivo.'),
         );
       } finally {
-        busy.current = false;
-        setUploading(null);
-        KeyboardBridge.setMediaUploading?.(false);
+        if (id === runId.current) release();
       }
     },
-    [],
+    [release],
   );
 
-  return { run, uploading, error, clearError: () => setError(null), fail: (message: string) => setError(message) };
+  /** "Cancelar": libera os botões na hora (o que ainda chegar depois é ignorado). */
+  const cancel = useCallback(() => {
+    runId.current++;
+    release();
+  }, [release]);
+
+  return { run, uploading, error, cancel, clearError: () => setError(null), fail: (message: string) => setError(message) };
 }
 
 /** Faixa de "Enviando… 45%" e mensagem de erro. */
-export function UploadStatus({ uploading, error }: { uploading: UploadState | null; error: string | null }) {
+export function UploadStatus({ uploading, error, onCancel }: { uploading: UploadState | null; error: string | null; onCancel?: () => void }) {
   const colors = useColors();
   const styles = useStyles();
   if (uploading) {
@@ -110,6 +131,11 @@ export function UploadStatus({ uploading, error }: { uploading: UploadState | nu
           </View>
         </View>
         <Text style={styles.pct}>{pct}%</Text>
+        {onCancel ? (
+          <Pressable testID="upload-cancel" accessibilityRole="button" hitSlop={8} onPress={onCancel} style={styles.cancel}>
+            <Text style={styles.cancelText}>{t('Cancelar')}</Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
@@ -153,5 +179,7 @@ const useStyles = makeStyles(colors => ({
   track: { height: 4, borderRadius: 2, backgroundColor: colors.divider, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
   pct: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  cancel: { paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
+  cancelText: { fontSize: 12, fontWeight: '700', color: colors.text },
   errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.danger },
 }));

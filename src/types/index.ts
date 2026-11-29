@@ -35,6 +35,8 @@ export interface Product {
   attributes?: ProductAttribute[];
   /** Link da página do produto (loja, catálogo, Drive...). Vazio = sem link. */
   datasheetUrl: string;
+  /** Texto que vai em negrito na linha de cima do link na mensagem (ex.: "Veja todas as fotos"). */
+  linkLabel?: string;
   /** Link curto do KEYCON (keyconapp.com/l/<código>), feito para o `shortFor` (catalog/shortLinks.ts). */
   shortUrl?: string;
   /** O link para o qual o `shortUrl` foi feito: diferente do `datasheetUrl` = curto desatualizado. */
@@ -73,8 +75,12 @@ export interface LinkShortcut {
   id: string;
   title: string;
   url: string;
-  /** Texto que vai antes do link na mensagem (opcional). */
+  /** Texto que vai em negrito na linha de cima do link na mensagem (opcional). */
   message?: string;
+  /** Link curto do KEYCON (keyconapp.com/l/<código>), feito para o `shortFor` (catalog/shortLinks.ts). */
+  shortUrl?: string;
+  /** O link para o qual o `shortUrl` foi feito. */
+  shortFor?: string;
 }
 
 export interface ShortcutsData {
@@ -128,6 +134,8 @@ export interface SellerProfile {
   currency?: CurrencyId;
   /** Para quem vende (público-alvo / clientes). */
   targetAudience?: TargetAudienceId;
+  /** Foto de perfil: topo do app e página do link das pastas compartilhadas. */
+  avatarUrl?: string;
 }
 
 export type SuggestionTone = 'cordial' | 'objetiva' | 'persuasiva';
@@ -159,6 +167,8 @@ export interface ScheduleItem {
   clientPhone?: string;
   /** Assunto / observações do compromisso. */
   notes?: string;
+  /** Mensagem para o cliente (escrita pela pessoa): vai no WhatsApp ao tocar em conversar. */
+  message?: string;
   /** Link da reunião no Google Meet (ex.: https://meet.google.com/xxx-yyyy-zzz). */
   meetUrl?: string;
   done: boolean;
@@ -201,6 +211,10 @@ export interface FileFolder {
   inKeyboard?: boolean;
   /** Ordem escolhida pela pessoa (no teclado e no Locker); sem valor = ordem padrão. */
   position?: number;
+  /** Capa da página do link da pasta (formato das capas do Facebook); bucket "media". */
+  coverUrl?: string;
+  /** Caminho da capa no bucket (para apagar quando trocar). */
+  coverPath?: string;
 }
 
 /** Tipo de arquivo do Locker (o Locker web aceita também PDF, áudio e documentos). */

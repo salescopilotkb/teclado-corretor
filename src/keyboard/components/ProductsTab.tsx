@@ -70,6 +70,7 @@ let activeProductDraft: {
   price: string;
   desc: string;
   link: string;
+  linkLabel: string;
   imageUrl: string;
   imageStoragePath?: string;
 } | null = null;
@@ -513,6 +514,7 @@ function ProductForm({
       },
       { key: 'desc', label: 'Descrição', placeholder: segment.examples.itemDescription || 'Opcional', kind: 'multiline' },
       { key: 'link', label: 'Link (opcional)', placeholder: 'https://', kind: 'url' },
+      { key: 'linkLabel', label: 'Texto acima do link (opcional)', placeholder: 'Ex.: Veja todas as fotos' },
     ],
     [category, market, segment],
   );
@@ -523,9 +525,10 @@ function ProductForm({
         price: activeProductDraft!.price,
         desc: activeProductDraft!.desc,
         link: activeProductDraft!.link,
+        linkLabel: activeProductDraft!.linkLabel,
         newCategoryName: activeProductDraft!.newCategoryName,
       }
-    : { title: initial.title, price: initial.price, desc: initial.desc, link: initial.link, newCategoryName: '' };
+    : { title: initial.title, price: initial.price, desc: initial.desc, link: initial.link, linkLabel: initial.linkLabel ?? '', newCategoryName: '' };
 
   const form = useKeyboardForm(fields, initialValues);
   const activeSpec = fields.find(f => f.key === form.active) ?? fields[0];
@@ -541,6 +544,7 @@ function ProductForm({
       price: form.values.price ?? '',
       desc: form.values.desc ?? '',
       link: form.values.link ?? '',
+      linkLabel: form.values.linkLabel ?? '',
       imageUrl: image.url,
       imageStoragePath: image.storagePath,
     };
@@ -576,6 +580,7 @@ function ProductForm({
         price: form.values.price ?? '',
         desc: form.values.desc ?? '',
         link: form.values.link ?? '',
+        linkLabel: form.values.linkLabel ?? '',
         imageUrl: image.url,
         imageStoragePath: image.storagePath,
       },
@@ -627,6 +632,8 @@ function ProductForm({
         {field('price')}
         {field('desc')}
         {field('link')}
+        {/* Só com link: o texto que vai em negrito acima dele */}
+        {(form.values.link ?? '').trim() ? field('linkLabel') : null}
 
         <Text style={styles.section}>{t('Imagem do produto')}</Text>
         <View style={styles.imageRow}>

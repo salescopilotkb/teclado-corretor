@@ -362,12 +362,12 @@ export function ShortcutsManagerScreen() {
             value={linkForm.url}
             onChangeText={url => setLinkForm({ ...linkForm, url })}
           />
-          <Text style={styles.label}>{t('Mensagem antes do link (opcional)')}</Text>
+          <Text style={styles.label}>{t('Texto acima do link (opcional)')}</Text>
           <TextInput
-            style={[styles.input, styles.textArea]}
-            placeholder={t('Ex: Veja nosso catálogo:')}
+            style={styles.input}
+            placeholder={t('Ex.: Veja nosso catálogo')}
             placeholderTextColor={colors.textMuted}
-            multiline
+            maxLength={80}
             value={linkForm.message}
             onChangeText={message => setLinkForm({ ...linkForm, message })}
           />

@@ -1,7 +1,7 @@
 /**
  * Personalizar a barra de baixo do app (Início › Personalizar a barra, ou segurar
- * um ícone da barra). O Início fica sempre na frente; a pessoa escolhe até 4
- * outros, na ordem em que toca. Vale na hora e entra na cópia na nuvem.
+ * um ícone da barra). O Início fica sempre na frente e Ajustes sempre no fim; a
+ * pessoa escolhe até 4 outros entre eles, na ordem em que toca. Vale na hora e entra na cópia na nuvem.
  */
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -9,7 +9,7 @@ import { t } from '../../i18n';
 import { makeStyles, spacing } from '../../keyboard/theme';
 import { AppIcon } from '../components/AppIcon';
 import { Button, Card, CardText, CardTitle, Page, SubHeader } from '../components/ui';
-import { DEFAULT_DOCK, DOCK_MAX, dockChoices, homeApp, setDock } from '../homeApps';
+import { DEFAULT_DOCK, DOCK_LAST, DOCK_MAX, dockChoices, homeApp, setDock } from '../homeApps';
 import type { HomeAppId } from '../homeApps';
 
 interface Props {
@@ -23,7 +23,7 @@ const COLUMNS = 3;
 
 export function DockEditorScreen({ dock, hidden, onChange, onBack }: Props) {
   const styles = useStyles();
-  const [selected, setSelected] = useState<HomeAppId[]>(dock.filter(id => !hidden.includes(id)));
+  const [selected, setSelected] = useState<HomeAppId[]>(dock.filter(id => !hidden.includes(id) && id !== DOCK_LAST));
   const full = selected.length >= DOCK_MAX;
 
   const apply = (ids: HomeAppId[]) => {
@@ -66,9 +66,20 @@ export function DockEditorScreen({ dock, hidden, onChange, onBack }: Props) {
               />
             );
           })}
+          {/* Ajustes: fixo no fim */}
+          <AppIcon
+            plain
+            label={homeApp(DOCK_LAST).label}
+            icon={homeApp(DOCK_LAST).icon}
+            tint={homeApp(DOCK_LAST).tint}
+            size={40}
+            labelLines={1}
+            labelSize={11}
+            onPress={() => {}}
+          />
         </View>
         <CardText>
-          {t('O Início fica sempre na barra. Escolha até {max} ícones abaixo, na ordem em que quer vê-los.', { max: DOCK_MAX })}
+          {t('Início e Ajustes ficam sempre nas pontas da barra. Escolha até {max} ícones abaixo, na ordem em que quer vê-los.', { max: DOCK_MAX })}
         </CardText>
       </Card>
 

@@ -22,6 +22,9 @@ import { defaultMarketFor, getMarket } from '../../i18n/markets';
 import type { MarketId } from '../../i18n/markets';
 import { useLanguage } from '../../i18n/useLanguage';
 import { LanguagePicker, MarketPicker } from '../components/LanguagePickers';
+import { ProfilePhoto } from '../components/ProfilePhoto';
+import { chooseAvatar, setPendingAvatar } from '../../profile/avatar';
+import type { LocalMedia } from '../../services/mediaUpload';
 
 interface Props {
   onSuccess: () => void;
@@ -35,6 +38,8 @@ export function AuthScreen({ onSuccess }: Props) {
   const [forgot, setForgot] = useState(false);
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState('');
+  /** Foto de perfil escolhida na criação da conta (sobe no primeiro login). */
+  const [photo, setPhoto] = useState<LocalMedia | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [business, setBusiness] = useState('');
@@ -111,6 +116,8 @@ export function AuthScreen({ onSuccess }: Props) {
         language,
         market,
       });
+      // A foto escolhida sobe no primeiro login (já agora, se a conta entrou direto)
+      setPendingAvatar(photo);
       if (result === 'signed_in') {
         onSuccess();
       } else {
@@ -209,6 +216,19 @@ export function AuthScreen({ onSuccess }: Props) {
             <View style={styles.formCard}>
               {isRegister && (
                 <>
+                  {/* Foto de perfil (opcional): topo do app e página dos links das pastas */}
+                  <Pressable
+                    testID="signup-photo"
+                    accessibilityRole="button"
+                    accessibilityLabel={t('Adicionar foto de perfil')}
+                    style={styles.photoRow}
+                    onPress={() => chooseAvatar().then(m => m && setPhoto(m)).catch(() => {})}>
+                    <ProfilePhoto uri={photo?.uri} name={name || '+'} size={64} />
+                    <View style={styles.photoText}>
+                      <Text style={styles.photoTitle}>{photo ? t('Trocar foto de perfil') : t('Adicionar foto de perfil')}</Text>
+                      <Text style={styles.photoHint}>{t('Opcional. Aparece no app e nos links das pastas que você envia aos clientes.')}</Text>
+                    </View>
+                  </Pressable>
                   <Text style={styles.label}>{t('Nome Completo')}</Text>
                   <TextInput
                     style={styles.input}
@@ -308,6 +328,10 @@ export function AuthScreen({ onSuccess }: Props) {
 }
 
 const useStyles = makeStyles(colors => ({
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },
+  photoText: { flex: 1, gap: 2 },
+  photoTitle: { fontSize: 15, fontWeight: '600', color: colors.primaryText },
+  photoHint: { fontSize: 12, color: colors.textMuted },
   container: { flex: 1, backgroundColor: colors.bg },
   content: { paddingBottom: spacing.xxl },
   hero: {

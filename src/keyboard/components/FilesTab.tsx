@@ -502,7 +502,7 @@ function Browser({
 
       {(uploader.uploading || uploader.error) && (
         <View style={styles.status}>
-          <UploadStatus uploading={uploader.uploading} error={uploader.error} />
+          <UploadStatus uploading={uploader.uploading} error={uploader.error} onCancel={uploader.cancel} />
         </View>
       )}
 
@@ -648,12 +648,20 @@ function Thumb({ file, onPress, onUse, onUseLink }: { file: SavedFile; onPress: 
 
 function AddSheet({ inFolder, onPick, onCancel }: { inFolder?: string; onPick: (s: KeyboardPickSource) => void; onCancel: () => void }) {
   const styles = useStyles();
-  const options: Array<{ source: KeyboardPickSource; icon: IconName; label: string }> = [
-    { source: 'gallery', icon: 'galeria', label: t('Galeria') },
-    { source: 'camera-photo', icon: 'foto', label: t('Tirar foto') },
-    { source: 'camera-video', icon: 'video', label: t('Gravar vídeo') },
-    { source: 'document', icon: 'arquivos', label: t('Documento') },
-  ];
+  // Câmera: escolhe na hora entre foto e vídeo (o Android não tem uma câmera "para os dois")
+  const [camera, setCamera] = useState(false);
+  const options: Array<{ key: string; icon: IconName; label: string; onPress: () => void }> = camera
+    ? [
+        { key: 'camera-photo', icon: 'foto', label: t('Tirar foto'), onPress: () => onPick('camera-photo') },
+        { key: 'camera-video', icon: 'video', label: t('Gravar vídeo'), onPress: () => onPick('camera-video') },
+        { key: 'camera-back', icon: 'voltar', label: t('Voltar'), onPress: () => setCamera(false) },
+      ]
+    : [
+        { key: 'gallery', icon: 'galeria', label: t('Galeria'), onPress: () => onPick('gallery') },
+        { key: 'camera', icon: 'foto', label: t('Câmera'), onPress: () => setCamera(true) },
+        // Qualquer tipo de arquivo: do celular, do Google Drive e de outros apps de arquivos
+        { key: 'document', icon: 'arquivos', label: t('Arquivos'), onPress: () => onPick('document') },
+      ];
   return (
     <View style={styles.flex}>
       <Header title={inFolder ? t('Adicionar em {folder}', { folder: inFolder }) : t('Adicionar arquivo')} onBack={onCancel} />
@@ -668,11 +676,11 @@ function AddSheet({ inFolder, onPick, onCancel }: { inFolder?: string; onPick: (
         <View style={styles.sources}>
           {options.map(o => (
             <Pressable
-              key={o.source}
-              testID={`files-source-${o.source}`}
+              key={o.key}
+              testID={`files-source-${o.key}`}
               accessibilityRole="button"
               style={({ pressed }) => [styles.source, pressed && styles.pressed]}
-              onPress={() => onPick(o.source)}>
+              onPress={o.onPress}>
               <Icon name={o.icon} size={26} />
               <Text style={styles.sourceText} numberOfLines={2}>
                 {o.label}

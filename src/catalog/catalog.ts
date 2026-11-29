@@ -27,10 +27,12 @@ export interface ProductDraft {
   imageStoragePath?: string;
   /** Link da página do produto (loja, catálogo, Drive...), opcional: vai na mensagem. */
   link: string;
+  /** Texto em negrito acima do link na mensagem (opcional). */
+  linkLabel?: string;
 }
 
 export function emptyDraft(folderId = ''): ProductDraft {
-  return { id: null, folderId, newCategoryName: '', title: '', price: '', desc: '', imageUrl: '', link: '' };
+  return { id: null, folderId, newCategoryName: '', title: '', price: '', desc: '', imageUrl: '', link: '', linkLabel: '' };
 }
 
 export function draftFromProduct(p: Product, folderId: string): ProductDraft {
@@ -46,6 +48,7 @@ export function draftFromProduct(p: Product, folderId: string): ProductDraft {
     imageUrl: photo?.url ?? '',
     imageStoragePath: photo?.storagePath,
     link: p.datasheetUrl ?? '',
+    linkLabel: p.linkLabel ?? '',
   };
 }
 
@@ -110,6 +113,8 @@ export function saveProductDraft(draft: ProductDraft, segment: SegmentProfile, n
     price,
     shortDescription: draft.desc.trim(),
     datasheetUrl: link,
+    // O texto acima do link só vale com link
+    linkLabel: link ? cleanLabel(draft.linkLabel) : undefined,
     photos: [...cover, ...others],
   };
 
@@ -123,6 +128,12 @@ export function saveProductDraft(draft: ProductDraft, segment: SegmentProfile, n
   // Link novo ou trocado: gera o link curto (keyconapp.com/l/...) em segundo plano
   if (product.datasheetUrl) syncShortLinks();
   return { ok: true, product, folderId, created: !existing };
+}
+
+/** Texto acima do link: uma linha, sem os asteriscos do negrito do WhatsApp. */
+export function cleanLabel(text: string | undefined): string | undefined {
+  const v = (text ?? '').replace(/[*\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return v ? v.slice(0, 80) : undefined;
 }
 
 /** Arquivos do produto guardados na nuvem (fotos e vídeos enviados pelo app ou pelo teclado). */

@@ -394,7 +394,7 @@ export function ProductsManagerScreen({ onBack }: { onBack?: () => void } = {}) 
             />
           </View>
 
-          {/* Link do produto (opcional): sai na mensagem como "Veja mais" */}
+          {/* Link do produto (opcional): vai na mensagem, encurtado (keyconapp.com/l/...) */}
           <View style={styles.fieldBlock}>
             <Text style={styles.label}>{t('Link (opcional)')}</Text>
             <TextInput
@@ -409,6 +409,22 @@ export function ProductsManagerScreen({ onBack }: { onBack?: () => void } = {}) 
               onChangeText={link => setProductForm({ ...productForm, link })}
             />
           </View>
+
+          {/* Texto do link (opcional): vai em negrito na linha de cima do link na mensagem */}
+          {productForm.link.trim() ? (
+            <View style={styles.fieldBlock}>
+              <Text style={styles.label}>{t('Texto acima do link (opcional)')}</Text>
+              <TextInput
+                testID="product-link-label-input"
+                style={styles.input}
+                placeholder={t('Ex.: Veja todas as fotos')}
+                placeholderTextColor={colors.textMuted}
+                maxLength={80}
+                value={productForm.linkLabel ?? ''}
+                onChangeText={linkLabel => setProductForm({ ...productForm, linkLabel })}
+              />
+            </View>
+          ) : null}
 
           {/* 5. Imagem do produto */}
           <View style={styles.fieldBlock}>

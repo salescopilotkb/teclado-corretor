@@ -52,12 +52,17 @@ interface Props {
   onSchedule: (lead: CRMLead) => void;
   /** A barrinha de puxar passou da altura mínima: volta ao teclado de letras. */
   onCollapse?: () => void;
+  /**
+   * Veio do "Novo" cliente da Agenda: abre direto o cadastro de cliente e, ao salvar
+   * (ou cancelar), devolve para a Agenda (com o cliente novo, ou null).
+   */
+  newForAgenda?: (lead: CRMLead | null) => void;
 }
 
 type View_ = { name: 'list' } | { name: 'search' } | { name: 'detail'; id: string } | { name: 'form'; id: string | null };
 
-export function KeyboardCRM({ segment, leads = [], agenda = [], onInsert, onClose, onChanged, onSchedule, onCollapse }: Props) {
-  const [view, setView] = useState<View_>({ name: 'list' });
+export function KeyboardCRM({ segment, leads = [], agenda = [], onInsert, onClose, onChanged, onSchedule, onCollapse, newForAgenda }: Props) {
+  const [view, setView] = useState<View_>(() => (newForAgenda ? { name: 'form', id: null } : { name: 'list' }));
   const safeLeads = leads || [];
   const safeAgenda = agenda || [];
 
@@ -105,11 +110,17 @@ export function KeyboardCRM({ segment, leads = [], agenda = [], onInsert, onClos
       <LeadForm
         segment={segment}
         lead={editing}
-        onCancel={() => setView(editing ? { name: 'detail', id: editing.id } : { name: 'list' })}
+        onCancel={() => {
+          // Veio da Agenda: volta para ela (sem cliente novo)
+          if (newForAgenda && !editing) return newForAgenda(null);
+          setView(editing ? { name: 'detail', id: editing.id } : { name: 'list' });
+        }}
         tags={allTags(safeLeads, Repo.getCrmTags())}
         onSaved={lead => {
           Repo.saveLead(lead);
           onChanged();
+          // Veio da Agenda: volta para ela com o cliente novo já escolhido
+          if (newForAgenda && !editing) return newForAgenda(lead);
           setView({ name: 'detail', id: lead.id });
         }}
       />

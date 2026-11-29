@@ -4,6 +4,8 @@ import { COUNTRIES, CURRENCIES, deduceFromMarketId, resolveMarketId, TARGET_AUDI
 import type { MarketId } from '../../i18n/markets';
 import { applyProfileLanguages } from '../../i18n/profile';
 import { forgetTypingLanguage } from '../../keyboard/keyboardSettings';
+import { ProfilePhoto } from '../components/ProfilePhoto';
+import { chooseAvatar, removeAvatar, saveAvatar } from '../../profile/avatar';
 import { AudiencePicker, CountryPicker, CurrencyPicker, LanguagePicker, marketSummary } from '../components/LanguagePickers';
 /**
  * Conta — perfil e configurações, cada assunto no seu submenu.
@@ -92,6 +94,10 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
         seller={seller}
         onBack={back}
         onSave={s => saveProfile(s, 'Seus dados foram salvos na conta e no teclado.')}
+        onPhoto={s => {
+          setSeller(s);
+          onProfileChange?.(s);
+        }}
       />
     );
   }
@@ -170,7 +176,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
 
   return (
     <Page>
-      <ScreenTitle title={t('Conta')} />
+      <ScreenTitle title={t('Ajustes')} />
 
       <ProfileCard seller={seller} email={email} />
 
@@ -352,19 +358,58 @@ function ProfileCard({ seller, email }: { seller: SellerProfile; email: string |
   );
 }
 
-function DataSection({ seller, onBack, onSave }: { seller: SellerProfile; onBack: () => void; onSave: (s: SellerProfile) => void }) {
+function DataSection({
+  seller,
+  onBack,
+  onSave,
+  onPhoto,
+}: {
+  seller: SellerProfile;
+  onBack: () => void;
+  onSave: (s: SellerProfile) => void;
+  /** A foto mudou (já gravada na nuvem): o topo do app atualiza na hora. */
+  onPhoto?: (s: SellerProfile) => void;
+}) {
   const colors = useColors();
   const styles = useStyles();
   const [name, setName] = useState(seller.name);
   const [business, setBusiness] = useState(seller.business);
   const [phone, setPhone] = useState(seller.phone);
+  const [photo, setPhoto] = useState(seller.avatarUrl);
+  const [busy, setBusy] = useState(false);
+  const pickPhoto = async () => {
+    const media = await chooseAvatar().catch(() => null);
+    if (!media) return;
+    setBusy(true);
+    try {
+      const next = await saveAvatar(media);
+      setPhoto(next.avatarUrl);
+      onPhoto?.(next);
+    } catch (e) {
+      Alert.alert(t('Atenção'), e instanceof Error ? e.message : t('Não foi possível enviar a foto.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const dropPhoto = async () => {
+    setBusy(true);
+    try {
+      const next = await removeAvatar();
+      setPhoto(undefined);
+      onPhoto?.(next);
+    } catch {
+      Alert.alert(t('Atenção'), t('Não foi possível tirar a foto agora. Tente de novo.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = () => {
     if (!name.trim()) {
       Alert.alert(t('Atenção'), t('Preencha seu nome.'));
       return;
     }
-    onSave({ ...seller, name: name.trim(), business: business.trim(), phone: phone.trim() });
+    onSave({ ...seller, avatarUrl: photo, name: name.trim(), business: business.trim(), phone: phone.trim() });
   };
 
   const field = (label: string, value: string, onChange: (v: string) => void, placeholder: string, phonePad = false) => (
@@ -384,6 +429,23 @@ function DataSection({ seller, onBack, onSave }: { seller: SellerProfile; onBack
   return (
     <Page>
       <SubHeader title={t('Seus dados')} onBack={onBack} />
+      <Card>
+        <CardTitle>{t('Foto de perfil')}</CardTitle>
+        <View style={styles.photoRow}>
+          <ProfilePhoto uri={photo} name={name} size={64} />
+          <View style={styles.photoActions}>
+            <Button
+              testID="data-photo"
+              label={busy ? t('Enviando…') : photo ? t('Trocar foto') : t('Adicionar foto')}
+              variant="secondary"
+              disabled={busy}
+              onPress={pickPhoto}
+            />
+            {photo && !busy ? <Button testID="data-photo-remove" label={t('Remover foto')} variant="secondary" onPress={dropPhoto} /> : null}
+          </View>
+        </View>
+        <CardText>{t('Aparece no topo do app e nos links das pastas que você envia aos clientes.')}</CardText>
+      </Card>
       <Card>
         <CardText>{t('Usados nas mensagens prontas: {{nome}}, {{empresa}} e {{telefone}}.')}</CardText>
         {field(t('Nome completo'), name, setName, t('Seu nome'))}
@@ -672,6 +734,8 @@ function MarketSection({
 }
 
 const useStyles = makeStyles(colors => ({
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  photoActions: { flex: 1, gap: spacing.xs },
   deleteAccount: { alignSelf: 'center', paddingVertical: spacing.md, paddingHorizontal: spacing.lg, marginBottom: spacing.lg },
   deleteAccountText: { fontSize: 14, fontWeight: '600', color: colors.danger, textDecorationLine: 'underline' },
   aboutCard: { gap: spacing.sm },

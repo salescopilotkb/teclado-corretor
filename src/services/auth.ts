@@ -36,11 +36,13 @@ function toProfileRow(profile: SellerProfile) {
     segment: profile.segment,
     language: profile.language,
     market: profile.market,
+    // Foto de perfil (supabase/locker-cover.sql); sem foto, a coluna nem vai
+    ...(profile.avatarUrl !== undefined ? { avatar_url: profile.avatarUrl || null } : {}),
   };
 }
 
-/** Colunas novas que um banco antigo pode não ter (schema.sql não foi rodado de novo). */
-const NEWER_COLUMNS = ['segment', 'language', 'market'] as const;
+/** Colunas novas que um banco antigo pode não ter (schema.sql / locker-cover.sql não rodados). */
+const NEWER_COLUMNS = ['segment', 'language', 'market', 'avatar_url'] as const;
 
 function isMissingNewerColumn(error: { message: string }): boolean {
   return NEWER_COLUMNS.some(c => new RegExp(c, 'i').test(error.message));
@@ -247,6 +249,8 @@ export async function pullProfile(): Promise<SellerProfile | null> {
     // Sem idioma/mercado na nuvem, mantém os escolhidos neste aparelho
     language: isLang(data.language) ? data.language : Repo.getSeller().language,
     market: isMarketId(data.market) ? data.market : Repo.getSeller().market,
+    // Foto de perfil (sem a coluna ainda: a que está no aparelho)
+    avatarUrl: typeof data.avatar_url === 'string' && data.avatar_url ? data.avatar_url : Repo.getSeller().avatarUrl,
   };
   Repo.setSeller(profile);
   return profile;
@@ -264,7 +268,7 @@ export async function pushProfile(profile: SellerProfile): Promise<void> {
   let { error } = await supabase.from('profiles').upsert(row);
   if (error && isMissingNewerColumn(error)) {
     // Ramo, idioma e mercado ficam só no aparelho até o banco ganhar as colunas (supabase/schema.sql)
-    const { segment: _segment, language: _language, market: _market, ...basic } = row;
+    const { segment: _segment, language: _language, market: _market, avatar_url: _avatar, ...basic } = row as typeof row & { avatar_url?: string };
     ({ error } = await supabase.from('profiles').upsert(basic));
   }
   if (error) fail(error);

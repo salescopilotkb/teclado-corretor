@@ -150,12 +150,16 @@ function pointsOf(e: GestureResponderEvent): NativeTouchEvent[] {
 const isLetter = (c: string) => /^[a-zà-ÿç]$/i.test(c);
 
 /**
- * Segurar o espaço e arrastar para os lados anda com o cursor no campo: depois de
- * CURSOR_START px vira "modo cursor" (o espaço não é digitado) e cada CURSOR_STEP px
- * anda 1 caractere.
+ * Segurar o espaço e arrastar anda com o cursor no campo ("modo cursor", como um
+ * trackpad): depois de CURSOR_START px para o lado (ou CURSOR_START_V para cima/baixo)
+ * o espaço não é mais digitado, as teclas ficam vazias (o teclado inteiro vira área
+ * de arrastar) e o dedo anda livre: cada CURSOR_STEP px na horizontal = 1 caractere,
+ * cada CURSOR_LINE_STEP px na vertical = 1 linha.
  */
 const CURSOR_START = 14;
 const CURSOR_STEP = 9;
+const CURSOR_START_V = 20;
+const CURSOR_LINE_STEP = 26;
 
 /** Palavras da frase que o corretor lê para entender o contexto (antes eram 5). */
 const CONTEXT_WORDS = 12;
@@ -245,8 +249,8 @@ interface ActiveTouch {
   timer: ReturnType<typeof setTimeout> | null;
   /** Segurando uma letra: opções de acento abertas acima dela. */
   accent?: AccentSession;
-  /** Espaço: de onde o dedo partiu e quantos caracteres o cursor já andou. */
-  cursor?: { startX: number; moved: number; active: boolean };
+  /** Espaço: de onde o dedo partiu e quantos caracteres (e linhas) o cursor já andou. */
+  cursor?: { startX: number; startY: number; moved: number; lines: number; active: boolean };
 }
 
 interface AccentSession {
@@ -280,6 +284,8 @@ export interface TextSink {
   getInputContext(): Promise<InputContext>;
   /** Anda com o cursor (negativo = para a esquerda), em caracteres. */
   moveCursor?(offset: number): Promise<boolean>;
+  /** Sobe (negativo) ou desce linhas, mantendo a coluna. */
+  moveCursorLines?(lines: number): Promise<boolean>;
   /** Campo do próprio teclado: avisa quando o cursor muda por fora (toque entre as letras, colar). */
   onSelectionChange?(cb: () => void): () => void;
 }
@@ -324,6 +330,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   useLanguage();
   const [fontScale, setFontScale] = useState(keyFontScale);
+  /** Espaço arrastado ("modo cursor"): as teclas ficam vazias e o teclado inteiro vira área de arrastar. */
+  const [trackpad, setTrackpad] = useState(false);
   /** Celular deitado: menos espaço entre as fileiras (as teclas ficam com a altura). */
   const compact = useCompactKeyboard();
   const [typingLang, setTypingLang] = useState<Lang>(getTypingLanguage);
@@ -995,7 +1003,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         deleteRepeater.start();
       } else if (key.action.t === 'space') {
         // Arrastar o espaço para os lados anda com o cursor (onTouchMove)
-        if (out.current.moveCursor) active.cursor = { startX: x, moved: 0, active: false };
+        if (out.current.moveCursor) active.cursor = { startX: x, startY: y, moved: 0, lines: 0, active: false };
       } else if (key.letter && ACCENTS[key.letter] && modeRef.current === 'alpha') {
         const letter = key.letter;
         active.timer = setTimeout(() => {
@@ -1023,25 +1031,45 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   /** Dedo arrastando: no espaço, anda com o cursor; com os acentos abertos, escolhe a opção sob ele. */
   const onTouchMove = useCallback((t: NativeTouchEvent) => {
-    const active = touches.current.get(String(t.identifier));
+    const id = String(t.identifier);
+    const active = touches.current.get(id);
     const cursor = active?.cursor;
     if (active && cursor) {
-      const dx = pointOf(t).x - cursor.startX;
+      const p = pointOf(t);
+      const dx = p.x - cursor.startX;
+      const dy = p.y - cursor.startY;
       if (!cursor.active) {
-        if (Math.abs(dx) < CURSOR_START) return;
-        // Virou "modo cursor": soltar não digita o espaço
+        const sideways = Math.abs(dx) >= CURSOR_START;
+        const vertical = Math.abs(dy) >= CURSOR_START_V && !!out.current.moveCursorLines;
+        if (!sideways && !vertical) return;
+        // Virou "modo cursor": soltar não digita o espaço, e as teclas ficam vazias
         cursor.active = true;
         active.done = true;
-        cursor.startX += dx > 0 ? CURSOR_START : -CURSOR_START;
-        KeyboardBridge.hapticLongPress();
+        if (sideways) cursor.startX += dx > 0 ? CURSOR_START : -CURSOR_START;
+        else cursor.startX = p.x;
+        if (vertical) cursor.startY += dy > 0 ? CURSOR_START_V : -CURSOR_START_V;
+        else cursor.startY = p.y;
+        feedback.current?.release(id);
+        setTrackpad(true);
+        // Vibração própria (toque duplo): a pessoa sente que o modo cursor ligou
+        KeyboardBridge.hapticCursorMode();
       }
-      const steps = Math.trunc((pointOf(t).x - cursor.startX) / CURSOR_STEP);
+      autoSpace.current = false;
+      lastFix.current = null;
+      const steps = Math.trunc((p.x - cursor.startX) / CURSOR_STEP);
       const delta = steps - cursor.moved;
       if (delta !== 0) {
         cursor.moved = steps;
-        autoSpace.current = false;
-        lastFix.current = null;
         out.current.moveCursor?.(delta).catch(() => {});
+      }
+      // Para cima e para baixo: linha a linha, mantendo a coluna
+      if (out.current.moveCursorLines) {
+        const lines = Math.trunc((p.y - cursor.startY) / CURSOR_LINE_STEP);
+        const deltaLines = lines - cursor.lines;
+        if (deltaLines !== 0) {
+          cursor.lines = lines;
+          out.current.moveCursorLines(deltaLines).catch(() => {});
+        }
       }
       return;
     }
@@ -1063,6 +1091,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       feedback.current?.release(id);
       if (!active) return;
       touches.current.delete(id);
+      // Soltou o dedo no modo cursor: as teclas voltam
+      if (active.cursor?.active) setTrackpad(false);
       if (active.key.action.t === 'delete') stopDelete();
       finish(active);
       if (touches.current.size === 0) measureOrigin();
@@ -1076,6 +1106,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     feedback.current?.clear();
     accentPopup.current?.hide();
     stopDelete();
+    setTrackpad(false);
   }, [stopDelete]);
 
   const responder = useMemo(
@@ -1142,6 +1173,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
                   flex={k.flex}
                   active={k.action.t === 'shift' && shift !== 'off'}
                   scale={fontScale}
+                  blank={trackpad}
                 />
               ))}
               {rowInset(row) > 0 && <View style={{ flex: rowInset(row) }} />}
@@ -1165,12 +1197,14 @@ interface KeyViewProps {
   active: boolean;
   /** Tamanho das teclas (Configurações do teclado): 1 = normal. */
   scale: number;
+  /** Modo cursor (espaço arrastado): só o desenho da tecla, sem letra nem ícone. */
+  blank?: boolean;
 }
 
 /** Tamanho da letra multiplicado pelo tamanho das teclas escolhido. */
 const sized = (base: number, scale: number) => (scale === 1 ? null : { fontSize: Math.round(base * scale) });
 
-const KeyView = memo(({ label, icon, kind, flex, active, scale }: KeyViewProps) => {
+const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyViewProps) => {
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -1184,8 +1218,9 @@ const KeyView = memo(({ label, icon, kind, flex, active, scale }: KeyViewProps) 
         kind === 'func' && styles.keyFunc,
         kind === 'enter' && styles.keyEnter,
         active && styles.keyPressed,
+        blank && styles.keyBlank,
       ]}>
-      {icon ? (
+      {blank ? null : icon ? (
         <Icon name={icon} size={Math.round(22 * scale)} color={kind === 'enter' ? colors.onPrimary : colors.text} />
       ) : (
         <Text
@@ -1382,6 +1417,8 @@ const useStyles = makeStyles(colors => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Modo cursor: a tecla some quase toda, fica só o contorno do teclado
+  keyBlank: { opacity: 0.55 },
   keyFunc: {
     backgroundColor: colors.keySpecial,
   },

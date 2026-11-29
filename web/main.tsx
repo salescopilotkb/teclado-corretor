@@ -14,6 +14,7 @@ import { View } from 'react-native';
 import App from '../src/app/App';
 import CorretorKeyboard from '../src/keyboard/CorretorKeyboard';
 import { WebKeyboardHost } from '../src/native/KeyboardBridge.web';
+import { caretAfterLines } from '../src/keyboard/typing/cursorLines';
 import { appBack } from '../src/navigation/back';
 import logoUrl from '../assets/logo-transp-without-slogan.png';
 import qrUrl from './qr-keyconapp.svg';
@@ -190,6 +191,13 @@ function Chat({ visible }: { visible: boolean }) {
           return draftRef.current.slice(Math.min(caret.current, draftRef.current.length));
         },
         // Espaço arrastado: anda caractere por caractere (emoji inteiro)
+        moveCursorLines(lines) {
+          const v = draftRef.current;
+          const p = caretAfterLines(v, Math.min(caret.current, v.length), lines);
+          caret.current = p;
+          inputRef.current?.setSelectionRange(p, p);
+          return true;
+        },
         moveCursor(offset) {
           const v = draftRef.current;
           let p = Math.min(caret.current, v.length);

@@ -7,7 +7,6 @@
  * acesso a todas as fotos.
  */
 import { t } from '../i18n';
-import { Platform } from 'react-native';
 import DocumentPicker from 'react-native-document-picker';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import type { Asset, ImagePickerResponse } from 'react-native-image-picker';
@@ -102,19 +101,8 @@ export async function pickAudioFile(): Promise<LocalMedia | null> {
 export async function pickDocument(): Promise<LocalMedia | null> {
   try {
     const file = await DocumentPicker.pickSingle({
-      type: [
-        DocumentPicker.types.pdf,
-        DocumentPicker.types.doc,
-        DocumentPicker.types.docx,
-        DocumentPicker.types.xls,
-        DocumentPicker.types.xlsx,
-        DocumentPicker.types.ppt,
-        DocumentPicker.types.pptx,
-        DocumentPicker.types.plainText,
-        DocumentPicker.types.csv,
-        // Qualquer outro documento (ODT, RTF, Pages, Numbers, ZIP...)
-        ...(Platform.OS === 'ios' ? ['public.content', 'public.data'] : ['application/*', 'text/*']),
-      ],
+      // Qualquer tipo de arquivo (do celular, do Google Drive, do iCloud e de outros apps de arquivos)
+      type: [DocumentPicker.types.allFiles],
       copyTo: 'cachesDirectory',
     });
     if (file.copyError) throw new PickError(t('Não foi possível ler o arquivo escolhido.'));

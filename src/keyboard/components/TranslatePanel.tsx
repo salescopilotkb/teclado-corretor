@@ -34,6 +34,9 @@ import { KeyboardFormKeys } from './KeyboardForm';
 import type { FormFieldSpec } from './KeyboardForm';
 import type { TextSink } from './TypingKeyboard';
 import { lastGrapheme } from '../typing/typingContext';
+import { caretAfterLines } from '../typing/cursorLines';
+import { FieldText } from './FieldText';
+import type { TextRange } from './FieldText';
 
 const PAIR_KEY = 'keyboard.translatePair';
 /** Espera de digitação antes de traduzir (não traduz a cada letra). */
@@ -136,7 +139,6 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
   const caretRef = useRef(caretPos);
   caretRef.current = caretPos;
 
-  const scrollRef = useRef<ScrollView>(null);
 
   // O teclado fica com a altura normal + a da faixa: quando o texto quebra linha (ou
   // aparece o aviso de download), a faixa cresce para baixo e as teclas continuam iguais
@@ -177,8 +179,51 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
+  /** Trecho selecionado (2+ toques seguidos ou "Selecionar tudo"); digitar troca, ⌫ apaga. */
+  const [selection, setSelectionState] = useState<TextRange | null>(null);
+  const selectionRef = useRef<TextRange | null>(null);
+  const setSelection = useCallback((range: TextRange | null) => {
+    selectionRef.current = range && range.end > range.start ? range : null;
+    setSelectionState(selectionRef.current);
+  }, []);
+  /** Tira do texto o trecho selecionado (o cursor fica onde ele começava). */
+  const dropSelection = () => {
+    const sel = selectionRef.current;
+    if (!sel) return false;
+    const curr = textRef.current;
+    const next = curr.slice(0, sel.start) + curr.slice(sel.end);
+    textRef.current = next;
+    caretRef.current = sel.start;
+    setText(next);
+    setCaretPos(sel.start);
+    setSelection(null);
+    return true;
+  };
+
+  // Popup pequeno acima da caixa: "Colar" (há texto copiado) e "Selecionar tudo"
+  const [popup, setPopup] = useState<{ paste: boolean; selectAll: boolean } | null>(null);
+  useEffect(() => {
+    if (!popup) return;
+    const timer = setTimeout(() => setPopup(null), 4000);
+    return () => clearTimeout(timer);
+  }, [popup]);
+  const offerPaste = (withSelectAll = false) => {
+    if (!KeyboardBridge.canUseClipboard) {
+      setPopup(withSelectAll ? { paste: false, selectAll: true } : null);
+      return;
+    }
+    KeyboardBridge.getClipboard()
+      .then(clip => {
+        const has = !!(clip && clip.kind === 'text' && !clip.sensitive && clip.text);
+        setPopup(has || withSelectAll ? { paste: has, selectAll: withSelectAll } : null);
+      })
+      .catch(() => setPopup(withSelectAll ? { paste: false, selectAll: true } : null));
+  };
+
   const setCaret = useCallback((pos: number) => {
     setFocusTarget('translator');
+    selectionRef.current = null;
+    setSelectionState(null);
     const clamped = Math.max(0, Math.min(pos, textRef.current.length));
     caretRef.current = clamped;
     setCaretPos(clamped);
@@ -271,6 +316,7 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
   const sink = useMemo<TextSink>(
     () => ({
       insertText: async chunk => {
+        dropSelection();
         const curr = textRef.current;
         const pos = Math.max(0, Math.min(caretRef.current, curr.length));
         const next = curr.slice(0, pos) + chunk + curr.slice(pos);
@@ -283,6 +329,10 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
         return true;
       },
       deleteBackward: async () => {
+        if (dropSelection()) {
+          setCaretVisible(true);
+          return true;
+        }
         const curr = textRef.current;
         const pos = Math.max(0, Math.min(caretRef.current, curr.length));
         if (pos <= 0) return false;
@@ -299,6 +349,7 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
         return true;
       },
       replaceTextBeforeCursor: async (count, chunk) => {
+        dropSelection();
         const curr = textRef.current;
         const pos = Math.max(0, Math.min(caretRef.current, curr.length));
         const cutStart = Math.max(0, pos - count);
@@ -311,7 +362,21 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
         setCaretVisible(true);
         return true;
       },
+      // Espaço arrastado: o cursor anda pelas letras (emoji conta como uma) e pelas linhas
+      moveCursor: async (offset: number) => {
+        const curr = textRef.current;
+        const before = Array.from(curr.slice(0, Math.max(0, Math.min(caretRef.current, curr.length)))).length;
+        const all = Array.from(curr);
+        const target = Math.max(0, Math.min(before + Math.round(offset), all.length));
+        setCaret(all.slice(0, target).join('').length);
+        return true;
+      },
+      moveCursorLines: async (lines: number) => {
+        setCaret(caretAfterLines(textRef.current, caretRef.current, lines));
+        return true;
+      },
       sendEnter: async () => {
+        dropSelection();
         const curr = textRef.current;
         const pos = Math.max(0, Math.min(caretRef.current, curr.length));
         const next = curr.slice(0, pos) + '\n' + curr.slice(pos);
@@ -494,7 +559,6 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
         ? error
         : null;
 
-  const spans = useMemo(() => getCharSpans(text), [text]);
   const canMoveLeft = caretPos > 0;
   const canMoveRight = caretPos < text.length;
 
@@ -597,10 +661,50 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
           </ScrollView>
         ) : (
           <View style={styles.body}>
+            {popup && focusTarget !== 'device' ? (
+              <View style={styles.popup} testID="translate-popup">
+                {popup.paste ? (
+                  <Pressable
+                    testID="translate-paste-clip"
+                    accessibilityRole="button"
+                    hitSlop={6}
+                    style={styles.popupItem}
+                    onPress={async () => {
+                      setPopup(null);
+                      const clip = await KeyboardBridge.getClipboard().catch(() => null);
+                      const copied = clip && clip.kind === 'text' ? clip.text ?? '' : '';
+                      if (copied) sink.insertText(copied);
+                    }}>
+                    <Text style={styles.popupText}>{t('Colar')}</Text>
+                  </Pressable>
+                ) : null}
+                {popup.paste && popup.selectAll ? <View style={styles.popupSep} /> : null}
+                {popup.selectAll ? (
+                  <Pressable
+                    testID="translate-select-all"
+                    accessibilityRole="button"
+                    hitSlop={6}
+                    style={styles.popupItem}
+                    onPress={() => {
+                      setPopup(null);
+                      setSelection({ start: 0, end: textRef.current.length });
+                      caretRef.current = textRef.current.length;
+                      setCaretPos(textRef.current.length);
+                    }}>
+                    <Text style={styles.popupText}>{t('Selecionar tudo')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
             <Pressable
               style={[styles.field, focusTarget === 'device' && styles.fieldDevice]}
               onPress={() => {
                 if (focusTarget === 'device') setFocusTarget('translator');
+                else {
+                  // Toque fora das letras: o cursor vai para o fim e oferece "Colar"
+                  setCaret(textRef.current.length);
+                  offerPaste();
+                }
               }}
               testID="kbfield-text"
               accessible
@@ -620,27 +724,32 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
                   {/* O texto num bloco só (espaçamento normal da fonte), quebrando linha e
                       crescendo para baixo até FIELD_MAX_LINES; passando disso, rola por dentro.
                       Tocar numa letra põe o cursor depois dela; no espaço vazio, no fim */}
-                  <ScrollView
-                    ref={scrollRef}
-                    style={styles.fieldScroll}
-                    contentContainerStyle={styles.fieldScrollContent}
-                    showsVerticalScrollIndicator={false}
-                    keyboardShouldPersistTaps="always"
-                    onContentSizeChange={() => {
-                      if (caretRef.current >= textRef.current.length) scrollRef.current?.scrollToEnd({ animated: false });
-                    }}>
-                    <Text style={styles.fieldText} onPress={() => setCaret(text.length)} suppressHighlighting>
-                      {caretPos === 0 && <Text style={[styles.caretText, !caretVisible && styles.caretTextHidden]}>|</Text>}
-                      {spans.map((s, idx) => (
-                        <React.Fragment key={`${s.start}-${idx}`}>
-                          <Text onPress={() => setCaret(s.end)} suppressHighlighting>
-                            {s.char}
-                          </Text>
-                          {caretPos === s.end && <Text style={[styles.caretText, !caretVisible && styles.caretTextHidden]}>|</Text>}
-                        </React.Fragment>
-                      ))}
-                    </Text>
-                  </ScrollView>
+                  {/* Como um campo de verdade: o texto inteiro, o cursor por cima (sem
+                      ocupar espaço) e rolagem com o dedo quando passa de FIELD_MAX_LINES */}
+                  <View style={styles.fieldScroll}>
+                    <FieldText
+                      text={text}
+                      caret={caretPos}
+                      selection={selection}
+                      blink={caretVisible}
+                      onCaretAt={at => {
+                        setCaret(at);
+                        offerPaste();
+                      }}
+                      onSelect={range => {
+                        setFocusTarget('translator');
+                        setSelection(range);
+                        caretRef.current = range.end;
+                        setCaretPos(range.end);
+                        offerPaste(true);
+                      }}
+                      selectionColor={colors.primarySoft}
+                      maxLines={FIELD_MAX_LINES}
+                      lineHeight={FIELD_LINE_HEIGHT}
+                      textStyle={styles.fieldText}
+                      caretColor={colors.primary}
+                    />
+                  </View>
 
                   <View style={styles.cursorControls}>
                     <Pressable
@@ -775,6 +884,20 @@ const useStyles = makeStyles(colors => ({
   incomingScroll: { maxHeight: INCOMING_MAX_HEIGHT },
   incomingText: { fontSize: 14, lineHeight: 20, color: colors.text },
   body: {},
+  // Popup pequeno logo acima da caixa (como o "Colar" do celular)
+  popup: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: spacing.sm,
+    marginBottom: 4,
+    borderRadius: radius.md,
+    backgroundColor: colors.text,
+    paddingHorizontal: 4,
+  },
+  popupItem: { paddingHorizontal: spacing.md, paddingVertical: 7 },
+  popupText: { fontSize: 13, fontWeight: '600', color: colors.canvas },
+  popupSep: { width: 1, alignSelf: 'stretch', marginVertical: 6, backgroundColor: colors.canvas, opacity: 0.4 },
   field: {
     flexDirection: 'row',
     alignItems: 'center',

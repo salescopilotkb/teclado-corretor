@@ -64,8 +64,9 @@ export function formatProductMessage(p: Product, folder?: ProductFolder, segment
     ...(details.length ? ['', ...details] : []),
     '',
     p.shortDescription,
-    // Sem link cadastrado, a mensagem termina na descrição
-    ...(productLink(p) ? ['', tIn(lang, 'Veja mais: {url}', { url: productLink(p) })] : []),
+    // Link: o texto da pessoa em negrito na linha de cima (opcional) e o link sozinho
+    // na linha dele. Sem link cadastrado, a mensagem termina na descrição
+    ...(productLink(p) ? ['', ...(p.linkLabel ? [`*${p.linkLabel}*`] : []), productLink(p)] : []),
   ]
     .filter(line => line !== null)
     .join('\n')

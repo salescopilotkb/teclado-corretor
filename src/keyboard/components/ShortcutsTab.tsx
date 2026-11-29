@@ -269,7 +269,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
               testID={`shortcut-link-${item.id}`}
               icon="compartilhar"
               title={item.title}
-              subtitle={item.message ? `${item.message} ${item.url}` : item.url}
+              subtitle={item.message ? `${item.message} · ${item.url}` : item.url}
               onPress={() => edit(item.id)}
               trailing={<UseButton testID={`use-link-${item.id}`} onPress={() => sendLink(item)} />}
             />
@@ -374,7 +374,7 @@ function TextForm({ item, onCancel, onSaved, onDelete }: FormProps<TextShortcut>
 const LINK_FIELDS: FormFieldSpec[] = [
   { key: 'title', label: 'Título', placeholder: 'Ex: Catálogo, Agendar horário' },
   { key: 'url', label: 'Link', placeholder: 'https://', kind: 'url' },
-  { key: 'message', label: 'Mensagem antes do link (opcional)', placeholder: 'Ex: Veja nosso catálogo:', kind: 'multiline' },
+  { key: 'message', label: 'Texto acima do link (opcional)', placeholder: 'Ex.: Veja nosso catálogo' },
 ];
 
 function LinkForm({ item, onCancel, onSaved, onDelete }: FormProps<LinkShortcut>) {

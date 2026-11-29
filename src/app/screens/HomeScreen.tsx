@@ -12,7 +12,7 @@ import { getSegment } from '../../segments/segments';
 import { Repo } from '../../storage/storage';
 import { Button, Card, CardText, Page, ProgressBar, ScreenTitle, StatusChip, SubHeader } from '../components/ui';
 import { AppIcon } from '../components/AppIcon';
-import { homeApps } from '../homeApps';
+import { DOCK_LAST, homeApps } from '../homeApps';
 import type { HomeApp, HomeAppId } from '../homeApps';
 import { buildSteps } from '../onboarding/steps';
 import type { OnboardingStep, StepTarget } from '../onboarding/steps';
@@ -111,7 +111,8 @@ function HomeRoot({ steps, keyboardReady, dock, hidden, onOpen, onEditDock }: Ro
   const pending = steps.filter(s => !s.done).length;
 
   // Quem está na barra sai da grade (como num celular); "Primeiros passos" some quando tudo está feito
-  const apps = homeApps([...hidden, ...dock, ...(pending ? [] : (['steps'] as HomeAppId[]))]);
+  // Quem está na barra (inclusive Ajustes, fixo no fim) sai da grade
+  const apps = homeApps([...hidden, ...dock, DOCK_LAST, ...(pending ? [] : (['steps'] as HomeAppId[]))]);
   const rows: HomeApp[][] = [];
   for (let i = 0; i < apps.length; i += GRID_COLUMNS) rows.push(apps.slice(i, i + GRID_COLUMNS));
 

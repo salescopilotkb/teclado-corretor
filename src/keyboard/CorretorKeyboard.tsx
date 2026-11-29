@@ -203,6 +203,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   const [confirmSwitch, setConfirmSwitch] = useState(false);
   /** CRM → "Agendar": a agenda abre já com o cliente. */
   const [scheduleFor, setScheduleFor] = useState<CRMLead | null>(null);
+  /** "Novo" cliente na Agenda: o CRM abre no cadastro e devolve para a Agenda. */
+  const [crmForAgenda, setCrmForAgenda] = useState(false);
 
   const setExpanded = useCallback((expanded: boolean) => {
     KeyboardBridge.setExpanded(expanded).catch(() => {});
@@ -322,6 +324,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         setConfirmSwitch(false);
         setTab('keyboard');
         setScheduleFor(null);
+        setCrmForAgenda(false);
         setMoreVisit(v => v + 1);
       }),
     [],
@@ -337,6 +340,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         setConfirmSwitch(false);
         setTab('keyboard');
         setScheduleFor(null);
+        setCrmForAgenda(false);
         setMoreVisit(v => v + 1);
       }),
     [],
@@ -465,6 +469,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     (text: string) => {
       insert(text);
       setScheduleFor(null);
+      setCrmForAgenda(false);
       setTab('keyboard');
     },
     [insert],
@@ -507,6 +512,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   // A troca para outro teclado do sistema (Gboard etc.) fica na tecla 🌐.
   const handleTabChange = useCallback((newTab: MainSystemTab) => {
     setScheduleFor(null);
+    setCrmForAgenda(false);
     setConfirmSwitch(false);
     // Ir para outra seção encerra o ditado (ele escreve na conversa, com as letras à vista)
     if (newTab !== 'keyboard') setDictating(false);
@@ -628,6 +634,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             agenda={data.agenda}
             leads={data.crm}
             presetClient={scheduleFor}
+            onNewClient={() => {
+              setCrmForAgenda(true);
+              setTab('crm');
+            }}
             onInsert={sendAndClose}
             onChanged={onDataChanged}
             onClose={() => handleTabChange('keyboard')}
@@ -647,6 +657,16 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
               setTab('agenda');
               setScheduleFor(lead);
             }}
+            newForAgenda={
+              crmForAgenda
+                ? lead => {
+                    setCrmForAgenda(false);
+                    lastSalesTab.current = 'agenda';
+                    setTab('agenda');
+                    setScheduleFor(lead);
+                  }
+                : undefined
+            }
             onCollapse={collapseToKeyboard}
           />
         )}

@@ -150,6 +150,44 @@ final class KeyboardViewController: UIInputViewController {
     func sendEnter() { textDocumentProxy.insertText("\n") }
     /// Espaço arrastado: anda com o cursor (negativo = para a esquerda).
     func moveCursor(_ offset: Int) { textDocumentProxy.adjustTextPosition(byCharacterOffset: offset) }
+
+    /// Espaço arrastado para cima/baixo: sobe ou desce linhas, mantendo a coluna. O iPhone
+    /// só dá o texto perto do cursor, então segue as quebras de linha que ele mostra.
+    func moveCursorLines(_ lines: Int) {
+        guard lines != 0 else { return }
+        let before = Array(textDocumentProxy.documentContextBeforeInput ?? "")
+        let after = Array(textDocumentProxy.documentContextAfterInput ?? "")
+        let column = before.count - ((before.lastIndex(of: "\n") ?? -1) + 1)
+        var offset = 0
+        if lines < 0 {
+            var end = before.count  // posição atual
+            var col = column
+            for _ in 0..<(-lines) {
+                // Já na primeira linha: vai para o começo do texto
+                guard let nl = before[..<end].lastIndex(of: "\n") else { offset -= end; break }
+                let prevStart = (before[..<nl].lastIndex(of: "\n") ?? -1) + 1
+                let prevLen = nl - prevStart
+                let target = prevStart + min(col, prevLen)
+                offset -= end - target
+                end = target
+                col = target - prevStart
+            }
+            offset = max(offset, -before.count)
+        } else {
+            var pos = 0  // posição no texto depois do cursor
+            var col = column
+            for _ in 0..<lines {
+                guard let nlRel = after[pos...].firstIndex(of: "\n") else { offset = after.count; break }
+                let nextStart = nlRel + 1
+                let nextEnd = after[nextStart...].firstIndex(of: "\n") ?? after.count
+                let target = min(nextStart + col, nextEnd)
+                offset = target
+                col = target - nextStart
+                pos = target
+            }
+        }
+        if offset != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: offset) }
+    }
     func switchKeyboard() { advanceToNextInputMode() }
 
     /// Expande o teclado para quase a tela toda (ou volta ao normal).
@@ -179,6 +217,13 @@ final class KeyboardViewController: UIInputViewController {
 
     func hapticLongPress() {
         haptic.impactOccurred()
+    }
+
+    /// Modo cursor ligado (espaço arrastado): o toque duplo de "pronto" do iPhone,
+    /// diferente da vibração das teclas e do segurar.
+    private lazy var cursorHaptic = UINotificationFeedbackGenerator()
+    func hapticCursorMode() {
+        cursorHaptic.notificationOccurred(.success)
     }
 
     func setKeySizeExtra(_ value: CGFloat) {

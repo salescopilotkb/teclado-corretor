@@ -15,7 +15,6 @@ import {
   folderSummary,
   moveTargets,
   newFileFolderId,
-  newFileId,
   savedFileFrom,
   subfolders,
   LOCKER_NAME,
@@ -41,7 +40,6 @@ import { deleteUploadedMedia } from '../../services/mediaUpload';
 import type { LocalMedia } from '../../services/mediaUpload';
 import { Repo } from '../../storage/storage';
 import type { FileFolder, FilesData, FolderVisibility, SavedFile } from '../../types';
-import { normalizeUrl } from '../../utils/formatters';
 import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpload';
 import { LockerUsageCard } from '../components/LockerUsageCard';
 import { OverLimitBanner } from '../components/OverLimitBanner';
@@ -50,8 +48,10 @@ import { alertPlanLimit } from '../components/planAlert';
 import { usePlan } from '../../plans/usePlan';
 import { LockerKeyboardPreview } from './LockerKeyboardPreview';
 import { Button, Card, CardText, CardTitle, EmptyState, MenuGroup, MenuRow, Page, ScreenTitle, SubHeader } from '../components/ui';
+import { FolderCoverPicker } from '../components/FolderCoverPicker';
+import type { CoverValue } from '../components/FolderCoverPicker';
 
-type Mode = null | 'add' | 'link' | 'new-folder' | 'rename-folder' | 'move-folder';
+type Mode = null | 'add' | 'new-folder' | 'rename-folder' | 'move-folder';
 
 /** onBack: aberta de dentro de outra tela (sem ele, é a aba Arquivos do menu). */
 export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
@@ -61,6 +61,8 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   const [fileId, setFileId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const [name, setName] = useState('');
+  /** Capa da página do link da pasta (criar/editar pasta). */
+  const [cover, setCover] = useState<CoverValue | null>(null);
   const uploader = useUploader();
   // Dependente da conta empresa: o Locker da empresa, só para ver e baixar
   const plan = usePlan();
@@ -117,16 +119,21 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   const startName = (m: 'new-folder' | 'rename-folder') => {
     if (m === 'new-folder' && blockedBy('fileFolders')) return;
     setName(m === 'rename-folder' ? folder?.name ?? '' : '');
+    setCover(m === 'rename-folder' && folder?.coverUrl ? { url: folder.coverUrl, path: folder.coverPath } : null);
     setMode(m);
   };
   const saveName = () => {
     const clean = name.trim();
     if (!clean) return;
+    // Capa da página do link ("" = tirou a capa)
+    const coverFields = { coverUrl: cover?.url ?? '', coverPath: cover?.path };
     if (mode === 'rename-folder' && folder) {
-      lockerSaveFolder({ ...folder, name: clean });
+      // Trocou ou tirou a capa: a antiga sai do armazenamento
+      if (folder.coverPath && folder.coverPath !== cover?.path) deleteUploadedMedia(folder.coverPath);
+      lockerSaveFolder({ ...folder, name: clean, ...(folder.coverUrl || cover ? coverFields : {}) });
     } else {
       const id = newFileFolderId();
-      lockerSaveFolder({ id, name: clean, parentId: folderId, createdAt: new Date().toISOString() });
+      lockerSaveFolder({ id, name: clean, parentId: folderId, createdAt: new Date().toISOString(), ...(cover ? coverFields : {}) });
       setFolderId(id);
     }
     setMode(null);
@@ -209,6 +216,10 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
         <Card>
           <CardTitle>{mode === 'rename-folder' ? t('Renomear pasta') : folder ? t('Nova subpasta') : t('Nova pasta')}</CardTitle>
           <NameInput value={name} onChange={setName} onSubmit={saveName} placeholder={t('Ex: Fotos de clientes, Vídeos de obra')} />
+          {/* Capa da página do link: só nas pastas de cima (as que a pessoa compartilha) */}
+          {(mode === 'new-folder' && !folder) || (mode === 'rename-folder' && folder && !folder.parentId) ? (
+            <FolderCoverPicker value={cover} folderName={name} onChange={setCover} />
+          ) : null}
           <View style={styles.row}>
             <View style={styles.flex}>
               <Button label={t('Cancelar')} variant="secondary" onPress={() => setMode(null)} />
@@ -230,21 +241,11 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
                     { key: 'camera-video', icon: 'video' as const, label: t('Gravar vídeo'), onPress: () => add(() => captureWithCamera('video')) },
                   ]
                 : []),
-              { key: 'document', icon: 'arquivos', label: t('Documento'), onPress: () => add(pickDocument) },
-              { key: 'link', icon: 'compartilhar', label: t('Link'), onPress: () => setMode('link') },
+              { key: 'document', icon: 'arquivos', label: t('Arquivos'), onPress: () => add(pickDocument) },
             ]}
           />
           <Button label={t('Cancelar')} variant="secondary" onPress={() => setMode(null)} />
         </Card>
-      ) : mode === 'link' ? (
-        <LinkForm
-          onCancel={() => setMode(null)}
-          onSave={(title, url, type) => {
-            lockerSaveFile({ id: newFileId(), folderId, type, title, url, createdAt: new Date().toISOString() });
-            setMode(null);
-            reload();
-          }}
-        />
       ) : mode === 'move-folder' && folder ? (
         <MoveCard
           title={t('Mover pasta para')}
@@ -298,7 +299,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
         </View>
       )}
 
-      <UploadStatus uploading={uploader.uploading} error={uploader.error} />
+      <UploadStatus uploading={uploader.uploading} error={uploader.error} onCancel={uploader.cancel} />
 
       {folders.length > 0 && (
         <MenuGroup>
@@ -515,61 +516,6 @@ function MoveCard({
         );
       })}
       <Button label={t('Cancelar')} variant="secondary" onPress={onCancel} />
-    </Card>
-  );
-}
-
-function LinkForm({ onCancel, onSave }: { onCancel: () => void; onSave: (title: string, url: string, type: SavedFile['type']) => void }) {
-  const colors = useColors();
-  const styles = useStyles();
-  const [title, setTitle] = useState('');
-  const [url, setUrl] = useState('');
-  const [type, setType] = useState<SavedFile['type']>('image');
-  const save = () => {
-    const clean = normalizeUrl(url);
-    if (!clean) {
-      Alert.alert(t('Atenção'), t('O link não parece válido. Ex: https://seusite.com.br/foto.jpg'));
-      return;
-    }
-    onSave(title.trim() || (type === 'image' ? t('Foto') : t('Vídeo')), clean, type);
-  };
-  return (
-    <Card>
-      <CardTitle>{t('Adicionar por link')}</CardTitle>
-      <View style={styles.row}>
-        {(['image', 'video'] as const).map(k => (
-          <Pressable
-            key={k}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: type === k }}
-            style={[styles.choice, type === k && styles.choiceSelected]}
-            onPress={() => setType(k)}>
-            <Text style={[styles.choiceText, type === k && styles.choiceTextSelected]}>{k === 'image' ? t('Foto') : t('Vídeo')}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={styles.label}>{t('Nome')}</Text>
-      <TextInput style={styles.input} placeholder={t('Opcional')} placeholderTextColor={colors.textMuted} value={title} onChangeText={setTitle} />
-      <Text style={styles.label}>{t('Link do arquivo')}</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="https://"
-        placeholderTextColor={colors.textMuted}
-        keyboardType="url"
-        autoCapitalize="none"
-        autoCorrect={false}
-        value={url}
-        onChangeText={setUrl}
-      />
-      <CardText>{t('Use o link direto do arquivo para o teclado conseguir enviar a foto ou o vídeo.')}</CardText>
-      <View style={styles.row}>
-        <View style={styles.flex}>
-          <Button label={t('Cancelar')} variant="secondary" onPress={onCancel} />
-        </View>
-        <View style={styles.flex}>
-          <Button label={t('Salvar')} onPress={save} disabled={!url.trim()} />
-        </View>
-      </View>
     </Card>
   );
 }

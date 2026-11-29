@@ -116,7 +116,9 @@ export function demoPublic(q: string): unknown {
   const at = sub ?? 'f-catalogo';
   const name = (id: string) => data.folders.find(f => f.id === id)?.name ?? '';
   return {
-    folder: { id: at, name: name(at), root: { name: name('f-catalogo') } },
+    // Demonstração da capa (clara, para ver o degradê) e da foto de perfil
+    folder: { id: at, name: name(at), root: { name: name('f-catalogo') }, cover: data.files.find(f => f.id === 'a5')?.url ?? null },
+    owner: { name: 'Bella Store', avatar: data.files.find(f => f.id === 'a1')?.url ?? null },
     path: sub ? [{ id: sub, name: name(sub) }] : [],
     folders: data.folders.filter(f => f.parent_id === at && !f.trashed_at).map(f => ({ id: f.id, name: f.name })),
     files: data.files.filter(f => f.folder_id === at && !f.trashed_at).map(asPublic),

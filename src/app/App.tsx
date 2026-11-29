@@ -30,13 +30,15 @@ import { makeStyles, onCoralText, radius, spacing, ThemeProvider, useColors } fr
 import { Aurora } from '../keyboard/components/Glass';
 import { GlassScene } from './glass/GlassScene';
 import { LiquidTabBar } from './components/LiquidTabBar';
+import { ProfilePhoto } from './components/ProfilePhoto';
+import { flushPendingAvatar } from '../profile/avatar';
 import { t } from '../i18n';
 import { applyProfileLanguages } from '../i18n/profile';
 import { useLanguage } from '../i18n/useLanguage';
 import { AuthScreen } from './screens/AuthScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import type { AppTarget, HomeSection } from './screens/HomeScreen';
-import { getDock, homeApp } from './homeApps';
+import { DOCK_LAST, getDock, homeApp } from './homeApps';
 import type { HomeAppId } from './homeApps';
 import { ProductsManagerScreen } from './screens/ProductsManagerScreen';
 import { ProfileSettingsScreen } from './screens/ProfileSettingsScreen';
@@ -238,6 +240,10 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             setSeller(p);
             applyProfileLanguages(p);
           })
+          .catch(() => {})
+          // Foto escolhida ao criar a conta (antes do primeiro login): sobe agora
+          .then(() => flushPendingAvatar())
+          .then(p => p && setSeller(p))
           .catch(() => {});
     });
 
@@ -272,6 +278,10 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
               .catch(() => {});
             setSeller(Repo.getSeller());
             applyProfileLanguages(Repo.getSeller());
+            // Foto escolhida ao criar a conta: sobe no primeiro login
+            flushPendingAvatar()
+              .then(p => p && setSeller(p))
+              .catch(() => {});
             setCurrentTab('home');
             setShowTutorial(!Repo.isTutorialSeen());
             setIsAuthenticated(true);
@@ -376,7 +386,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
           style={styles.avatar}
           accessibilityLabel={t('Abrir conta')}
           onPress={() => openTab('profile')}>
-          <Text style={styles.avatarText}>{initials(seller.name)}</Text>
+          <ProfilePhoto uri={seller.avatarUrl} name={seller.name} size={40} />
         </Pressable>
       </View>
 
@@ -457,8 +467,8 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       {/* Primeiro acesso no plano grátis: oferta do teste de 7 dias do Plus (uma vez por conta) */}
       <TrialOffer enabled={!showPlans} />
 
-      {/* Barra de baixo em liquid glass: o Início + os ícones escolhidos pela pessoa, lado a
-          lado; a bolha de vidro escorre até o item tocado. Segurar um ícone abre "Personalizar a barra". */}
+      {/* Barra de baixo em liquid glass: o Início (fixo no começo), os ícones escolhidos pela
+          pessoa e Ajustes (fixo no fim), lado a lado; a bolha de vidro escorre até o item tocado. Segurar um ícone abre "Personalizar a barra". */}
       <LiquidTabBar
         items={[
           {
@@ -481,20 +491,22 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             onPress: () => openApp(app.id),
             onLongPress: () => openTab('home', 'root', 'dock'),
           })),
+          // Ajustes: sempre o último
+          ...[homeApp(DOCK_LAST)].map(app => ({
+            key: app.id,
+            testID: `dock-${app.id}`,
+            label: app.label,
+            icon: app.icon,
+            tint: app.tint,
+            active: isOpen(app.id),
+            onPress: () => openApp(app.id),
+            onLongPress: () => openTab('home', 'root', 'dock'),
+          })),
         ]}
       />
     </SafeAreaView>
     </GlassScene>
   );
-}
-
-/** Iniciais do usuário para o avatar do cabeçalho (ex.: "Ana Souza" → "AS"). */
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'K';
-  const first = parts[0][0];
-  const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
-  return (first + last).toUpperCase();
 }
 
 const useStyles = makeStyles(colors => ({

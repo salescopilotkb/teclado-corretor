@@ -15,12 +15,14 @@ interface KeyboardBridgeNative {
   getInputContext?(): Promise<InputContext>;
   replaceTextBeforeCursor?(count: number, text: string): Promise<boolean>;
   moveCursor?(offset: number): Promise<boolean>;
+  moveCursorLines?(lines: number): Promise<boolean>;
   switchKeyboard(): Promise<boolean>;
   setExpanded?(expanded: boolean): Promise<boolean>;
   setHeightMode?(mode: HeightMode): Promise<boolean>;
   setKeyboardHeight?(dp: number): Promise<boolean>;
   getKeyboardHeights?(): Promise<KeyboardHeights>;
   hapticLongPress?(): Promise<boolean>;
+  hapticCursorMode?(): Promise<boolean>;
   /** Tamanho das teclas: dp a mais (ou a menos) no teclado de letras. */
   setKeySizeExtra?(dp: number): Promise<boolean>;
   /** Economia de bateria ligada e celular fraco (pouca memória). */
@@ -141,6 +143,8 @@ const emitter = Native ? new NativeEventEmitter(NativeModules.KeyboardBridge) : 
 const noop = async () => false;
 
 /** Galeria/câmera aberta pelo teclado (o teclado some até ela fechar). */
+/** Voltou da galeria/câmera e ela não respondeu em tanto tempo: dá como cancelado. */
+const LOST_PICK_MS = 6000;
 let picking = false;
 let pickingUntil = 0;
 let activeUploads = 0;
@@ -160,6 +164,8 @@ export const KeyboardBridge = {
     Native?.replaceTextBeforeCursor ? Native.replaceTextBeforeCursor(count, text) : noop(),
   /** Anda com o cursor no campo (espaço arrastado); negativo = para a esquerda. */
   moveCursor: (offset: number) => (Native?.moveCursor ? Native.moveCursor(Math.round(offset)) : noop()),
+  /** Espaço arrastado para cima/baixo: sobe (negativo) ou desce linhas no campo. */
+  moveCursorLines: (lines: number) => (Native?.moveCursorLines ? Native.moveCursorLines(Math.round(lines)) : noop()),
   /** Volta ao teclado de digitação padrão (tecla 🌐). */
   switchKeyboard: () => (Native ? Native.switchKeyboard() : noop()),
   /** Teclado em tela grande (CRM) ou no tamanho normal. Volta ao normal sozinho a cada campo novo. */
@@ -179,6 +185,11 @@ export const KeyboardBridge = {
   /** Vibração curta de "pegou o item" (segurar para arrastar). Nunca falha. */
   hapticLongPress: () => {
     Native?.hapticLongPress?.().catch(() => {});
+  },
+  /** Modo cursor ligado (espaço arrastado): vibração dupla, diferente das outras. Nunca falha. */
+  hapticCursorMode: () => {
+    if (Native?.hapticCursorMode) Native.hapticCursorMode().catch(() => {});
+    else Native?.hapticLongPress?.().catch(() => {});
   },
   /** Economia de bateria e celular fraco: o teclado corta os enfeites (modo leve). Nunca falha. */
   getDeviceHints: (): Promise<DeviceHints | null> =>
@@ -233,7 +244,31 @@ export const KeyboardBridge = {
     if (!Native?.pickMedia) return Promise.reject(new Error('No iPhone, adicione fotos, vídeos e áudios pelo app KEYCON.'));
     picking = true;
     pickingUntil = Date.now() + 60000;
-    return Native.pickMedia(source).finally(() => {
+    // A galeria/câmera às vezes fecha sem responder (o sistema encerrou a tela invisível
+    // que a abre). Antes o teclado esperava para sempre e os botões de adicionar ficavam
+    // sem resposta. Agora: o teclado voltou e passou LOST_PICK_MS sem resposta = cancelou.
+    const native = Native.pickMedia(source);
+    let settled = false;
+    let lostTimer: ReturnType<typeof setTimeout> | null = null;
+    let hidden = false;
+    const offHide = KeyboardBridge.onKeyboardHide(() => {
+      hidden = true;
+      if (lostTimer) clearTimeout(lostTimer);
+      lostTimer = null;
+    });
+    let offShow: () => void = () => {};
+    const lost = new Promise<null>(resolve => {
+      offShow = KeyboardBridge.onKeyboardShow(() => {
+        if (!hidden || settled) return;
+        if (lostTimer) clearTimeout(lostTimer);
+        lostTimer = setTimeout(() => resolve(null), LOST_PICK_MS);
+      });
+    });
+    return Promise.race([native, lost]).finally(() => {
+      settled = true;
+      if (lostTimer) clearTimeout(lostTimer);
+      offHide();
+      offShow();
       picking = false;
       // Carência de 3 s para o Android fechar a Activity e restaurar a janela do IME
       pickingUntil = Date.now() + 3000;
