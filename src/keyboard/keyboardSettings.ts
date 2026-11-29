@@ -21,6 +21,8 @@ const K = {
   sound: 'keyboard.sound',
   keySize: 'keyboard.keySize',
   languages: 'keyboard.languages',
+  /** Idioma em que o teclado digita, escolhido pela pessoa (botão de idioma do teclado). */
+  typingLang: 'keyboard.typingLang',
   clipPreview: 'keyboard.clipPreview',
   signature: 'keyboard.signature',
   skinTone: 'keyboard.skinTone',
@@ -126,8 +128,32 @@ export function setTypingLanguages(langs: Lang[]) {
 function applyTypingLanguages() {
   const langs = typingLanguages();
   setEnabledTypingLanguages(langs);
+  // O idioma que a pessoa escolheu da última vez (o teclado abre nele)
+  const saved = savedTypingLanguage();
+  if (saved && saved !== getTypingLanguage()) setTypingLanguage(saved);
   // O idioma de agora foi desligado: passa para o primeiro ligado
   if (!langs.includes(getTypingLanguage())) setTypingLanguage(langs[0]);
+}
+
+/**
+ * Idioma em que o teclado digita, escolhido pela pessoa. Fica guardado (e vai na
+ * cópia na nuvem): o teclado abre nele, em vez de voltar ao idioma do perfil.
+ * null = nunca escolheu (vale o idioma de venda do perfil).
+ */
+export function savedTypingLanguage(): Lang | null {
+  const v = storage.getString(K.typingLang) as Lang | undefined;
+  return v && ALL_LANGS.includes(v) && typingLanguages().includes(v) ? v : null;
+}
+
+/** A pessoa trocou o idioma (botão do teclado): passa a digitar nele e guarda. */
+export function chooseTypingLanguage(lang: Lang) {
+  storage.set(K.typingLang, lang);
+  setTypingLanguage(lang);
+}
+
+/** Mudou o idioma ou o mercado no perfil: o teclado passa a seguir o perfil de novo. */
+export function forgetTypingLanguage() {
+  storage.delete(K.typingLang);
 }
 
 // ── Assinatura (entra com um toque na barra de sugestões) ─────────────────

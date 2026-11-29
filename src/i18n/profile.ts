@@ -4,6 +4,7 @@
  */
 import type { SellerProfile } from '../types';
 import { setLanguage, setSellingLanguage, setTypingLanguage } from './index';
+import { savedTypingLanguage } from '../keyboard/keyboardSettings';
 import { buildCustomMarket, deduceFromMarketId, setActiveCustomMarket, setCurrentMarket } from './markets';
 
 export function applyProfileLanguages(
@@ -26,6 +27,7 @@ export function applyProfileLanguages(
     setLanguage(profile.language);
   }
 
-  // Modelar o teclado: sugestões preditivas, corretor e dicionário ajustados ao público de clientes!
-  setTypingLanguage(customMarket.language);
+  // Teclado: o idioma que a pessoa escolheu no botão do teclado; sem escolha, o do
+  // público de clientes (sugestões, corretor e dicionário)
+  setTypingLanguage(savedTypingLanguage() ?? customMarket.language);
 }

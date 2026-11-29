@@ -48,8 +48,8 @@ class VoiceTypingModule(ctx: ReactApplicationContext) : ReactContextBaseJavaModu
                 language = lang
                 active = true
                 silences = 0
-                listen()
                 promise.resolve(true)
+                decideOfflineThenListen()
             } catch (t: Throwable) {
                 active = false
                 promise.reject("E_DICTATION", t.message ?: "Não foi possível começar o ditado.", t)
@@ -74,21 +74,83 @@ class VoiceTypingModule(ctx: ReactApplicationContext) : ReactContextBaseJavaModu
     @ReactMethod
     fun removeListeners(count: Int) = Unit
 
-    private fun listen() {
-        val context = CustomKeyboardService.instance ?: reactApplicationContext
-        val current = recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also {
+    /**
+     * Usar o reconhecimento sem internet só quando o idioma escolhido está baixado no
+     * celular. Antes era sempre "prefira sem internet": com só o português baixado
+     * (o idioma do celular), o Google ignorava o idioma pedido e transcrevia tudo em
+     * português — inglês e espanhol não funcionavam.
+     */
+    private var preferOffline = false
+
+    private fun sameLanguage(tag: String): Boolean =
+        java.util.Locale.forLanguageTag(tag).language == java.util.Locale.forLanguageTag(language).language
+
+    private fun recognizerFor(context: android.content.Context): SpeechRecognizer =
+        recognizer ?: SpeechRecognizer.createSpeechRecognizer(context).also {
             it.setRecognitionListener(listener)
             recognizer = it
         }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+
+    private fun intentFor(context: android.content.Context, offline: Boolean) =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            // O idioma escolhido no teclado (pt-BR, en-US, es-US), nas três formas que os
+            // reconhecedores leem: alguns só respeitam a "preferência"
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, language)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         }
-        current.startListening(intent)
+
+    /** Confere se o idioma está baixado (Android 13+) e começa a ouvir. */
+    private fun decideOfflineThenListen() {
+        val context = CustomKeyboardService.instance ?: reactApplicationContext
+        // Até o Android 12 não dá para perguntar: sem internet só no idioma do celular
+        preferOffline = sameLanguage(java.util.Locale.getDefault().toLanguageTag())
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            listenAgain()
+            return
+        }
+        checkInstalledThenListen(context)
+    }
+
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.TIRAMISU)
+    private fun checkInstalledThenListen(context: android.content.Context) {
+        var decided = false
+        val go = { offline: Boolean ->
+            if (!decided) {
+                decided = true
+                preferOffline = offline
+                listenAgain()
+            }
+        }
+        try {
+            recognizerFor(context).checkRecognitionSupport(
+                intentFor(context, false),
+                androidx.core.content.ContextCompat.getMainExecutor(context),
+                object : android.speech.RecognitionSupportCallback {
+                    override fun onSupportResult(support: android.speech.RecognitionSupport) {
+                        UiThreadUtil.runOnUiThread { go(support.installedOnDeviceLanguages.any { sameLanguage(it) }) }
+                    }
+
+                    override fun onError(error: Int) {
+                        UiThreadUtil.runOnUiThread { go(false) }
+                    }
+                },
+            )
+            // Alguns celulares não respondem: depois de um instante começa com internet
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ go(false) }, 800)
+        } catch (_: Throwable) {
+            go(false)
+        }
+    }
+
+    private fun listen() {
+        val context = CustomKeyboardService.instance ?: reactApplicationContext
+        recognizerFor(context).startListening(intentFor(context, preferOffline))
     }
 
     private val listener = object : RecognitionListener {

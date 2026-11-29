@@ -7,6 +7,7 @@ import { currentMarketInfo, formatMoney } from '../i18n/markets';
 import { getSegment } from '../segments/segments';
 import type { SegmentProfile } from '../segments/segments';
 import type { Product, ProductAttribute, ProductFolder, SegmentId, SellerProfile } from '../types';
+import { productLink } from '../catalog/shortLinks';
 
 type SegmentRef = SegmentId | SegmentProfile;
 
@@ -64,32 +65,13 @@ export function formatProductMessage(p: Product, folder?: ProductFolder, segment
     '',
     p.shortDescription,
     // Sem link cadastrado, a mensagem termina na descrição
-    ...(p.datasheetUrl ? ['', tIn(lang, 'Veja mais: {url}', { url: p.datasheetUrl })] : []),
+    ...(productLink(p) ? ['', tIn(lang, 'Veja mais: {url}', { url: productLink(p) })] : []),
   ]
     .filter(line => line !== null)
     .join('\n')
     // Descrição vazia não deixa linha em branco sobrando
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-}
-
-/** Mensagem de retorno do CRM ({{cliente}} = nome do cliente), no idioma de venda. */
-/** Variável da mensagem de retorno que vira o nome do cliente. */
-export const CLIENT_VAR = '{{cliente}}';
-
-/** Mensagem de retorno padrão do ramo, no idioma de venda (com {{cliente}}). */
-export function defaultFollowUp(segment: SegmentId): string {
-  return getSegment(segment, getSellingLanguage()).followUp;
-}
-
-/**
- * Mensagem de retorno pronta para o cliente: a que a pessoa escreveu no app (ou a
- * padrão do ramo), com {{cliente}} trocado pelo nome e, com o perfil, também
- * {{nome}}, {{empresa}} e {{telefone}}.
- */
-export function formatFollowUp(clientName: string, segment: SegmentId, template = '', seller?: SellerProfile): string {
-  const body = (template.trim() ? template : defaultFollowUp(segment)).replace(/\{\{cliente\}\}/g, clientName);
-  return seller ? applyTemplate(body, seller) : body;
 }
 
 /**

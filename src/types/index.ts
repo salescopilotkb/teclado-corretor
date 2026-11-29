@@ -35,6 +35,10 @@ export interface Product {
   attributes?: ProductAttribute[];
   /** Link da página do produto (loja, catálogo, Drive...). Vazio = sem link. */
   datasheetUrl: string;
+  /** Link curto do KEYCON (keyconapp.com/l/<código>), feito para o `shortFor` (catalog/shortLinks.ts). */
+  shortUrl?: string;
+  /** O link para o qual o `shortUrl` foi feito: diferente do `datasheetUrl` = curto desatualizado. */
+  shortFor?: string;
   photos: MediaItem[];
   videos: MediaItem[];
 }

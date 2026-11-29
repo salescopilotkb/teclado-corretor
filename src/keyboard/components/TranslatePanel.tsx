@@ -7,6 +7,13 @@
  *
  * Tradução: Google ML Kit no próprio aparelho (src/native/Translator).
  *
+ * Mensagem do cliente (o caminho de volta): a pessoa copia a mensagem que recebeu
+ * e o painel mostra a tradução para ela LER, no idioma dela ("De"). O idioma da
+ * mensagem é descoberto sozinho (ML Kit Language ID); sem dar para saber, vale o
+ * "Para" do par. No Android basta copiar com o painel aberto; no iPhone (e para
+ * algo copiado antes) há o botão "Colar". A tradução NUNCA vai para o campo da
+ * conversa: senão a pessoa mandaria ao cliente o texto dele mesmo.
+ *
  * Segurança do campo da conversa: o painel só troca o texto que ele mesmo
  * escreveu por último (confere o fim do campo antes de trocar). Quando a
  * mensagem é enviada (o campo esvazia), a caixa limpa para a próxima.
@@ -18,7 +25,7 @@ import { useKeyboardBack } from '../../navigation/back';
 import type { Lang } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { InputContext, KeyboardHeights } from '../../native/KeyboardBridge';
-import { isTranslatorReady, translate, TRANSLATE_LANGUAGES } from '../../native/Translator';
+import { identifyLanguage, isTranslatorReady, translate, TRANSLATE_LANGUAGES } from '../../native/Translator';
 import type { TranslateLang } from '../../native/Translator';
 import { storage } from '../../storage/storage';
 import { glassBorder, makeStyles, radius, spacing, useColors } from '../theme';
@@ -47,6 +54,24 @@ const FIELD_LINE_HEIGHT = 20;
 const SENT_CHECK_MS = 700;
 
 const FIELD: FormFieldSpec = { key: 'text', label: 'Sua mensagem', placeholder: 'Escreva no seu idioma', kind: 'multiline' };
+
+/** Mensagem do cliente: até quantos caracteres traduz (mensagens muito longas são cortadas). */
+const MAX_INCOMING = 2000;
+/** Altura máxima da tradução da mensagem do cliente (depois rola por dentro). */
+const INCOMING_MAX_HEIGHT = 84;
+
+type Incoming = {
+  status: 'working' | 'downloading' | 'done' | 'same' | 'error' | 'empty';
+  text: string;
+  from?: TranslateLang;
+  to?: TranslateLang;
+};
+
+/** "en-US", "pt" → o idioma do tradutor (null = o tradutor não tem). */
+function supportedLang(code: string): TranslateLang | null {
+  const base = code.toLowerCase().split('-')[0];
+  return TRANSLATE_LANGUAGES.some(l => l.id === base) ? (base as TranslateLang) : null;
+}
 
 const isKeyboardLang = (l: string): l is Lang => l === 'pt' || l === 'en' || l === 'es';
 
@@ -377,6 +402,76 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
     };
   }, [checkSent]);
 
+  // ── Mensagem do cliente: copiou, o painel traduz para a pessoa ler ─────────
+  const [incoming, setIncoming] = useState<Incoming | null>(null);
+  const pairRef = useRef(pair);
+  pairRef.current = pair;
+  const incomingSeq = useRef(0);
+  const lastIncoming = useRef('');
+
+  const translateIncoming = useCallback(async (raw: string) => {
+    const original = raw.trim().slice(0, MAX_INCOMING);
+    if (!original) return;
+    lastIncoming.current = raw;
+    const id = ++incomingSeq.current;
+    // Para o idioma da pessoa (o "De" do par: o que ela escreve)
+    const to = pairRef.current.source;
+    setIncoming({ status: 'working', text: '' });
+    const from = supportedLang(await identifyLanguage(original)) ?? pairRef.current.target;
+    if (id !== incomingSeq.current) return;
+    if (from === to) {
+      setIncoming({ status: 'same', text: original, from, to });
+      return;
+    }
+    const ready = await isTranslatorReady(from, to);
+    if (id !== incomingSeq.current) return;
+    if (!ready) setIncoming({ status: 'downloading', text: '', from, to });
+    try {
+      const result = await translate(original, from, to);
+      if (id !== incomingSeq.current) return;
+      setIncoming({ status: 'done', text: result, from, to });
+    } catch {
+      if (id !== incomingSeq.current) return;
+      setIncoming({ status: 'error', text: '', from, to });
+    }
+  }, []);
+
+  /** "Colar": traduz o que está copiado agora. */
+  const pasteIncoming = useCallback(async () => {
+    setPicking(null);
+    const copied = await KeyboardBridge.readClipboardText().catch(() => null);
+    if (copied?.trim()) translateIncoming(copied);
+    else setIncoming({ status: 'empty', text: '' });
+  }, [translateIncoming]);
+
+  const closeIncoming = () => {
+    incomingSeq.current++;
+    setIncoming(null);
+  };
+
+  // Android: copiou uma mensagem com o painel aberto → traduz sozinho
+  useEffect(
+    () =>
+      KeyboardBridge.onClipboard(clip => {
+        if (clip.kind !== 'text' || clip.sensitive || !clip.text?.trim()) return;
+        // A própria resposta (copiada do campo) não é mensagem do cliente
+        if (clip.text === inserted.current || clip.text === textRef.current || clip.text === lastIncoming.current) return;
+        translateIncoming(clip.text);
+      }),
+    [translateIncoming],
+  );
+
+  const incomingNote =
+    incoming?.status === 'working'
+      ? t('Traduzindo a mensagem do cliente…')
+      : incoming?.status === 'downloading'
+        ? t('Baixando o tradutor (só na 1ª vez, ~30 MB)…')
+        : incoming?.status === 'error'
+          ? t('Não foi possível traduzir.')
+          : incoming?.status === 'empty'
+            ? t('Copie a mensagem do cliente e toque em "Colar".')
+            : null;
+
   const swap = () => {
     setPicking(null);
     setPair(p => ({ source: p.target, target: p.source }));
@@ -434,10 +529,54 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
           />
           <View style={styles.flex} />
 
+          <Pressable
+            testID="translate-paste"
+            accessibilityRole="button"
+            accessibilityLabel={t('Colar e traduzir a mensagem do cliente')}
+            hitSlop={6}
+            style={styles.pasteBtn}
+            onPress={pasteIncoming}>
+            <Icon name="respostas" size={13} color={colors.primaryText} />
+            <Text style={styles.pasteText}>{t('Colar')}</Text>
+          </Pressable>
+
           <Pressable testID="translate-close" accessibilityRole="button" accessibilityLabel={t('Fechar tradução')} hitSlop={8} style={styles.iconBtn} onPress={onClose}>
             <Icon name="fechar" size={18} color={colors.textMuted} />
           </Pressable>
         </View>
+
+        {incoming && !picking ? (
+          <View style={styles.incoming} testID="translate-incoming">
+            <View style={styles.incomingHead}>
+              <Text style={styles.incomingLabel} numberOfLines={1}>
+                {incoming.status === 'same' && incoming.from
+                  ? `${t('Mensagem do cliente')} · ${t('já está em {lang}', { lang: labelOf(incoming.from) })}`
+                  : incoming.from && incoming.to
+                    ? `${t('Mensagem do cliente')} · ${labelOf(incoming.from)} → ${labelOf(incoming.to)}`
+                    : t('Mensagem do cliente')}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('Fechar')} hitSlop={8} onPress={closeIncoming}>
+                <Icon name="fechar" size={13} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            {incomingNote ? (
+              <View style={styles.previewRow}>
+                {(incoming.status === 'working' || incoming.status === 'downloading') && (
+                  <ActivityIndicator size="small" color={colors.primaryText} style={styles.previewSpinner} />
+                )}
+                <Text style={[styles.preview, (incoming.status === 'error' || incoming.status === 'empty') && styles.previewError]} numberOfLines={2}>
+                  {incomingNote}
+                </Text>
+              </View>
+            ) : (
+              <ScrollView style={styles.incomingScroll} nestedScrollEnabled keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
+                <Text style={styles.incomingText} accessibilityLiveRegion="polite">
+                  {incoming.text}
+                </Text>
+              </ScrollView>
+            )}
+          </View>
+        ) : null}
 
         {picking ? (
           <ScrollView horizontal style={styles.body} contentContainerStyle={styles.choices} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
@@ -613,6 +752,28 @@ const useStyles = makeStyles(colors => ({
   chipText: { fontSize: 13, fontWeight: '600', color: colors.text, flexShrink: 1 },
   chipArrow: { fontSize: 10, color: colors.textMuted },
   iconBtn: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  pasteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 28,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+  },
+  pasteText: { fontSize: 12, fontWeight: '600', color: colors.primaryText },
+  incoming: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...glassBorder(colors),
+    gap: 2,
+  },
+  incomingHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  incomingLabel: { flex: 1, fontSize: 11, fontWeight: '600', color: colors.textMuted },
+  incomingScroll: { maxHeight: INCOMING_MAX_HEIGHT },
+  incomingText: { fontSize: 14, lineHeight: 20, color: colors.text },
   body: {},
   field: {
     flexDirection: 'row',

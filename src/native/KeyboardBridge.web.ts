@@ -285,6 +285,15 @@ export const KeyboardBridge = {
   setKeyboardBackground: (_color: string) => undefined,
   canUseClipboard: false,
   getClipboard: (): Promise<null> => Promise.resolve(null),
+  /** Site de testes: a área de transferência do navegador (pede permissão). */
+  readClipboardText: async (): Promise<string | null> => {
+    try {
+      const nav = (globalThis as { navigator?: { clipboard?: { readText?: () => Promise<string> } } }).navigator;
+      return (await nav?.clipboard?.readText?.()) || null;
+    } catch {
+      return null;
+    }
+  },
   pasteClipboard: (): Promise<boolean> => Promise.resolve(false),
   onClipboard: (_cb: (clip: never) => void) => () => undefined,
   setBackEnabled: (enabled: boolean) => {

@@ -29,6 +29,7 @@ import type { SharedWord } from '../keyboard/typing/userWords';
 import { syncUserWordsOwner, USER_WORDS_PREFIX } from '../keyboard/typing/userWordsStore';
 import { cancelIdle, runWhenIdle } from '../keyboard/utils/idle';
 import { exportKeyboardSettings, importKeyboardSettings, KEYBOARD_SETTING_KEYS } from '../keyboard/keyboardSettings';
+import { syncShortLinks } from '../catalog/shortLinks';
 
 /** Idiomas do dicionário do teclado. */
 const DICTIONARY_LANGS: readonly Lang[] = ['pt', 'en', 'es'];
@@ -463,6 +464,8 @@ function flushPending() {
 /** Confere a nuvem (no máximo uma vez por minuto, salvo force). */
 export function pullCloudBackup(force = false): Promise<void> {
   if (DEMO_MODE) return Promise.resolve();
+  // Links curtos que faltam (produtos novos, de outro aparelho ou antigos); sem nada a fazer, não usa a internet
+  syncShortLinks();
   if (!force && Date.now() - lastPull < PULL_EVERY_MS) return Promise.resolve();
   return sync();
 }

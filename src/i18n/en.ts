@@ -1642,4 +1642,9 @@ export const EN: Record<string, string> = {
   "Os e-mails que você digita ficam guardados para o teclado sugerir quando você começar a escrever de novo, mesmo com o corretor desligado. Toque no X para tirar um.": "The emails you type are saved so the keyboard can suggest them when you start typing them again, even with autocorrect off. Tap the X to remove one.",
   "Nenhum e-mail guardado ainda.": "No saved emails yet.",
   "Inserir e-mail: {text}": "Insert email: {text}",
+  "Colar e traduzir a mensagem do cliente": "Paste and translate the customer message",
+  "Mensagem do cliente": "Customer message",
+  "já está em {lang}": "already in {lang}",
+  "Traduzindo a mensagem do cliente…": "Translating the customer message…",
+  "Copie a mensagem do cliente e toque em \"Colar\".": "Copy the customer message and tap \"Paste\".",
 };

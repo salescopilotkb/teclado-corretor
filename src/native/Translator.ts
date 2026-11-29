@@ -11,6 +11,7 @@ import { NativeModules } from 'react-native';
 interface TranslatorNative {
   isReady(source: string, target: string): Promise<boolean>;
   translate(text: string, source: string, target: string): Promise<string>;
+  identify?(text: string): Promise<string>;
 }
 
 const Native: TranslatorNative | undefined = NativeModules.KeyconTranslator;
@@ -38,6 +39,14 @@ export function isTranslatorReady(source: TranslateLang, target: TranslateLang):
 export function translate(text: string, source: TranslateLang, target: TranslateLang): Promise<string> {
   if (!Native) return Promise.reject(new Error('Tradução indisponível neste aparelho.'));
   return Native.translate(text, source, target);
+}
+
+/**
+ * Idioma de um texto (código do ML Kit: "en", "pt", "es"...), para traduzir a
+ * mensagem do cliente. "und" = não deu para saber (texto curto, só emojis).
+ */
+export function identifyLanguage(text: string): Promise<string> {
+  return Native?.identify ? Native.identify(text).catch(() => 'und') : Promise.resolve('und');
 }
 
 /** Na versão web de testes a tradução é simulada (o ML Kit só existe no celular). */

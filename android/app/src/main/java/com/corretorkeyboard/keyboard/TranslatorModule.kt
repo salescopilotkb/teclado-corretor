@@ -6,6 +6,8 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
@@ -40,6 +42,32 @@ class TranslatorModule(reactContext: ReactApplicationContext) :
                     .build()
             )
         }
+
+    /** Descobre o idioma de um texto (já vem no app, sem download). */
+    private val identifier by lazy {
+        LanguageIdentification.getClient(
+            LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.4f).build()
+        )
+    }
+
+    /**
+     * Idioma da mensagem do cliente ("en", "pt", "es"...). "und" = não deu para saber
+     * (texto curto demais, só emojis): o painel usa o idioma do par escolhido.
+     */
+    @ReactMethod
+    fun identify(text: String, promise: Promise) {
+        if (text.isBlank()) {
+            promise.resolve("und")
+            return
+        }
+        try {
+            identifier.identifyLanguage(text)
+                .addOnSuccessListener { promise.resolve(it) }
+                .addOnFailureListener { promise.resolve("und") }
+        } catch (_: Throwable) {
+            promise.resolve("und")
+        }
+    }
 
     /** Os dois idiomas já estão no aparelho (tradução instantânea, sem internet)? */
     @ReactMethod
@@ -97,6 +125,7 @@ class TranslatorModule(reactContext: ReactApplicationContext) :
     override fun invalidate() {
         translators.values.forEach { it.close() }
         translators.clear()
+        try { identifier.close() } catch (_: Throwable) {}
         super.invalidate()
     }
 }

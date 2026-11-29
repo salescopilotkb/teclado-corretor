@@ -28,7 +28,6 @@ import { useKeyboardBack } from '../../navigation/back';
 import type { SegmentProfile } from '../../segments/segments';
 import { Repo } from '../../storage/storage';
 import type { CRMLead, ScheduleItem } from '../../types';
-import { formatFollowUp } from '../../utils/formatters';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, useColors } from '../theme';
 import { CoralSheen } from './Glass';
 import { ResizeHandle } from './ResizeHandle';
@@ -364,17 +363,7 @@ function LeadDetail({
         <Text style={styles.section}>{t('Ações')}</Text>
         <View style={styles.actions}>
           {link ? <Action testID="lead-talk" icon="compartilhar" label={t('Conversar no WhatsApp')} primary onPress={onTalk} /> : null}
-          <Action
-            icon="respostas"
-            label={t('Enviar mensagem de retorno')}
-            primary={!link}
-            onPress={() => {
-              touch({});
-              // A mensagem é a escolhida no app (Clientes › cliente › Editar mensagem)
-              onInsert(formatFollowUp(lead.clientName.split(/\s+/)[0], segment.id, Repo.getFollowUpTemplate(), Repo.getSeller()));
-            }}
-          />
-          <Action icon="calendario" label={t('Agendar')} onPress={onSchedule} />
+          <Action icon="calendario" label={t('Agendar')} primary={!link} onPress={onSchedule} />
         </View>
 
         {next.length > 0 && (

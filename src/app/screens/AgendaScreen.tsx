@@ -98,9 +98,16 @@ function AgendaRow({
   const colors = useColors();
   const styles = useStyles();
 
+  // WhatsApp do compromisso (o digitado ou o do cliente do CRM)
+  const phone = item.clientPhone || (item.clientId ? leads.find(l => l.id === item.clientId)?.phone : undefined);
+  /** Com WhatsApp: o ícone abre direto a conversa com a pessoa (como no CRM). */
+  const chat = whatsappLink(phone);
+  const openChat = () => {
+    if (chat) Linking.openURL(chat).catch(() => Alert.alert(t('Erro'), t('Não foi possível abrir o WhatsApp.')));
+  };
+
   const handleConfirm = () => {
     const message = confirmationMessage(item);
-    const phone = item.clientPhone || (item.clientId ? leads.find(l => l.id === item.clientId)?.phone : undefined);
     const link = whatsappLink(phone, message);
     if (link) {
       Linking.openURL(link).catch(() => {
@@ -132,9 +139,26 @@ function AgendaRow({
           {item.kind === 'meeting' ? t('Reunião') : t('Tarefa')}
           {item.time ? ` · ${item.time}` : t(' · dia todo')}
           {item.clientName ? ` · ${item.clientName}` : ''}
-          {item.clientPhone ? ` · ${item.clientPhone}` : ''}
+          {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
         </Text>
+        {/* O assunto embaixo do horário: para saber do que se trata */}
+        {item.notes ? (
+          <Text style={styles.rowNotes} numberOfLines={2}>
+            {item.notes}
+          </Text>
+        ) : null}
       </Pressable>
+      {chat ? (
+        <Pressable
+          testID={`agenda-${item.id}-whatsapp`}
+          accessibilityRole="link"
+          accessibilityLabel={t('Conversar no WhatsApp')}
+          hitSlop={6}
+          style={styles.chat}
+          onPress={openChat}>
+          <Icon name="whatsapp" size={20} color={colors.primaryText} />
+        </Pressable>
+      ) : null}
       {item.kind === 'meeting' && !item.done && (
         <Pressable accessibilityLabel={t('Enviar confirmação')} style={styles.send} onPress={handleConfirm}>
           <Icon name="respostas" size={16} color={colors.primaryText} />
@@ -170,6 +194,7 @@ function AgendaForm({
   const [title, setTitle] = useState(item?.title ?? (preset ? `Reunião com ${preset.clientName}` : ''));
   const [clientPhone, setClientPhone] = useState(item?.clientPhone ?? preset?.phone ?? '');
   const [notes, setNotes] = useState(item?.notes ?? '');
+  const chatLink = whatsappLink(clientPhone.trim());
   const [date, setDate] = useState(initialDate);
   const [time, setTime] = useState(item?.time ?? '');
   const [clientId, setClientId] = useState(item?.clientId ?? preset?.id ?? '');
@@ -219,6 +244,22 @@ function AgendaForm({
           placeholderTextColor={colors.textMuted}
           keyboardType="phone-pad"
         />
+        {/* O número vira o link da conversa (tocar abre o WhatsApp) */}
+        {clientPhone.trim() ? (
+          chatLink ? (
+            <Pressable
+              accessibilityRole="link"
+              style={styles.chatHint}
+              onPress={() => Linking.openURL(chatLink).catch(() => Alert.alert(t('Erro'), t('Não foi possível abrir o WhatsApp.')))}>
+              <Icon name="whatsapp" size={16} color={colors.primaryText} />
+              <Text style={styles.chatHintText} numberOfLines={1}>
+                {t('Link da conversa: {link}', { link: chatLink.replace('https://', '') })}
+              </Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.hintError}>{t('Número incompleto: inclua o DDD.')}</Text>
+          )
+        ) : null}
         <TextInput
           style={[styles.input, styles.textArea]}
           value={notes}
@@ -304,6 +345,11 @@ const useStyles = makeStyles(colors => ({
   rowTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
   rowTitleDone: { textDecorationLine: 'line-through' },
   rowMeta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  rowNotes: { fontSize: 13, color: colors.text, marginTop: 2 },
+  chat: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
+  chatHint: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.xs },
+  chatHintText: { flex: 1, fontSize: 12, color: colors.primaryText },
+  hintError: { fontSize: 12, color: colors.danger, paddingHorizontal: spacing.xs },
   input: {
     backgroundColor: colors.surfaceAlt,
     color: colors.text,

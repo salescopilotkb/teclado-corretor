@@ -69,7 +69,6 @@ export interface SegmentProfile {
   /** Etapas do funil de clientes (CRM), na ordem. */
   crmStages: string[];
   /** Mensagem ao tocar num cliente do CRM no teclado. {{cliente}} = nome dele. */
-  followUp: string;
   /** Orientação extra para a IA (enviada pelo backend ao modelo). */
   aiGuidelines: string;
 }
@@ -89,7 +88,6 @@ const GENERAL: SegmentProfile = {
   fields: [],
   price: { label: 'Preço', placeholder: 'Ex: 89,90', optional: true },
   crmStages: ['Novo Lead', 'Em Atendimento', 'Negociação', 'Proposta', 'Fechamento'],
-  followUp: 'Olá, {{cliente}}! Ficou com alguma dúvida sobre o produto? Estou à disposição para te ajudar!',
   aiGuidelines: 'Vendedor de produtos ou serviços variados. Tom simpático e direto.',
 };
 
@@ -122,8 +120,6 @@ export const SEGMENTS: SegmentProfile[] = [
       suffix: p => (attributeValue(p, 'purpose') === 'Locação' ? '/mês' : ''),
     },
     crmStages: ['Novo contato', 'Visita agendada', 'Proposta', 'Documentação', 'Fechado'],
-    followUp:
-      'Olá, {{cliente}}! Ficou com alguma dúvida sobre o imóvel? Posso agendar uma visita para você conhecer pessoalmente.',
     aiGuidelines:
       'Imobiliária / corretor de imóveis. Destaque localização, metragem e diferenciais; ofereça agendar uma visita; nunca invente valores de condomínio, impostos ou condições de financiamento.',
   },
@@ -147,8 +143,6 @@ export const SEGMENTS: SegmentProfile[] = [
     ],
     price: { label: 'Valor mensal', placeholder: 'Ex: 89,90', optional: true, prefix: 'a partir de', suffix: '/mês' },
     crmStages: ['Novo contato', 'Cotação', 'Proposta enviada', 'Apólice emitida', 'Renovação'],
-    followUp:
-      'Olá, {{cliente}}! Conseguiu ver a cotação que te enviei? Posso tirar qualquer dúvida sobre as coberturas.',
     aiGuidelines:
       'Corretor de seguros. Explique as coberturas em linguagem simples, sem jargão; nunca prometa cobertura que não esteja descrita no plano; ofereça uma cotação personalizada.',
   },
@@ -171,7 +165,6 @@ export const SEGMENTS: SegmentProfile[] = [
     ],
     price: { label: 'Preço', placeholder: 'Ex: 39,90', optional: false },
     crmStages: ['Novo pedido', 'Em preparo', 'Saiu para entrega', 'Entregue'],
-    followUp: 'Olá, {{cliente}}! Que tal repetir o pedido hoje? Posso te mandar o cardápio do dia.',
     aiGuidelines:
       'Restaurante / delivery. Tom rápido, informal e apetitoso; informe preço e tempo de preparo; sugira uma bebida ou sobremesa como complemento; nunca invente taxa ou prazo de entrega.',
   },
@@ -200,8 +193,6 @@ export const SEGMENTS: SegmentProfile[] = [
     ],
     price: { label: 'Honorários', placeholder: 'Ex: 350,00', optional: true },
     crmStages: ['Novo contato', 'Consulta agendada', 'Proposta de honorários', 'Contratado', 'Em andamento'],
-    followUp:
-      'Olá, {{cliente}}! Ficou com alguma dúvida sobre o atendimento? Se preferir, podemos agendar uma conversa.',
     aiGuidelines:
       'Escritório de advocacia. Tom sóbrio, profissional e informativo; nunca prometa resultado de processo nem dê parecer jurídico definitivo por mensagem; evite linguagem de promoção ou pressão (no tom "persuasiva", apenas destaque a experiência e a disponibilidade); ofereça agendar uma consulta.',
   },
@@ -224,7 +215,6 @@ export const SEGMENTS: SegmentProfile[] = [
     ],
     price: { label: 'Preço', placeholder: 'Ex: 189,90', optional: false },
     crmStages: ['Novo contato', 'Em atendimento', 'Aguardando pagamento', 'Enviado', 'Entregue'],
-    followUp: 'Olá, {{cliente}}! Ficou com alguma dúvida sobre o produto? Ainda tenho disponível para você.',
     aiGuidelines:
       'Loja / varejo. Tom simpático; informe tamanhos, cores e disponibilidade; ofereça as formas de pagamento e entrega; crie senso de oportunidade sem inventar estoque ou promoções.',
   },
@@ -246,7 +236,6 @@ export const SEGMENTS: SegmentProfile[] = [
     ],
     price: { label: 'Preço', placeholder: 'Ex: 120,00', optional: true },
     crmStages: ['Novo contato', 'Horário agendado', 'Atendido', 'Retorno'],
-    followUp: 'Olá, {{cliente}}! Que tal já agendar seu próximo horário? Tenho alguns horários livres esta semana.',
     aiGuidelines:
       'Salão de beleza / estética. Tom acolhedor; informe duração e valor; ofereça horários para agendar; nunca prometa resultado estético garantido.',
   },
@@ -271,7 +260,6 @@ export const SEGMENTS: SegmentProfile[] = [
     ],
     price: { label: 'Preço', placeholder: 'Ex: 72.900', optional: false },
     crmStages: ['Novo contato', 'Test drive', 'Proposta', 'Financiamento', 'Vendido'],
-    followUp: 'Olá, {{cliente}}! Ficou com alguma dúvida sobre o veículo? Posso agendar um test drive para você.',
     aiGuidelines:
       'Loja de veículos. Destaque ano, quilometragem e opcionais; ofereça test drive e avaliação do usado na troca; nunca invente condições de financiamento.',
   },
@@ -326,7 +314,6 @@ function translateSegment(s: SegmentProfile, lang: Lang): SegmentProfile {
       prefix: s.price.prefix ? tr(s.price.prefix) : undefined,
       suffix: typeof suffix === 'function' ? (p: Pick<Product, 'attributes'>) => tr(suffix(p)) : suffix ? tr(suffix) : undefined,
     },
-    followUp: tr(s.followUp),
   };
 }
 

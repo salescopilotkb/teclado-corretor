@@ -56,6 +56,8 @@ interface KeyboardBridgeNative {
   /** Android: o que está copiado (prévia na faixa do corretor) e colar no campo. */
   getClipboard?(): Promise<ClipInfo | null>;
   pasteClipboard?(): Promise<boolean>;
+  /** iPhone: o texto copiado, só quando a pessoa pede (precisa do Acesso Total). */
+  readClipboardText?(): Promise<string | null>;
   setAutofillArea?(x: number, y: number, width: number, height: number, color: number): void;
 }
 
@@ -303,6 +305,19 @@ export const KeyboardBridge = {
   canUseClipboard: !!Native?.getClipboard,
   getClipboard: (): Promise<ClipInfo | null> => (Native?.getClipboard ? Native.getClipboard() : Promise.resolve(null)),
   pasteClipboard: (): Promise<boolean> => (Native?.pasteClipboard ? Native.pasteClipboard() : Promise.resolve(false)),
+  /**
+   * O texto copiado agora, quando a pessoa pede ("Colar e traduzir"). Android: a cópia
+   * que o teclado acompanha; iPhone: lê na hora (Acesso Total; o iPhone pode perguntar
+   * "Permitir colar?"). null = nada de texto copiado.
+   */
+  readClipboardText: async (): Promise<string | null> => {
+    if (Native?.readClipboardText) return Native.readClipboardText();
+    if (Native?.getClipboard) {
+      const clip = await Native.getClipboard();
+      return clip?.kind === 'text' && !clip.sensitive && clip.text ? clip.text : null;
+    }
+    return null;
+  },
   onClipboard(cb: (clip: ClipInfo) => void) {
     const sub = emitter?.addListener('onClipboard', cb);
     return () => sub?.remove();

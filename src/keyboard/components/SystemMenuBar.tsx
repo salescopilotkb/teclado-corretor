@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
-import { LANGUAGES, getTypingLanguage, nextTypingLanguage, onTypingLanguageChange, setTypingLanguage, t } from '../../i18n';
+import { LANGUAGES, getTypingLanguage, nextTypingLanguage, onTypingLanguageChange, t } from '../../i18n';
 import type { Lang } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { canTranslate } from '../../native/Translator';
@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 import { KeyconLogo } from './KeyconLogo';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 import { VoiceTyping } from '../../native/VoiceTyping';
+import { chooseTypingLanguage } from '../keyboardSettings';
 
 const BUTTONS: Record<MenuTab, { label: string; icon: IconName }> = {
   // Locker é marca: o mesmo nome nos 3 idiomas (t() não tem tradução para ele)
@@ -327,7 +328,7 @@ function LanguageButton() {
       accessibilityRole="button"
       accessibilityLabel={t('Idioma de digitação: {lang}. Toque para trocar.', { lang: name })}
       hitSlop={6}
-      onPress={() => setTypingLanguage(nextTypingLanguage())}
+      onPress={() => chooseTypingLanguage(nextTypingLanguage())}
       style={({ pressed }) => [styles.keyboardBtn, styles.headLeftBtn, pressed && styles.pressed]}>
       <View style={styles.langChip}>
         <Text style={styles.langText}>{lang.toUpperCase()}</Text>

@@ -29,6 +29,11 @@ const ICONS = {
     { d: 'M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
     { d: 'M8 8h8M8 12h5' },
   ],
+  /** Conversa no WhatsApp: balão redondo com o telefone dentro. */
+  whatsapp: [
+    { d: 'M3.5 20.5l1.3-4.1A8.5 8.5 0 1 1 7.7 19.3z' },
+    { d: 'M9 8.6c0 3.5 2.9 6.4 6.4 6.4l1-1.5-2-1-1 .9a4.6 4.6 0 0 1-2.8-2.8l.9-1-1-2z' },
+  ],
   arquivos: [
     { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' },
     { d: 'M14 2v6h6' },

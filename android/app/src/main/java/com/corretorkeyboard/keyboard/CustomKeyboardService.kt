@@ -267,6 +267,50 @@ class CustomKeyboardService : InputMethodService() {
     }
 
     /**
+     * Espaço embaixo do teclado (Android 15+), do tamanho certo em cada celular.
+     *
+     * Com 3 botões, a barra informada já é a que fica embaixo: usa ela como está.
+     * Com gestos, o sistema desenha embaixo do teclado a faixa com "esconder teclado"
+     * e "trocar teclado", que é mais alta que o traço dos gestos informado. Aí usa a
+     * altura dessa faixa (a do próprio sistema, 48 dp no padrão).
+     *
+     * Antes era sempre o dobro do informado: certo com gestos (24 → 48), mas com
+     * 3 botões virava 96 dp, um vão grande embaixo do teclado.
+     */
+    private fun bottomBarSpace(reported: Int): Int {
+        if (reported <= 0) return 0
+        if (!gestureNavigation() || !imeDrawsNavBar()) return reported
+        val frame = systemDimenPx("navigation_bar_frame_height")
+            .takeIf { it > 0 } ?: (48 * resources.displayMetrics.density + 0.5f).toInt()
+        return maxOf(reported, frame)
+    }
+
+    /** Navegação por gestos (0 = 3 botões, 1 = 2 botões, 2 = gestos). */
+    private fun gestureNavigation(): Boolean {
+        val mode = try {
+            android.provider.Settings.Secure.getInt(contentResolver, "navigation_mode", -1)
+        } catch (_: Throwable) { -1 }
+        if (mode >= 0) return mode == 2
+        val id = android.content.res.Resources.getSystem()
+            .getIdentifier("config_navBarInteractionMode", "integer", "android")
+        return id != 0 && try { android.content.res.Resources.getSystem().getInteger(id) == 2 } catch (_: Throwable) { false }
+    }
+
+    /** O sistema desenha a faixa "esconder / trocar teclado" embaixo do teclado (com gestos). */
+    private fun imeDrawsNavBar(): Boolean {
+        val id = android.content.res.Resources.getSystem()
+            .getIdentifier("config_imeDrawsImeNavBar", "bool", "android")
+        return id == 0 || try { android.content.res.Resources.getSystem().getBoolean(id) } catch (_: Throwable) { true }
+    }
+
+    private fun systemDimenPx(name: String): Int {
+        val id = android.content.res.Resources.getSystem().getIdentifier(name, "dimen", "android")
+        return if (id == 0) 0 else try {
+            android.content.res.Resources.getSystem().getDimensionPixelSize(id)
+        } catch (_: Throwable) { 0 }
+    }
+
+    /**
      * Força o sistema Android a SEMPRE exibir a visualização do teclado quando solicitado.
      */
     override fun onEvaluateInputViewShown(): Boolean = true
@@ -298,8 +342,7 @@ class CustomKeyboardService : InputMethodService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
-                // O dobro da altura informada: com só ela, a barra ainda cobria parte da última fileira
-                (view as KeyboardRootFrameLayout).setSystemInsets(bars.left, bars.right, bars.bottom * 2)
+                (view as KeyboardRootFrameLayout).setSystemInsets(bars.left, bars.right, bottomBarSpace(bars.bottom))
                 insets
             }
         }

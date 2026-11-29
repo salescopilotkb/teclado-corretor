@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 // React Native: cabeçalhos pelo CorretorKeyboardExtension-Bridging-Header.h
 
 /**
@@ -137,6 +138,23 @@ final class KeyboardBridge: RCTEventEmitter {
     @objc func hasFullAccess(_ resolve: @escaping RCTPromiseResolveBlock,
                              rejecter reject: @escaping RCTPromiseRejectBlock) {
         onMain(resolve, reject) { $0.hasFullAccess }
+    }
+
+    /// Texto copiado, só quando a pessoa pede ("Colar e traduzir" no painel de tradução).
+    /// Precisa do Acesso Total; o iPhone pode perguntar "Permitir colar?". Sem texto = null.
+    @objc func readClipboardText(_ resolve: @escaping RCTPromiseResolveBlock,
+                                 rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            guard let vc = KeyboardViewController.shared, vc.hasFullAccess else {
+                reject("E_FULL_ACCESS", "Ative o Acesso Total do teclado KEYCON para colar.", nil)
+                return
+            }
+            guard UIPasteboard.general.hasStrings, let text = UIPasteboard.general.string, !text.isEmpty else {
+                resolve(nil)
+                return
+            }
+            resolve(text)
+        }
     }
 
     // MARK: - Fotos, vídeos e áudios: copiar para colar

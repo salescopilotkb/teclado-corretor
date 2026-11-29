@@ -11,6 +11,7 @@ import { deleteUploadedMedia } from '../services/mediaUpload';
 import { Repo } from '../storage/storage';
 import type { MediaItem, Product, ProductFolder } from '../types';
 import { normalizeUrl } from '../utils/formatters';
+import { syncShortLinks } from './shortLinks';
 
 /** Formulário do produto: id null = produto novo. */
 export interface ProductDraft {
@@ -119,6 +120,8 @@ export function saveProductDraft(draft: ProductDraft, segment: SegmentProfile, n
     } else Repo.updateProduct(folderId, product);
   } else Repo.addProduct(folderId, product);
 
+  // Link novo ou trocado: gera o link curto (keyconapp.com/l/...) em segundo plano
+  if (product.datasheetUrl) syncShortLinks();
   return { ok: true, product, folderId, created: !existing };
 }
 

@@ -59,6 +59,9 @@ RCT_EXTERN_METHOD(keyFeedback:(nonnull NSNumber *)level
 RCT_EXTERN_METHOD(hasFullAccess:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(readClipboardText:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(commitImage:(NSString *)url
                   description:(NSString *)description
                   resolver:(RCTPromiseResolveBlock)resolve

@@ -36,6 +36,9 @@ ErrorDocument 403 /404.html
 
   # Cópias de segurança e arquivos de configuração esquecidos
   RewriteRule \.(bak|old|orig|swp|sql|log|ini|env|zip|tar|gz)$ - [F,L,NC]
+
+  # Link curto dos produtos: /l/<código> → l.php (manda para a página do produto)
+  RewriteRule ^l/([A-Za-z0-9]{6,12})/?$ /l.php?c=$1 [L,QSA]
 </IfModule>
 
 <IfModule mod_headers.c>

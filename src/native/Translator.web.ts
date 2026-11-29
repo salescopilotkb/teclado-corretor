@@ -97,3 +97,20 @@ export async function translate(text: string, source: TranslateLang, target: Tra
 }
 
 export const isSimulated = false;
+
+interface ChromeLanguageDetector {
+  detect(text: string): Promise<Array<{ detectedLanguage: string; confidence: number }>>;
+}
+const detectorApi: { create(): Promise<ChromeLanguageDetector> } | undefined =
+  typeof globalThis !== 'undefined' ? (globalThis as { LanguageDetector?: { create(): Promise<ChromeLanguageDetector> } }).LanguageDetector : undefined;
+
+/** Idioma de um texto (detector do Chrome, quando existe). "und" = não deu para saber. */
+export async function identifyLanguage(text: string): Promise<string> {
+  if (!detectorApi || !text.trim()) return 'und';
+  try {
+    const best = (await (await detectorApi.create()).detect(text))[0];
+    return best && best.confidence >= 0.4 ? best.detectedLanguage : 'und';
+  } catch {
+    return 'und';
+  }
+}

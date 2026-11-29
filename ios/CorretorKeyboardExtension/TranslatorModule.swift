@@ -1,5 +1,6 @@
 import Foundation
 import MLKitTranslate
+import MLKitLanguageID
 
 /**
  * TranslatorModule (iOS)
@@ -45,6 +46,27 @@ final class TranslatorModule: NSObject {
         let created = Translator.translator(options: options)
         translators[key] = created
         return created
+    }
+
+    /// Descobre o idioma de um texto (já vem no app, sem download).
+    private lazy var identifier = LanguageIdentification.languageIdentification(
+        options: LanguageIdentificationOptions(confidenceThreshold: 0.4)
+    )
+
+    /// Idioma da mensagem do cliente ("en", "pt"...). "und" = não deu para saber.
+    @objc func identify(_ text: String,
+                        resolver resolve: @escaping RCTPromiseResolveBlock,
+                        rejecter reject: @escaping RCTPromiseRejectBlock) {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            resolve("und")
+            return
+        }
+        lock.lock()
+        let identifier = self.identifier
+        lock.unlock()
+        identifier.identifyLanguage(for: text) { code, error in
+            resolve(error == nil ? (code ?? "und") : "und")
+        }
     }
 
     /// Os dois idiomas já estão no aparelho (tradução instantânea, sem internet)?

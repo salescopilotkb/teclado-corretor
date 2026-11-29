@@ -33,8 +33,6 @@ import { PhoneField } from '../components/PhoneField';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { CoralSheen, Button, Card, CardText, CardTitle, EmptyState, Page, ScreenTitle, SubHeader } from '../components/ui';
 import { useStoredList } from '../hooks/useStoredList';
-import { FollowUpEditor } from './FollowUpEditor';
-import { formatFollowUp } from '../../utils/formatters';
 
 interface Props {
   /** "Agendar" na ficha: abre a Agenda com o cliente. */
@@ -45,8 +43,7 @@ type Section =
   | { name: 'list' }
   | { name: 'tags' }
   | { name: 'detail'; id: string }
-  | { name: 'form'; id: string | null }
-  | { name: 'followup'; id: string };
+  | { name: 'form'; id: string | null };
 
 export function ClientsScreen({ onSchedule }: Props) {
   const [leads, reload] = useStoredList(Repo.getCRM);
@@ -65,26 +62,7 @@ export function ClientsScreen({ onSchedule }: Props) {
     Linking.openURL(link).catch(() => Alert.alert(t('Atenção'), t('Não foi possível abrir o WhatsApp.')));
     save({ ...lead, lastContactAt: new Date().toISOString() });
   };
-  /** "Enviar mensagem de retorno": abre o WhatsApp do cliente com a mensagem escolhida no app. */
-  const followUp = (lead: CRMLead) => {
-    const message = formatFollowUp(lead.clientName.split(/\s+/)[0], segment.id, Repo.getFollowUpTemplate(), Repo.getSeller());
-    const link = whatsappLink(lead.phone, message);
-    if (!link) return;
-    Linking.openURL(link).catch(() => Alert.alert(t('Atenção'), t('Não foi possível abrir o WhatsApp.')));
-    save({ ...lead, lastContactAt: new Date().toISOString() });
-  };
   const tags = allTags(leads, Repo.getCrmTags());
-
-  if (section.name === 'followup') {
-    const lead = leads.find(l => l.id === section.id);
-    return (
-      <FollowUpEditor
-        segment={segment.id}
-        exampleName={lead?.clientName ?? ''}
-        onBack={() => setSection(lead ? { name: 'detail', id: lead.id } : { name: 'list' })}
-      />
-    );
-  }
 
   if (section.name === 'tags') {
     return (
@@ -124,8 +102,6 @@ export function ClientsScreen({ onSchedule }: Props) {
           onSave={save}
           onSchedule={() => onSchedule(lead)}
           onTalk={() => talk(lead)}
-          onFollowUp={() => followUp(lead)}
-          onEditFollowUp={() => setSection({ name: 'followup', id: lead.id })}
           tags={tags}
           onDelete={() =>
             Alert.alert(t('Excluir cliente'), t('Deseja excluir "{clientName}"? Os compromissos dele continuam na agenda.', { clientName: lead.clientName }), [
@@ -392,8 +368,6 @@ function LeadDetail({
   onSchedule,
   onDelete,
   onTalk,
-  onFollowUp,
-  onEditFollowUp,
   tags,
 }: {
   lead: CRMLead;
@@ -404,10 +378,6 @@ function LeadDetail({
   onSchedule: () => void;
   onDelete: () => void;
   onTalk: () => void;
-  /** Abre o WhatsApp do cliente com a mensagem de retorno. */
-  onFollowUp: () => void;
-  /** Editor da mensagem de retorno (vale no app e no teclado). */
-  onEditFollowUp: () => void;
   /** Etiquetas usadas nos clientes (para ligar/desligar na ficha). */
   tags: string[];
 }) {
@@ -441,12 +411,6 @@ function LeadDetail({
       ) : null}
 
       {link ? <Button testID="lead-talk" label={t('Conversar no WhatsApp')} icon="compartilhar" onPress={onTalk} /> : null}
-      {link ? (
-        <Button testID="lead-followup" label={t('Enviar mensagem de retorno')} variant="secondary" icon="respostas" onPress={onFollowUp} />
-      ) : null}
-      <Pressable testID="lead-edit-followup" accessibilityRole="button" hitSlop={8} onPress={onEditFollowUp} style={styles.editFollowUp}>
-        <Text style={styles.editFollowUpText}>{t('Editar mensagem de retorno')}</Text>
-      </Pressable>
 
       <Card>
         <CardTitle>{t('Etiquetas')}</CardTitle>
@@ -674,8 +638,6 @@ const useStyles = makeStyles(colors => ({
   agendaLine: { fontSize: 14, color: colors.text },
   leadBody: { gap: 3 },
   link: { fontSize: 13, color: colors.primaryText, marginTop: 2 },
-  editFollowUp: { alignSelf: 'center', paddingVertical: spacing.xs },
-  editFollowUpText: { fontSize: 14, fontWeight: '600', color: colors.primaryText },
   hint: { fontSize: 12, color: colors.textMuted },
   hintError: { color: colors.danger },
   newTag: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

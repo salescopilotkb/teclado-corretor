@@ -31,6 +31,8 @@ target 'CorretorKeyboard' do
     inherit! :complete
     # Tradução no aparelho (botão Traduzir), igual ao Android — só o teclado usa
     pod 'GoogleMLKit/Translate', '~> 7.0'
+    # Descobre o idioma da mensagem do cliente (copiada e traduzida no painel "Traduzir")
+    pod 'GoogleMLKit/LanguageID', '~> 7.0'
   end
 
   post_install do |installer|

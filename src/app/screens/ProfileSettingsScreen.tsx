@@ -3,6 +3,7 @@ import type { Lang } from '../../i18n';
 import { COUNTRIES, CURRENCIES, deduceFromMarketId, resolveMarketId, TARGET_AUDIENCES } from '../../i18n/markets';
 import type { MarketId } from '../../i18n/markets';
 import { applyProfileLanguages } from '../../i18n/profile';
+import { forgetTypingLanguage } from '../../keyboard/keyboardSettings';
 import { AudiencePicker, CountryPicker, CurrencyPicker, LanguagePicker, marketSummary } from '../components/LanguagePickers';
 /**
  * Conta — perfil e configurações, cada assunto no seu submenu.
@@ -117,6 +118,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
         onBack={back}
         onSave={language => {
           const updated = { ...seller, language };
+          forgetTypingLanguage();
           applyProfileLanguages(updated);
           saveProfile(updated, t('Idioma alterado com sucesso.'));
         }}
@@ -137,6 +139,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
             currency: settings.currency,
             targetAudience: settings.targetAudience,
           };
+          forgetTypingLanguage();
           applyProfileLanguages(updated);
           saveProfile(updated, t('Configurações de venda atualizadas com sucesso.'));
         }}
