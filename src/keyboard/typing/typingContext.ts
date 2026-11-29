@@ -107,6 +107,31 @@ export class TypingContext {
     this.after = this.after.slice(count);
   }
 
+  /** Trecho sem espaço logo antes do cursor (um e-mail sendo digitado: "joao@gm"). */
+  currentToken(): string {
+    const m = /\S*$/.exec(this.before);
+    return m ? m[0] : '';
+  }
+
+  /** Texto antes do cursor (para guardar os e-mails digitados). */
+  textBefore(): string {
+    return this.before;
+  }
+
+  /** Campo de senha: nada dele é guardado nem sugerido. */
+  isPassword(): boolean {
+    const t = this.inputType;
+    const v = t & 0xff0;
+    return ((t & 0xf) === CLASS_TEXT && (v === 0x80 || v === 0x90 || v === 0xe0)) || ((t & 0xf) === 0x2 && v === 0x10);
+  }
+
+  /** Campo de e-mail (o teclado sugere os e-mails guardados desde a 1ª letra). */
+  isEmailField(): boolean {
+    const t = this.inputType;
+    const v = t & 0xff0;
+    return (t & 0xf) === CLASS_TEXT && (v === 0x20 || v === 0xd0);
+  }
+
   /** Palavra que está sendo digitada (letras logo antes do cursor). */
   currentWord(): string {
     let i = this.before.length;

@@ -1,4 +1,5 @@
 import UIKit
+import AudioToolbox
 // React Native: cabeçalhos pelo CorretorKeyboardExtension-Bridging-Header.h
 
 /**
@@ -20,7 +21,21 @@ final class KeyboardViewController: UIInputViewController {
 
     private var bridge: RCTBridge?
     private var heightConstraint: NSLayoutConstraint?
-    private let normalHeight: CGFloat = 350
+    private let baseNormalHeight: CGFloat = 350
+    /// Tamanho das teclas (Configurações do teclado): pontos a mais ou a menos no teclado
+    /// de letras. Fica gravado para o teclado já abrir no tamanho certo.
+    private var keySizeExtra = CGFloat(UserDefaults.standard.double(forKey: "keycon.keySizeExtra"))
+    /// Teclado de letras: em pé, 350 (+ o tamanho das teclas; iPad um pouco mais).
+    /// Deitado, 60% da tela (com piso e teto): antes ficava com 350 e cobria a conversa.
+    private var normalHeight: CGFloat {
+        let pad: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 60 : 0
+        let portrait = baseNormalHeight + pad + keySizeExtra
+        let bounds = UIScreen.main.bounds
+        guard bounds.width > bounds.height else { return portrait }
+        let wanted = bounds.height * 0.6 + keySizeExtra * 0.5
+        let cap = max(200, min(portrait, bounds.height * 0.72))
+        return min(max(wanted, 200), cap)
+    }
 
     /// Tamanho do teclado, pedido pelo JS (KeyboardBridge.setHeightMode), como no Android:
     /// normal, intermediário (Atalhos), tela grande (Agenda, CRM, formulários) ou
@@ -47,7 +62,7 @@ final class KeyboardViewController: UIInputViewController {
         if customHeight > 0 { return min(max(customHeight, normalHeight), maxHeight) }
         switch heightMode {
         case .normal: return normalHeight
-        case .tall: return max(screen * 0.5, normalHeight + 90)
+        case .tall: return min(max(screen * 0.5, normalHeight + 90), maxHeight)
         case .expanded: return max(normalHeight, screen * expandedScreenFraction)
         case .translate: return min(normalHeight + 104, screen * expandedScreenFraction)
         }
@@ -99,6 +114,16 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             heightConstraint?.constant = keyboardHeight
         }
+    }
+
+    /// Girou o celular: a altura muda junto (deitado o teclado é mais baixo).
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { _ in
+            self.heightConstraint?.constant = self.keyboardHeight
+        }, completion: { _ in
+            self.heightConstraint?.constant = self.keyboardHeight
+        })
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -154,6 +179,33 @@ final class KeyboardViewController: UIInputViewController {
 
     func hapticLongPress() {
         haptic.impactOccurred()
+    }
+
+    func setKeySizeExtra(_ value: CGFloat) {
+        let v = min(max(value, -80), 200)
+        guard v != keySizeExtra else { return }
+        keySizeExtra = v
+        UserDefaults.standard.set(Double(v), forKey: "keycon.keySizeExtra")
+        heightConstraint?.constant = keyboardHeight
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    private lazy var tapLight = UIImpactFeedbackGenerator(style: .light)
+    private lazy var tapHeavy = UIImpactFeedbackGenerator(style: .heavy)
+
+    /// Vibração (0 nenhuma, 1 fraca, 2 média, 3 forte) e som ("" = sem som) de uma tecla.
+    /// Sem o Acesso Total o iOS ignora os dois.
+    func keyFeedback(_ level: Int, _ sound: String) {
+        if !sound.isEmpty {
+            AudioServicesPlaySystemSound(sound == "delete" ? 1155 : (sound == "space" || sound == "enter") ? 1156 : 1104)
+        }
+        switch level {
+        case 1: tapLight.impactOccurred()
+        case 2: haptic.impactOccurred()
+        case 3: tapHeavy.impactOccurred()
+        default: break
+        }
     }
 
     /// Texto antes do cursor + tipo do campo (mesmos códigos do Android: email,

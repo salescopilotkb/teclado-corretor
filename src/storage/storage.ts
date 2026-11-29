@@ -70,6 +70,17 @@ const KEYS = {
 /** Ordem padrão do menu do teclado. */
 export const DEFAULT_MENU_ORDER: MenuTab[] = ['files', 'products', 'shortcuts', 'agenda', 'crm', 'more'];
 
+/** Chaves do teclado que são da conta (fora as Configurações do teclado, que têm prefixo próprio). */
+export const KEYBOARD_ACCOUNT_KEYS = {
+  menuOrder: KEYS.menuOrder,
+  recentEmojis: 'keyboard.recentEmojis',
+} as const;
+
+/** Prefixos das Configurações do teclado e do dicionário (src/keyboard/keyboardSettings.ts). */
+const KEYBOARD_SETTING_PREFIXES = ['typing.userWords.', 'keyboard.'];
+/** Do aparelho, não da conta: não sai ao trocar de conta. */
+const DEVICE_KEYBOARD_KEYS: string[] = [KEYS.keyboardSeenAt];
+
 /** Dados do usuário (apagados ao criar conta ou ao trocar de conta). */
 const USER_DATA_KEYS = [
   KEYS.seller,
@@ -269,6 +280,10 @@ export const Repo = {
   /** Apaga perfil, catálogo, atalhos, agenda, CRM e o progresso do tutorial. */
   clearUserData(): void {
     for (const key of USER_DATA_KEYS) storage.delete(key);
+    // Dicionário e ajustes do teclado são da conta (voltam pela cópia na nuvem)
+    for (const key of storage.getAllKeys()) {
+      if (KEYBOARD_SETTING_PREFIXES.some(p => key.startsWith(p)) && !DEVICE_KEYBOARD_KEYS.includes(key)) storage.delete(key);
+    }
   },
 
   /** O teclado abriu: grava a hora (o app usa para saber que ele está ativo). */
@@ -471,6 +486,16 @@ export const Repo = {
   deleteLinkShortcut(id: string): void {
     const sc = this.getShortcuts();
     this.setShortcuts({ ...sc, links: sc.links.filter(l => l.id !== id) });
+  },
+
+  /**
+   * Os dados do teclado como estão gravados (texto). Igual ao da última vez = nada
+   * mudou: o teclado não precisa ler e redesenhar tudo de novo.
+   */
+  dataSignature(): string {
+    return [KEYS.seller, KEYS.folders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.files, KEYS.theme]
+      .map(k => storage.getString(k) ?? '')
+      .join('\u0000');
   },
 
   loadAll(): KeyboardData {

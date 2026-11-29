@@ -467,6 +467,22 @@ export function isKnownWord(word: string): boolean {
   return !!lex && isKnown(lex, word);
 }
 
+/** Palavras do dicionário de cada idioma, em minúsculas (montado só quando alguém pergunta). */
+const dictionarySets: Partial<Record<Lang, Set<string>>> = {};
+
+/**
+ * A palavra está no dicionário do idioma (e não só no "Meu dicionário" da pessoa)?
+ * Não mexe no idioma que o teclado está usando.
+ */
+export function isDictionaryWord(lang: Lang, word: string): boolean {
+  let set = dictionarySets[lang];
+  if (!set) {
+    set = new Set(WORDS_BY_LANG[lang].split(' ').map(w => w.toLowerCase()));
+    dictionarySets[lang] = set;
+  }
+  return set.has(word.toLowerCase());
+}
+
 /** No dicionário, ou uma palavra que a pessoa já usou o bastante (gíria, apelido, nome de produto). */
 function isKnown(lex: Lexicon, word: string): boolean {
   const lower = word.toLowerCase();

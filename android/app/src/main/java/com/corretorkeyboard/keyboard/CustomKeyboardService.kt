@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
 import android.inputmethodservice.InputMethodService
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -92,11 +93,16 @@ class CustomKeyboardService : InputMethodService() {
         private const val KEYBOARD_HEIGHT_DP = 350
 
         /**
-         * Celular deitado: a tela tem ~360-410dp de altura, então 320dp cobriria
-         * quase tudo. Usamos no máximo metade da altura, com um piso legível.
+         * Celular deitado: a tela tem ~360-410dp de altura, então os 350dp de em pé
+         * cobririam quase tudo. Era metade da tela (~196dp): o menu e a barra de
+         * sugestões comiam quase tudo e as teclas ficavam com ~10dp. Agora 60% da
+         * tela (o JS usa o layout compacto: menu numa linha só), com piso e teto.
          */
-        private const val LANDSCAPE_SCREEN_FRACTION = 0.5f
-        private const val MIN_LANDSCAPE_HEIGHT_DP = 180
+        private const val LANDSCAPE_SCREEN_FRACTION = 0.6f
+        private const val LANDSCAPE_MAX_FRACTION = 0.72f
+        private const val MIN_LANDSCAPE_HEIGHT_DP = 210
+        /** Tablet (menor lado de 600dp ou mais): teclas mais altas, proporcionais à tela. */
+        private const val TABLET_EXTRA_DP = 60
 
         /**
          * Teclado expandido (CRM, Configurações, formulários) e o máximo da barrinha
@@ -115,6 +121,8 @@ class CustomKeyboardService : InputMethodService() {
         private const val AUTOFILL_CHIP_MIN_WIDTH_DP = 48
 
         /** Tamanhos do teclado pedidos pelo JS (KeyboardBridge.setHeightMode). */
+        /** Tamanho das teclas (Configurações do teclado), gravado para abrir já no tamanho certo. */
+        private const val PREFS_KEY_SIZE = "keycon_key_size"
         const val HEIGHT_NORMAL = 0
         const val HEIGHT_TALL = 1
         const val HEIGHT_EXPANDED = 2
@@ -873,6 +881,55 @@ class CustomKeyboardService : InputMethodService() {
      * Vibração curta de "pegou o item" (segurar um botão do menu para arrastar).
      * Segue a vibração ao toque do Android e não precisa de permissão.
      */
+    /** dp a mais (ou a menos) no teclado de letras; NaN = ainda não leu do aparelho. */
+    private var keySizeExtraDp: Float = Float.NaN
+
+    private fun keySizeExtra(): Float {
+        if (keySizeExtraDp.isNaN()) {
+            keySizeExtraDp = getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).getFloat("extraDp", 0f)
+        }
+        return keySizeExtraDp
+    }
+
+    /** Tamanho das teclas: o teclado de letras cresce (ou diminui) junto. */
+    fun setKeySizeExtra(dp: Float): Boolean {
+        val value = dp.coerceIn(-80f, 200f)
+        if (value == keySizeExtra()) return true
+        keySizeExtraDp = value
+        getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).edit().putFloat("extraDp", value).apply()
+        rootContainer?.targetHeightPx = keyboardHeightPx()
+        return true
+    }
+
+    /** Altura do teclado de letras em pé, com o tamanho das teclas escolhido. */
+    private fun portraitHeightPx(): Int {
+        val tablet = if (resources.configuration.smallestScreenWidthDp >= 600) TABLET_EXTRA_DP else 0
+        return ((KEYBOARD_HEIGHT_DP + tablet + keySizeExtra()) * resources.displayMetrics.density).toInt()
+    }
+
+    /** Vibração (0 nenhuma, 1 fraca, 2 média, 3 forte) e som de uma tecla ("" = sem som). */
+    fun keyFeedback(level: Int, sound: String): Boolean {
+        val view = rootContainer ?: return false
+        if (sound.isNotEmpty()) {
+            val fx = when (sound) {
+                "delete" -> AudioManager.FX_KEYPRESS_DELETE
+                "space" -> AudioManager.FX_KEYPRESS_SPACEBAR
+                "enter" -> AudioManager.FX_KEYPRESS_RETURN
+                else -> AudioManager.FX_KEYPRESS_STANDARD
+            }
+            (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.playSoundEffect(fx, -1f)
+        }
+        if (level > 0) {
+            val constant = when (level) {
+                1 -> HapticFeedbackConstants.KEYBOARD_TAP
+                2 -> HapticFeedbackConstants.VIRTUAL_KEY
+                else -> HapticFeedbackConstants.LONG_PRESS
+            }
+            view.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        }
+        return true
+    }
+
     fun hapticLongPress(): Boolean {
         val view = rootContainer ?: return false
         return view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
@@ -930,7 +987,7 @@ class CustomKeyboardService : InputMethodService() {
     /** Altura do teclado em pixels para a orientação atual da tela. */
     private fun keyboardHeightPx(): Int {
         val metrics = resources.displayMetrics
-        val portraitPx = (KEYBOARD_HEIGHT_DP * metrics.density).toInt()
+        val portraitPx = portraitHeightPx()
         if (customHeightDp > 0f) {
             return (customHeightDp * metrics.density).toInt().coerceIn(normalHeightPx(), maxHeightPx())
         }
@@ -951,13 +1008,16 @@ class CustomKeyboardService : InputMethodService() {
     /** Teclado normal (de letras) na orientação atual: o mínimo da barrinha de puxar. */
     private fun normalHeightPx(): Int {
         val metrics = resources.displayMetrics
-        val portraitPx = (KEYBOARD_HEIGHT_DP * metrics.density).toInt()
+        val portraitPx = portraitHeightPx()
         if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
             return portraitPx
         }
         val minPx = (MIN_LANDSCAPE_HEIGHT_DP * metrics.density).toInt()
-        val fractionPx = (metrics.heightPixels * LANDSCAPE_SCREEN_FRACTION).toInt()
-        return fractionPx.coerceIn(minPx, portraitPx)
+        // Tamanho das teclas: deitado, metade do acréscimo (a tela é baixa)
+        val extraPx = (keySizeExtra() * 0.5f * metrics.density).toInt()
+        val fractionPx = (metrics.heightPixels * LANDSCAPE_SCREEN_FRACTION).toInt() + extraPx
+        val capPx = minOf(portraitPx, (metrics.heightPixels * LANDSCAPE_MAX_FRACTION).toInt())
+        return fractionPx.coerceIn(minPx, maxOf(minPx, capPx))
     }
 
     /**
@@ -968,7 +1028,7 @@ class CustomKeyboardService : InputMethodService() {
     private fun maxHeightPx(): Int {
         val metrics = resources.displayMetrics
         val fraction = (metrics.heightPixels * EXPANDED_SCREEN_FRACTION).toInt()
-        val portraitPx = (KEYBOARD_HEIGHT_DP * metrics.density).toInt()
+        val portraitPx = portraitHeightPx()
         return if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             fraction.coerceAtLeast(normalHeightPx())
         } else {

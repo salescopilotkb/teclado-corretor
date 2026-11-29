@@ -17,6 +17,7 @@ import { Icon } from '../../keyboard/components/Icon';
 import { AuthError, currentEmail, deleteAccount, pushProfile } from '../../services/auth';
 import { openManageSubscription } from '../../plans/billing';
 import { LeaveTeamButton } from '../components/LeaveTeam';
+import { KeyboardSettingsScreen } from './KeyboardSettingsScreen';
 import { SegmentPicker } from '../components/SegmentPicker';
 import { BUILD_INFO } from '../../config/buildInfo';
 import { fillLegal, LEGAL_UPDATED, PRIVACY, TERMS } from '../../legal/legal';
@@ -34,6 +35,7 @@ export type AccountSection =
   | 'market'
   | 'language'
   | 'theme'
+  | 'keyboard'
   | 'status'
   | 'about'
   | 'terms'
@@ -156,6 +158,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
     );
   }
 
+  if (section === 'keyboard') return <KeyboardSettingsScreen onBack={back} />;
   if (section === 'status') return <StatusSection email={email} onBack={back} />;
   if (section === 'about') return <AboutSection onBack={back} onOpen={setSection} />;
   if (section === 'terms') return <LegalScreen doc={TERMS} onBack={() => setSection('about')} />;
@@ -194,6 +197,13 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
           title={t('Aparência')}
           value={t(THEME_OPTIONS.find(o => o.key === theme)?.label ?? '')}
           onPress={() => setSection('theme')}
+        />
+        <MenuRow
+          testID="account-keyboard"
+          icon="teclado"
+          title={t('Configurações do teclado')}
+          subtitle={t('Tamanho das teclas, correção, dicionário e mais')}
+          onPress={() => setSection('keyboard')}
         />
       </MenuGroup>
 

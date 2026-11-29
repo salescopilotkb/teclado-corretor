@@ -20,6 +20,7 @@ import { CoralSheen, EmptyState } from '../components/ui';
 import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpload';
 import { canRecord, cancelRecording, RecorderError, startRecording, stopRecording } from '../../native/AudioRecorder';
 import { pickAudioFile } from '../../native/MediaPicker';
+import { AudioPlayButton } from '../../keyboard/components/AudioPlayButton';
 import { deleteUploadedMedia, formatDuration } from '../../services/mediaUpload';
 import type { LocalMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
@@ -457,6 +458,8 @@ export function ShortcutsManagerScreen() {
                   {audioForm.duration || (audioForm.storagePath ? t('Pronto para enviar') : audioForm.url)}
                 </Text>
               </View>
+              {/* Ouvir antes de salvar: a gravação ficou boa? */}
+              <AudioPlayButton uri={audioForm.url} label testID="audio-form-play" />
               <Pressable hitSlop={6} onPress={() => setAudioForm({ ...audioForm, url: '', storagePath: undefined })}>
                 <Text style={styles.linkText}>{t('Trocar')}</Text>
               </Pressable>
@@ -607,6 +610,8 @@ export function ShortcutsManagerScreen() {
                 <IconTile name="audio" size={36} />
                 <Text style={styles.itemTitle}>{item.title}</Text>
                 {item.duration ? <Text style={styles.durationBadge}>{item.duration}</Text> : null}
+                {/* Ouvir o áudio salvo: saber qual é qual */}
+                <AudioPlayButton uri={item.audioUrl} compact testID={`audio-play-${item.id}`} />
               </View>
               {item.transcript ? <Text style={styles.transcriptText}>"{item.transcript}"</Text> : null}
               <Text style={styles.urlText} numberOfLines={1}>

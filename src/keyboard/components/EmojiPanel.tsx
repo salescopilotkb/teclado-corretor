@@ -9,6 +9,7 @@ import { t } from '../../i18n';
 import { useKeyboardBack } from '../../navigation/back';
 import { storage } from '../../storage/storage';
 import { EMOJI_CATEGORIES } from '../typing/emojis';
+import { skinTone, withSkinTone } from '../keyboardSettings';
 import { makeStyles, radius, spacing, useColors } from '../theme';
 import { Icon } from './Icon';
 
@@ -45,7 +46,13 @@ export const EmojiPanel = memo(({ onPick, onDelete, onDeleteHoldStart, onDeleteH
   const [category, setCategory] = useState(() => (readRecents().length ? 'recent' : EMOJI_CATEGORIES[0].id));
 
   const tabs = useMemo(() => [{ id: 'recent', icon: '🕘', label: 'Recentes' }, ...EMOJI_CATEGORIES], []);
-  const emojis = category === 'recent' ? recents : EMOJI_CATEGORIES.find(c => c.id === category)?.emojis ?? [];
+  // Tom de pele escolhido nas Configurações do teclado (os Recentes já guardam com o tom)
+  const [tone] = useState(skinTone);
+  const emojis = useMemo(() => {
+    if (category === 'recent') return recents;
+    const list = EMOJI_CATEGORIES.find(c => c.id === category)?.emojis ?? [];
+    return tone ? list.map(e => withSkinTone(e, tone)) : list;
+  }, [category, recents, tone]);
   const label = tabs.find(c => c.id === category)?.label ?? '';
 
   const pick = useCallback(

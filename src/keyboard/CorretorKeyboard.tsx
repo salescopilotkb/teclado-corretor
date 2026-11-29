@@ -8,6 +8,9 @@ import { t, tSell } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Text, View } from 'react-native';
 import { KeyboardBridge } from '../native/KeyboardBridge';
+import { applyKeyboardSettings } from './keyboardSettings';
+import { isLiteMode, refreshLiteMode, runWhenIdle } from './utils/idle';
+import { useLiteMode } from './hooks/useLiteMode';
 import { keyboardBack, useKeyboardBack } from '../navigation/back';
 import type { HeightMode } from '../native/KeyboardBridge';
 import { LoginRequiredPanel } from './components/LoginRequiredPanel';
@@ -26,6 +29,7 @@ import { usePlan } from '../plans/usePlan';
 import { KeyboardCRM } from './components/KeyboardCRM';
 import { MoreTab } from './components/MoreTab';
 import { KeyboardSizeContext } from './components/ResizeHandle';
+import { CompactKeyboardContext, isCompactSize } from './hooks/useCompactKeyboard';
 import type { KeyboardSizeState } from './components/ResizeHandle';
 import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
@@ -129,12 +133,20 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     // Produtos, atalhos, agenda e clientes: o que for cadastrado aqui também vai para a nuvem
     const stopBackup = startCloudBackup();
     const offBackup = onCloudBackupChange(onDataChanged);
-    refreshPlan().catch(() => {});
+    runWhenIdle('planRefresh', () => refreshPlan().catch(() => {}), 1500);
+    // Ao abrir, a pessoa vai digitar: confere a nuvem e o plano só quando ela parar
+    // (essas conferências leem e comparam todos os dados e seguravam as primeiras teclas)
     const offShow = KeyboardBridge.onKeyboardShow(() => {
-      pullLocker().catch(() => {});
-      pullCloudBackup().catch(() => {});
-      // O plano pode ter mudado no app (compra, vencimento)
-      refreshPlan().catch(() => {});
+      runWhenIdle(
+        'keyboardShowSync',
+        () => {
+          pullLocker().catch(() => {});
+          pullCloudBackup().catch(() => {});
+          // O plano pode ter mudado no app (compra, vencimento)
+          refreshPlan().catch(() => {});
+        },
+        isLiteMode() ? 4000 : 1500,
+      );
     });
     return () => {
       stop();
@@ -179,6 +191,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   const [moreVisit, setMoreVisit] = useState(0);
   /** Ordem dos botões do menu (mesmo armazenamento do app). */
   const [menuOrder, setMenuOrder] = useState<MenuTab[]>(() => Repo.getMenuOrder());
+  /** Celular fraco ou em economia de bateria: sem enfeites (ver utils/idle). */
+  const lite = useLiteMode();
+  /** Teclado baixo e largo (celular deitado): layout compacto (ver useCompactKeyboard). */
+  const [compact, setCompact] = useState(false);
   /** Tradução simultânea aberta (painel por cima do conteúdo). */
   const [translating, setTranslating] = useState(false);
   /** Ditado por voz ligado: a faixa "Ouvindo…" acima das teclas de letras. */
@@ -223,8 +239,11 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     [],
   );
   useEffect(() => {
+    // Tamanho das teclas e idiomas (Configurações do teclado) antes de medir a altura
     const read = () =>
-      KeyboardBridge.getKeyboardHeights()
+      // Economia de bateria pode ter sido ligada com o teclado fechado
+      Promise.all([applyKeyboardSettings(), refreshLiteMode()])
+        .then(() => KeyboardBridge.getKeyboardHeights())
         .then(h => {
           keyboardSize.current.normal = h.normal;
           keyboardSize.current.max = h.max;
@@ -273,6 +292,16 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       });
     },
     [onDataChanged],
+  );
+
+  // A ordem das abas pode ter mudado no app (Configurações do teclado) com o teclado fechado
+  useEffect(
+    () =>
+      KeyboardBridge.onKeyboardShow(() => {
+        const saved = Repo.getMenuOrder();
+        setMenuOrder(cur => (cur.join() === saved.join() ? cur : saved));
+      }),
+    [],
   );
 
   const reorderMenu = useCallback((order: MenuTab[]) => {
@@ -530,14 +559,19 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
   return (
     <KeyboardSizeContext.Provider value={keyboardSize}>
+    <CompactKeyboardContext.Provider value={compact}>
     <View
       style={styles.root}
       testID="corretor-keyboard"
       onLayout={e => {
         keyboardSize.current.height = e.nativeEvent.layout.height;
+        // Celular deitado: menu numa linha só e teclas com a altura que sobra
+        const next = isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height);
+        setCompact(c => (c === next ? c : next));
       }}>
       {/* Liquid Glass discreto: aurora suave atrás do menu, dos cards e das teclas */}
-      <Aurora intensity={0.55} />
+      {/* Celular fraco ou em economia de bateria: fundo liso (a aurora é desenho a mais) */}
+      {!lite && <Aurora intensity={0.55} />}
       {/* Menu com os botões do sistema sempre no topo, em todas as abas */}
       {menu}
 
@@ -635,6 +669,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         )}
       </Animated.View>
     </View>
+    </CompactKeyboardContext.Provider>
     </KeyboardSizeContext.Provider>
   );
 }

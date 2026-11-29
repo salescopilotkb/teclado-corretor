@@ -43,13 +43,19 @@ export function useKeyboardData() {
 
   useEffect(() => {
     const initial = Repo.loadAll();
+    let signature = Repo.dataSignature();
     if (Repo.isLoggedIn()) prefetch(initial);
     return KeyboardBridge.onKeyboardShow(e => {
-      const fresh = Repo.loadAll();
       const logged = Repo.isLoggedIn();
-      setData(fresh);
       setLoggedIn(logged);
       setTargetApp(e.targetPackage);
+      // A cada campo novo o teclado abre de novo: se nada mudou, nada de ler e
+      // redesenhar todos os produtos, atalhos e clientes (pesava em celular fraco)
+      const next = Repo.dataSignature();
+      if (next === signature) return;
+      signature = next;
+      const fresh = Repo.loadAll();
+      setData(fresh);
       if (logged) prefetch(fresh);
     });
   }, []);
@@ -62,6 +68,7 @@ export function useKeyboardData() {
 
   /** Relê tudo (depois de o próprio teclado gravar um cliente ou compromisso). */
   const reload = useCallback(() => setData(Repo.loadAll()), []);
+  // (reload é chamado quando os dados mudam por dentro: a próxima abertura compara de novo)
 
   return { data, targetApp, loggedIn, setTheme, reload };
 }

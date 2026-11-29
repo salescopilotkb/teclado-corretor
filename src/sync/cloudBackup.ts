@@ -23,6 +23,17 @@ import { AppState } from 'react-native';
 import { DEMO_MODE } from '../config/demo';
 import { supabase } from '../services/supabase';
 import { BACKED_UP_KEYS, Repo, storage } from '../storage/storage';
+import type { Lang } from '../i18n';
+import { exportLearned, importLearned } from '../keyboard/typing/userWords';
+import type { SharedWord } from '../keyboard/typing/userWords';
+import { syncUserWordsOwner, USER_WORDS_PREFIX } from '../keyboard/typing/userWordsStore';
+import { cancelIdle, runWhenIdle } from '../keyboard/utils/idle';
+import { exportKeyboardSettings, importKeyboardSettings, KEYBOARD_SETTING_KEYS } from '../keyboard/keyboardSettings';
+
+/** Idiomas do dicionário do teclado. */
+const DICTIONARY_LANGS: readonly Lang[] = ['pt', 'en', 'es'];
+/** Mudou algo do teclado que vai na cópia (dicionário ou ajustes). */
+const isKeyboardKey = (key: string) => key.startsWith(USER_WORDS_PREFIX) || KEYBOARD_SETTING_KEYS.includes(key);
 import type { ShortcutsData } from '../types';
 
 const FUNCTION = 'backup';
@@ -30,6 +41,8 @@ const META_KEY = 'backup.meta';
 const VERSION = 1;
 /** Espera as mudanças pararem antes de subir (digitando, arrastando...). */
 const PUSH_DELAY_MS = 4000;
+/** Dicionário e e-mails do teclado: mudam a cada palavra, sobem no máximo a cada meio minuto. */
+const SLOW_PUSH_MS = 30_000;
 /** Baixa a cópia no máximo uma vez por minuto (o teclado abre muitas vezes). */
 const PULL_EVERY_MS = 60 * 1000;
 /** Exclusões ficam marcadas por 180 dias (um aparelho parado esse tempo não traz o item de volta). */
@@ -69,6 +82,10 @@ const COLLECTIONS = {
       if (followUp) out.push({ id: 'followUp', text: followUp } as Item);
       const dock = Repo.getDock();
       if (dock) out.push({ id: 'dock', ids: dock } as Item);
+      // Configurações do teclado: só depois que a pessoa mexeu em alguma (senão um
+      // celular recém-instalado passaria os padrões por cima dos ajustes dela)
+      const keyboard = exportKeyboardSettings();
+      if (keyboard) out.push({ id: 'keyboard', values: keyboard } as Item);
       return out;
     },
     write: list => {
@@ -77,6 +94,8 @@ const COLLECTIONS = {
       Repo.setFollowUpTemplate(typeof followUp?.text === 'string' ? followUp.text : '');
       const dock = items.find(x => x.id === 'dock');
       Repo.setDock(dock && Array.isArray(dock.ids) ? dock.ids.filter((x): x is string => typeof x === 'string') : null);
+      const keyboard = items.find(x => x.id === 'keyboard') as (Item & { values?: unknown }) | undefined;
+      if (keyboard && keyboard.values && typeof keyboard.values === 'object') importKeyboardSettings(keyboard.values as Record<string, unknown>);
     },
   } as Collection,
   tags: {
@@ -92,6 +111,20 @@ const COLLECTIONS = {
       return out;
     },
     write: list => Repo.setCrmTags((list as TagItem[]).map(x => x.tag).filter(x => typeof x === 'string' && x.trim())),
+  } as Collection,
+  /** "Meu dicionário" do teclado: as palavras que a pessoa marcou como certas (da conta). */
+  dictionary: {
+    read: () => {
+      syncUserWordsOwner();
+      return exportLearned(DICTIONARY_LANGS).map(w => ({ id: `${w.lang}:${w.key}`, lang: w.lang, key: w.key, form: w.form }) as Item);
+    },
+    write: list => {
+      syncUserWordsOwner();
+      const words = (list as Array<Item & Partial<SharedWord>>).filter(
+        (w): w is Item & SharedWord => typeof w.key === 'string' && typeof w.form === 'string' && DICTIONARY_LANGS.includes(w.lang as Lang),
+      );
+      importLearned(DICTIONARY_LANGS, words);
+    },
   } as Collection,
 };
 type CollectionName = keyof typeof COLLECTIONS;
@@ -395,22 +428,35 @@ function sync(): Promise<void> {
   return running;
 }
 
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
+let pushPending = false;
+/** Quando a subida pedida deve acontecer (a mais cedo vale). */
+let pushDue = 0;
 let lastPull = 0;
 
-function schedulePush() {
-  if (pushTimer) clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    pushTimer = null;
-    sync();
-  }, PUSH_DELAY_MS);
+/**
+ * Sobe depois de `delayMs` e só quando a pessoa parar de digitar: juntar e subir
+ * lê e transforma todos os dados em texto, e no teclado isso segurava as teclas.
+ */
+function schedulePush(delayMs = PUSH_DELAY_MS) {
+  const due = Date.now() + delayMs;
+  if (pushPending && pushDue <= due) return;
+  pushPending = true;
+  pushDue = due;
+  runWhenIdle(
+    'cloudPush',
+    () => {
+      pushPending = false;
+      sync();
+    },
+    delayMs,
+  );
 }
 
 /** Sobe agora o que estava esperando (app indo para o fundo). */
 function flushPending() {
-  if (!pushTimer) return;
-  clearTimeout(pushTimer);
-  pushTimer = null;
+  if (!pushPending) return;
+  cancelIdle('cloudPush');
+  pushPending = false;
   sync();
 }
 
@@ -441,7 +487,10 @@ export function startCloudBackup(): () => void {
   users++;
   if (users === 1) {
     const changes = storage.addOnValueChangedListener(key => {
-      if (!applying && BACKED_UP_KEYS.includes(key)) schedulePush();
+      if (applying) return;
+      if (BACKED_UP_KEYS.includes(key)) schedulePush();
+      // O que o teclado aprende (dicionário, e-mails) muda o tempo todo: sobe sem pressa
+      else if (isKeyboardKey(key)) schedulePush(key.startsWith(USER_WORDS_PREFIX) || key === 'keyboard.emails' ? SLOW_PUSH_MS : PUSH_DELAY_MS);
     });
     const appState = AppState.addEventListener('change', state => {
       if (state === 'active') pullCloudBackup();

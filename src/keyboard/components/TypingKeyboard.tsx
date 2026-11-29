@@ -6,12 +6,17 @@ import type { ClipInfo, InputContext } from '../../native/KeyboardBridge';
 import { makeStyles, onCoralText, radius, useColors } from '../theme';
 import { buildLexicon, isKnownWord, needsFullSuggest, predictNext, suggest } from '../typing/lexicon';
 import type { Suggestions } from '../typing/lexicon';
-import { flushUserWords, learnWord, setUserWordsStore } from '../typing/userWords';
+import { flushUserWords, learnWord, reloadUserWords } from '../typing/userWords';
+import { autocorrectOn, suggestionsOn, syncUserWordsOwner } from '../typing/userWordsStore';
+import { autoCapsOn, clipPreviewOn, doubleSpaceOn, keyFontScale, keyTapFeedback, signature } from '../keyboardSettings';
+import type { TapSound } from '../keyboardSettings';
 import { storage } from '../../storage/storage';
 import { resolveLetter } from '../typing/keyResolver';
+import { emailPrefix, rememberEmailsIn, suggestEmail } from '../typing/emailMemory';
 import type { KeyRect } from '../typing/keyResolver';
 import { TypingContext } from '../typing/typingContext';
 import { createDeleteRepeater } from '../utils/deleteRepeater';
+import { noteTyping } from '../utils/idle';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { LANGUAGES, getTypingLanguage, t, onTypingLanguageChange } from '../../i18n';
@@ -19,6 +24,7 @@ import type { Lang } from '../../i18n';
 import { useLanguage } from '../../i18n/useLanguage';
 import { EmojiPanel } from './EmojiPanel';
 import { SuggestionBar } from './SuggestionBar';
+import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 import type { SuggestionBarHandle, SuggestionItem } from './SuggestionBar';
 
 /**
@@ -159,10 +165,7 @@ const RECENT_WORDS = 40;
 const LEARN_EXPLICIT = 2;
 
 // O que o teclado aprende fica no aparelho, no mesmo armazenamento do app e do teclado
-setUserWordsStore({
-  load: lang => storage.getString(`typing.userWords.${lang}`),
-  save: (lang, json) => storage.set(`typing.userWords.${lang}`, json),
-});
+// (ligado em userWordsStore, que a tela "Configurações do teclado" também usa)
 
 /**
  * As 3 casas da barra:
@@ -320,6 +323,9 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   }, []);
 
   useLanguage();
+  const [fontScale, setFontScale] = useState(keyFontScale);
+  /** Celular deitado: menos espaço entre as fileiras (as teclas ficam com a altura). */
+  const compact = useCompactKeyboard();
   const [typingLang, setTypingLang] = useState<Lang>(getTypingLanguage);
   useEffect(() => onTypingLanguageChange(setTypingLang), []);
   const rows = useMemo(() => buildRows(mode, shift, typingLang), [mode, shift, typingLang]);
@@ -340,6 +346,12 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const [context] = useState(
     () => new TypingContext(() => refresh.current(), () => out.current.getInputContext()),
   );
+  /** Guarda os e-mails do campo: `justTyped` = só o que acabou de ser escrito (conta um uso). */
+  const rememberEmails = useRef((justTyped: boolean) => {
+    if (context.isPassword()) return;
+    if (justTyped) rememberEmailsIn(context.currentToken(), true);
+    else rememberEmailsIn(context.textBefore().slice(-600));
+  }).current;
 
   // ── Área de transferência (Android, digitando em outro app) ─────────────
   // Uma cópia recente aparece na faixa do corretor, SOZINHA, até a pessoa digitar
@@ -356,7 +368,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   }, []);
   const offerClip = useCallback(
     (c: ClipInfo | null, fresh: boolean) => {
-      if (!c || c.at === dismissedClipAt) return;
+      if (!c || c.at === dismissedClipAt || !clipPreviewOn()) return;
       if (!fresh && Date.now() - c.at > CLIP_FRESH_MS) return;
       clipEdits.current = context.edits;
       setClip(c);
@@ -390,13 +402,24 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     // A pessoa digitou depois que a prévia apareceu: ela some e o corretor volta
     if (clipRef.current && context.edits !== clipEdits.current) dismissClip();
     const sentenceStart = context.atSentenceStart();
-    if (shiftRef.current !== 'lock') setShift(sentenceStart ? 'once' : 'off');
+    if (shiftRef.current !== 'lock') setShift(sentenceStart && autoCapsOn() ? 'once' : 'off');
     // Campo vazio (nova mensagem ou campo limpo após envio): garante retorno ao teclado de letras
     if (modeRef.current === 'symbols' && context.lastChar() === '' && !context.currentWord()) {
       setMode('alpha');
     }
-    if (!context.allowsSuggestions()) {
-      suggestionBar.current?.show([]);
+    // E-mail já digitado antes: sugere sempre, mesmo com o corretor e as sugestões
+    // desligados e em campo de e-mail (só não em senha)
+    const token = context.currentToken();
+    const email = context.isPassword() ? undefined : suggestEmail(token, context.isEmailField());
+    const emailItem: SuggestionItem[] = email ? [{ text: email, literal: false, email: true }] : [];
+    // Campo que não quer sugestões, ou desligadas nas Configurações do teclado (app)
+    if (!context.allowsSuggestions() || !suggestionsOn()) {
+      suggestionBar.current?.show(emailItem);
+      return;
+    }
+    // Escrevendo um e-mail no meio do texto: só a sugestão do e-mail (nada de corrigir "gm")
+    if (token.includes('@')) {
+      suggestionBar.current?.show(emailItem);
       return;
     }
     // Cursor no meio de uma palavra ("pala|vra"): as sugestões são para a palavra inteira
@@ -408,12 +431,15 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       // Logo depois do espaço (ou no começo): as próximas palavras prováveis
       const last = context.lastChar();
       const atGap = last === '' || /\s/.test(last);
-      const next = atGap && prev ? predictNext(prev, 3, contextWords, recent) : [];
-      const cased = (w: string) => (sentenceStart ? w.charAt(0).toUpperCase() + w.slice(1) : w);
-      suggestionBar.current?.show(next.map(text => ({ text: cased(text), literal: false })));
+      const sign = signature();
+      const offerSign = !!sign && (last === '' || last === '\n' || sentenceStart);
+      const next = atGap && prev ? predictNext(prev, offerSign ? 2 : 3, contextWords, recent) : [];
+      const cased = (w: string) => (sentenceStart && autoCapsOn() ? w.charAt(0).toUpperCase() + w.slice(1) : w);
+      const items: SuggestionItem[] = next.map(text => ({ text: cased(text), literal: false }));
+      suggestionBar.current?.show(offerSign ? [{ text: sign, literal: false, signature: true }, ...items] : items);
       return;
     }
-    const show = (r: Suggestions) => suggestionBar.current?.show(barItems(word, isKnownWord(word), r));
+    const show = (r: Suggestions) => suggestionBar.current?.show([...emailItem, ...barItems(word, isKnownWord(word), r)].slice(0, 3));
     // Barra na hora (erros simples); a busca ampla (erros de várias letras)
     // completa logo depois, sem segurar a próxima tecla
     show(suggest(word, 3, prev, true, contextWords, recent));
@@ -437,6 +463,15 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
    */
   const applyAutocorrect = (trail: string): boolean => {
     if (!context.allowsAutoCorrect() || modeRef.current !== 'alpha') return false;
+    // E-mail (com @, ou o começo de um e-mail guardado): fica como a pessoa escreveu
+    const token = context.currentToken();
+    if (token.includes('@') || suggestEmail(token, false)) return false;
+    // Desligada nas Configurações do teclado (app): só aprende, não troca a palavra
+    if (!autocorrectOn()) {
+      const typed = context.currentWord();
+      if (typed) learn(typed, context.previousWord());
+      return false;
+    }
     const word = context.currentWord();
     if (!word) return false;
     // Espaço no meio de uma palavra: a pessoa está separando, não terminando a palavra
@@ -476,12 +511,16 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   // O que aprendeu vai para o aparelho ao fechar o teclado (e ao sair desta tela)
   useEffect(() => {
-    const off = KeyboardBridge.onKeyboardHide(flushUserWords);
+    const off = KeyboardBridge.onKeyboardHide(() => {
+      rememberEmails(false);
+      flushUserWords();
+    });
     return () => {
       off();
+      rememberEmails(false);
       flushUserWords();
     };
-  }, []);
+  }, [rememberEmails]);
 
   // Dicionário montado logo depois de abrir (fora do caminho do 1º toque)
   useEffect(() => {
@@ -508,6 +547,12 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       };
     }
     const offShow = KeyboardBridge.onKeyboardShow(e => {
+      // O app pode ter mudado o "Meu dicionário" (ou a conta) com o teclado fechado: relê
+      syncUserWordsOwner();
+      reloadUserWords();
+      setFontScale(keyFontScale());
+      // Trocou de campo: guarda os e-mails do campo anterior antes de reler
+      rememberEmails(false);
       context.reset();
       setEmojiOpen(false);
       // Se o campo for numérico no Android (telefone/números), abre em numeric; senão, SEMPRE letras (alpha)
@@ -554,10 +599,11 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   );
 
   const typeSpace = useCallback(() => {
+    rememberEmails(true);
     const now = Date.now();
     const before = context.lastChar();
     autoSpace.current = false;
-    if (now - lastSpaceAt.current < DOUBLE_SPACE_MS && before === ' ') {
+    if (now - lastSpaceAt.current < DOUBLE_SPACE_MS && before === ' ' && doubleSpaceOn()) {
       // Dois espaços seguidos: ponto final (como no iPhone)
       lastFix.current = null;
       out.current.replaceTextBeforeCursor(1, '. ');
@@ -640,6 +686,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
           typeSpace();
           break;
         case 'enter':
+          rememberEmails(true);
           autoSpace.current = false;
           lastFix.current = null;
           out.current.sendEnter();
@@ -685,6 +732,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       const el = e.target as { tagName?: string; isContentEditable?: boolean } | null;
       const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || !!el.isContentEditable);
       if (!internal && inField) return; // conversa: o próprio campo da página recebe
+      noteTyping();
       const key = e.key;
       if (key === 'Backspace') deleteOnceRef.current();
       else if (key === 'Enter') runRef.current({ id: 'enter', label: '', kind: 'enter', flex: 1, action: { t: 'enter' } } as KeyDef);
@@ -735,6 +783,25 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       const word = context.currentWord();
       const prev = context.previousWord();
       lastFix.current = null;
+      if (item.email) {
+        // Troca o começo digitado pelo e-mail inteiro (sem espaço: pode vir mais coisa)
+        const typed = emailPrefix(context.currentToken());
+        autoSpace.current = false;
+        out.current.replaceTextBeforeCursor(typed.length, item.text);
+        context.replace(typed.length, item.text);
+        rememberEmailsIn(item.text, true);
+        if (shiftRef.current === 'once') setShift('off');
+        refresh.current();
+        return;
+      }
+      if (item.signature) {
+        // Assinatura: entra como está (não é palavra para aprender nem corrigir)
+        autoSpace.current = false;
+        out.current.insertText(item.text);
+        context.insert(item.text);
+        refresh.current();
+        return;
+      }
       if (!word && !item.literal) {
         // Próxima palavra prevista
         learn(item.text, prev);
@@ -874,6 +941,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   const onTouchDown = useCallback(
     (t: NativeTouchEvent) => {
+      // O trabalho de fundo (nuvem, dicionário) espera a pessoa parar de digitar
+      noteTyping();
       // Digitação rápida: o dedo anterior ainda está na tela → confirma já
       touches.current.forEach(finish);
 
@@ -887,6 +956,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       const id = String(t.identifier);
       touches.current.set(id, active);
       feedback.current?.press(id, hit, key);
+      const a = key.action.t;
+      keyTapFeedback((a === 'delete' ? 'delete' : a === 'space' ? 'space' : a === 'enter' ? 'enter' : 'key') as TapSound);
 
       if (key.action.t === 'shift') {
         active.done = true;
@@ -1030,7 +1101,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
       <View ref={areaRef} style={styles.keysArea} onLayout={measureOrigin} {...responder}>
         {/* As teclas só desenham: quem recebe o toque é a área inteira */}
-        <View style={styles.rows} pointerEvents="none">
+        <View style={[styles.rows, compact && styles.rowsCompact]} pointerEvents="none">
           {rows.map((row, i) => (
             <View key={i} style={styles.row} onLayout={onRowLayout(i)}>
               {rowInset(row) > 0 && <View style={{ flex: rowInset(row) }} />}
@@ -1042,13 +1113,14 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
                   kind={k.kind}
                   flex={k.flex}
                   active={k.action.t === 'shift' && shift !== 'off'}
+                  scale={fontScale}
                 />
               ))}
               {rowInset(row) > 0 && <View style={{ flex: rowInset(row) }} />}
             </View>
           ))}
         </View>
-        <PressFeedback ref={feedback} />
+        <PressFeedback ref={feedback} scale={fontScale} />
         <AccentPopup ref={accentPopup} />
       </View>
     </View>
@@ -1063,9 +1135,14 @@ interface KeyViewProps {
   kind: KeyKind;
   flex: number;
   active: boolean;
+  /** Tamanho das teclas (Configurações do teclado): 1 = normal. */
+  scale: number;
 }
 
-const KeyView = memo(({ label, icon, kind, flex, active }: KeyViewProps) => {
+/** Tamanho da letra multiplicado pelo tamanho das teclas escolhido. */
+const sized = (base: number, scale: number) => (scale === 1 ? null : { fontSize: Math.round(base * scale) });
+
+const KeyView = memo(({ label, icon, kind, flex, active, scale }: KeyViewProps) => {
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -1081,13 +1158,14 @@ const KeyView = memo(({ label, icon, kind, flex, active }: KeyViewProps) => {
         active && styles.keyPressed,
       ]}>
       {icon ? (
-        <Icon name={icon} size={22} color={kind === 'enter' ? colors.onPrimary : colors.text} />
+        <Icon name={icon} size={Math.round(22 * scale)} color={kind === 'enter' ? colors.onPrimary : colors.text} />
       ) : (
         <Text
           style={[
             styles.label,
-            kind === 'func' && styles.labelFunc,
-            kind === 'space' && styles.labelSpace,
+            sized(20, scale),
+            kind === 'func' && [styles.labelFunc, sized(14, scale)],
+            kind === 'space' && [styles.labelSpace, sized(13, scale)],
           ]}>
           {label}
         </Text>
@@ -1164,7 +1242,7 @@ interface Pressed {
 }
 
 const PressFeedback = memo(
-  forwardRef<PressFeedbackHandle>((_props, ref) => {
+  forwardRef<PressFeedbackHandle, { scale: number }>(({ scale }, ref) => {
     const colors = useColors();
     const styles = useStyles();
     const [pressed, setPressed] = useState<Pressed[]>([]);
@@ -1193,9 +1271,9 @@ const PressFeedback = memo(
                   key.kind === 'enter' ? styles.keyEnterPressed : styles.keyPressed,
                 ]}>
                 {key.icon ? (
-                  <Icon name={key.icon} size={22} color={key.kind === 'enter' ? colors.onPrimary : colors.text} />
+                  <Icon name={key.icon} size={Math.round(22 * scale)} color={key.kind === 'enter' ? colors.onPrimary : colors.text} />
                 ) : (
-                  <Text style={[styles.label, key.kind === 'space' && styles.labelSpace]}>{key.label}</Text>
+                  <Text style={[styles.label, sized(20, scale), key.kind === 'space' && [styles.labelSpace, sized(13, scale)]]}>{key.label}</Text>
                 )}
               </View>
               {bubble && (
@@ -1204,7 +1282,7 @@ const PressFeedback = memo(
                     styles.bubble,
                     { left: box.x - 6, top: box.y - box.h - 6, width: box.w + 12, height: box.h + 4 },
                   ]}>
-                  <Text style={styles.bubbleLabel}>{key.label}</Text>
+                  <Text style={[styles.bubbleLabel, sized(26, scale)]}>{key.label}</Text>
                 </View>
               )}
             </React.Fragment>
@@ -1229,6 +1307,11 @@ const useStyles = makeStyles(colors => ({
     paddingTop: 2,
     paddingBottom: 4,
     gap: ROW_GAP,
+  },
+  rowsCompact: {
+    gap: 5,
+    paddingTop: 1,
+    paddingBottom: 2,
   },
   row: {
     flex: 1,

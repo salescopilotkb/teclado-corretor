@@ -15,6 +15,7 @@ import { t } from '../../i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { cancelRecording, canRecord, startRecording, stopRecording } from '../../native/AudioRecorder';
+import { AudioPlayButton } from './AudioPlayButton';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { HeightMode } from '../../native/KeyboardBridge';
 import { formatDuration } from '../../services/mediaUpload';
@@ -245,7 +246,13 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
               subtitle={item.transcript ? `"${item.transcript}"` : undefined}
               meta={item.duration || undefined}
               onPress={() => edit(item.id)}
-              trailing={<UseButton testID={`use-audio-${item.id}`} onPress={() => sendAudio(item)} onLongPress={() => onInsert(audioLink(item))} />}
+              trailing={
+                // Ouvir (saber qual áudio é) e Usar (enviar na conversa)
+                <View style={styles.audioActions}>
+                  <AudioPlayButton uri={item.audioUrl} compact testID={`play-audio-${item.id}`} />
+                  <UseButton testID={`use-audio-${item.id}`} onPress={() => sendAudio(item)} onLongPress={() => onInsert(audioLink(item))} />
+                </View>
+              }
             />
           )}
         />
@@ -509,6 +516,8 @@ function AudioForm({ item, onCancel, onSaved, onDelete }: FormProps<AudioShortcu
               <Text style={styles.audioReadyText}>
                 {audio.duration ? t('Áudio pronto ({duration})', { duration: audio.duration }) : t('Áudio pronto')}
               </Text>
+              {/* Ouvir antes de salvar: a gravação ficou boa? */}
+              <AudioPlayButton uri={audio.audioUrl} label testID="audio-ready-play" />
             </View>
           ) : null}
           <View style={styles.rowGap}>
@@ -578,5 +587,6 @@ const useStyles = makeStyles(colors => ({
   recTime: { fontSize: 15, fontWeight: '700', color: colors.text },
   recLabel: { fontSize: 13, color: colors.textSecondary },
   audioReady: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.surface },
-  audioReadyText: { fontSize: 14, fontWeight: '600', color: colors.successText },
+  audioReadyText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.successText },
+  audioActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 }));

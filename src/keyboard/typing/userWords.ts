@@ -38,12 +38,16 @@ interface LangData {
 export interface UserWordsStore {
   load(lang: Lang): string | undefined;
   save(lang: Lang, json: string): void;
+  /** Agenda a gravação (o teclado espera a pessoa parar de digitar). Sem isto: um timer comum. */
+  schedule?(fn: () => void, delayMs: number): void;
 }
 
 let store: UserWordsStore | null = null;
 const data: Partial<Record<Lang, LangData>> = {};
 const dirty = new Set<Lang>();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** Gravação já pedida ao agendador do teclado (store.schedule). */
+let saveQueued = false;
 
 /** O teclado liga o armazenamento do aparelho (MMKV). */
 export function setUserWordsStore(next: UserWordsStore) {
@@ -75,7 +79,16 @@ function langData(lang: Lang): LangData {
 
 function scheduleSave(lang: Lang) {
   dirty.add(lang);
-  if (!store || saveTimer) return;
+  if (!store || saveTimer || saveQueued) return;
+  if (store.schedule) {
+    // Gravar é transformar todo o dicionário em texto: nunca no meio da digitação
+    saveQueued = true;
+    store.schedule(() => {
+      saveQueued = false;
+      if (dirty.size) flushUserWords();
+    }, SAVE_DELAY_MS);
+    return;
+  }
   saveTimer = setTimeout(flushUserWords, SAVE_DELAY_MS);
 }
 
@@ -159,6 +172,118 @@ export function learnedWords(lang: Lang): Learned {
   }
   learnedCache[lang] = out;
   return out;
+}
+
+/**
+ * "Meu dicionário" (app → Configurações do teclado): tira uma palavra que a pessoa
+ * marcou como certa sem querer. Ela volta a ser corrigida (e só volta a ser "dela"
+ * se for usada de novo). Sai também das sequências em que aparecia.
+ */
+export function forgetWord(lang: Lang, word: string) {
+  const d = langData(lang);
+  const key = word.toLowerCase();
+  if (!d.words[key]) return;
+  delete d.words[key];
+  for (const pair of Object.keys(d.pairs)) {
+    const [a, b] = pair.split(' ');
+    if (a === key || b === key) delete d.pairs[pair];
+  }
+  delete learnedCache[lang];
+  scheduleSave(lang);
+  flushUserWords();
+}
+
+/** "Meu dicionário": a pessoa digita uma palavra para ela valer como certa na hora. */
+export function addWord(lang: Lang, word: string): boolean {
+  const clean = word.trim();
+  if (!clean || clean.length < 2 || clean.length > 30 || !WORD.test(clean)) return false;
+  learnWord(lang, clean, undefined, LEARN_THRESHOLD);
+  flushUserWords();
+  return true;
+}
+
+/**
+ * Relê do aparelho o que foi aprendido (o app pode ter mudado o dicionário enquanto
+ * o teclado estava fechado; no iPhone eles são processos separados). O que ainda
+ * não foi gravado fica.
+ */
+export function reloadUserWords() {
+  for (const lang of Object.keys(data) as Lang[]) {
+    if (dirty.has(lang)) continue;
+    delete data[lang];
+    delete learnedCache[lang];
+  }
+}
+
+/**
+ * Trocou a conta: esquece tudo da anterior, inclusive o que ainda não foi gravado
+ * (gravar agora iria para o dicionário da conta nova).
+ */
+export function resetUserWords() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  dirty.clear();
+  for (const lang of Object.keys(data) as Lang[]) delete data[lang];
+  for (const lang of Object.keys(learnedCache) as Lang[]) delete learnedCache[lang];
+}
+
+/** Apaga tudo o que o teclado aprendeu nestes idiomas (palavras e sequências). */
+export function clearUserWords(langs: readonly Lang[]) {
+  for (const lang of langs) {
+    data[lang] = { words: {}, pairs: {} };
+    delete learnedCache[lang];
+    scheduleSave(lang);
+  }
+  flushUserWords();
+}
+
+/** Palavra "da pessoa" na cópia na nuvem (sem contagens: não sobe a cada uso). */
+export interface SharedWord {
+  lang: Lang;
+  key: string;
+  form: string;
+}
+
+/** As palavras aprendidas de todos os idiomas (para a cópia na nuvem da conta). */
+export function exportLearned(langs: readonly Lang[]): SharedWord[] {
+  const out: SharedWord[] = [];
+  for (const lang of langs) {
+    for (const [key, s] of Object.entries(langData(lang).words)) {
+      if (s.c >= LEARN_THRESHOLD) out.push({ lang, key, form: s.f });
+    }
+  }
+  return out;
+}
+
+/**
+ * Junta com a cópia na nuvem: a lista que chega é a verdade das palavras aprendidas
+ * (tirada em outro aparelho = sai daqui; acrescentada lá = entra aqui). As palavras
+ * ainda não aprendidas (contagens deste aparelho) ficam.
+ */
+export function importLearned(langs: readonly Lang[], list: SharedWord[]) {
+  for (const lang of langs) {
+    const d = langData(lang);
+    const wanted = new Map(list.filter(w => w.lang === lang).map(w => [w.key, w]));
+    let changed = false;
+    for (const [key, s] of Object.entries(d.words)) {
+      if (s.c >= LEARN_THRESHOLD && !wanted.has(key)) {
+        delete d.words[key];
+        changed = true;
+      }
+    }
+    for (const [key, w] of wanted) {
+      const old = d.words[key];
+      if (!old || old.c < LEARN_THRESHOLD || old.f !== w.form) {
+        d.words[key] = { f: w.form, c: Math.max(old?.c ?? 0, LEARN_THRESHOLD), t: old?.t ?? today() };
+        changed = true;
+      }
+    }
+    if (changed) {
+      delete learnedCache[lang];
+      scheduleSave(lang);
+    }
+  }
+  flushUserWords();
 }
 
 /** Quantas vezes a pessoa escreveu `word` logo depois de `prev`. */

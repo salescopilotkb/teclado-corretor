@@ -44,6 +44,18 @@ RCT_EXTERN_METHOD(getKeyboardHeights:(RCTPromiseResolveBlock)resolve
 RCT_EXTERN_METHOD(hapticLongPress:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(getDeviceHints:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(setKeySizeExtra:(nonnull NSNumber *)dp
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(keyFeedback:(nonnull NSNumber *)level
+                  sound:(NSString *)sound
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(hasFullAccess:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 

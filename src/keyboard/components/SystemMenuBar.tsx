@@ -10,6 +10,7 @@ import { makeStyles, radius, touchTarget, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyconLogo } from './KeyconLogo';
+import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 import { VoiceTyping } from '../../native/VoiceTyping';
 
 const BUTTONS: Record<MenuTab, { label: string; icon: IconName }> = {
@@ -68,6 +69,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
   const colors = useColors();
   const styles = useStyles();
   const keyboardActive = active === 'keyboard' && !translating;
+  const compact = useCompactKeyboard();
 
   // Ordem na tela: acompanha o dedo enquanto arrasta; salva ao soltar
   const [items, setItems] = useState<MenuTab[]>(order);
@@ -191,16 +193,9 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     onResponderTerminate: endGesture,
   };
 
-  return (
-    <View style={styles.wrap} testID="system-menu-bar">
-      <View style={styles.head}>
-        {dragging ? (
-          <Text style={styles.dragHint} numberOfLines={1}>
-            {t('Arraste para mudar a ordem')}
-          </Text>
-        ) : (
-          <KeyconLogo size={16} />
-        )}
+  // Botões da direita (idioma, 🌐, Traduzir, ditado e teclado)
+  const headButtons = (
+    <>
         {/* Idioma de digitação: tocar troca (o do app, o de venda e o outro) */}
         <LanguageButton />
         {/* Voltar ao teclado padrão do sistema (longe das teclas, para não tocar sem querer).
@@ -253,9 +248,10 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
           style={({ pressed }) => [styles.keyboardBtn, pressed && styles.pressed]}>
           <Icon name="teclado" size={22} color={keyboardActive ? colors.primary : colors.textMuted} />
         </Pressable>
-      </View>
-
-      <View ref={barRef} style={styles.bar} onLayout={measureBar} {...responder}>
+    </>
+  );
+  const tabs = (
+    <View ref={barRef} style={[styles.bar, compact && styles.barCompact]} onLayout={measureBar} {...responder}>
         {items.map(key => {
           const btn = BUTTONS[key];
           const selected = key === active;
@@ -275,6 +271,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
               onAccessibilityAction={() => onChange(key)}
               style={[
                 styles.tab,
+                compact && styles.tabCompact,
                 lifted && styles.tabLifted,
                 lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
                 pressedKey === key && !dragging && styles.pressed,
@@ -288,7 +285,32 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
             </View>
           );
         })}
+    </View>
+  );
+
+  // Celular deitado: tudo numa linha só (as abas e, à direita, os botões), sem o logotipo
+  if (compact) {
+    return (
+      <View style={[styles.wrap, styles.wrapCompact]} testID="system-menu-bar">
+        {tabs}
+        {headButtons}
       </View>
+    );
+  }
+
+  return (
+    <View style={styles.wrap} testID="system-menu-bar">
+      <View style={styles.head}>
+        {dragging ? (
+          <Text style={styles.dragHint} numberOfLines={1}>
+            {t('Arraste para mudar a ordem')}
+          </Text>
+        ) : (
+          <KeyconLogo size={16} />
+        )}
+        {headButtons}
+      </View>
+      {tabs}
     </View>
   );
 });
@@ -365,6 +387,10 @@ const useStyles = makeStyles(colors => ({
     paddingVertical: 4,
     borderRadius: radius.sm,
   },
+  /** Celular deitado: menu numa linha só, abas com o ícone ao lado do nome. */
+  wrapCompact: { flexDirection: 'row', alignItems: 'center', paddingRight: 4 },
+  barCompact: { flex: 1, paddingBottom: 0, paddingVertical: 2 },
+  tabCompact: { flexDirection: 'row', minHeight: 34, gap: 6, paddingVertical: 2 },
   /** Botão "descolado": mais alto, com sombra, por cima dos outros e seguindo o dedo. */
   tabLifted: {
     zIndex: 10,

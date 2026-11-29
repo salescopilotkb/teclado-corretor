@@ -170,6 +170,14 @@ export const KeyboardBridge = {
   hapticLongPress: () => {
     (globalThis as { navigator?: { vibrate?: (ms: number) => boolean } }).navigator?.vibrate?.(30);
   },
+  /** Na web: nada a dizer (o computador não economiza bateria para o teclado). */
+  getDeviceHints: async () => null,
+  /** Na web a altura é a do simulador: só o tamanho das letras muda. */
+  setKeySizeExtra: async (_dp: number) => false,
+  /** No navegador do celular, a vibração da página (sem som). */
+  keyFeedback: (level: number, _sound: string) => {
+    if (level > 0) (globalThis as { navigator?: { vibrate?: (ms: number) => boolean } }).navigator?.vibrate?.([0, 8, 15, 30][level] ?? 15);
+  },
   getTargetApp: async (): Promise<string | null> => (target ? 'com.whatsapp' : null),
   isKeyboardContext: async () => !!target,
   isKeyboardEnabled: async () => false,

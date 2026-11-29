@@ -111,10 +111,19 @@ export function onTypingLanguageChange(cb: (lang: Lang) => void): () => void {
   };
 }
 
-/** Próximo idioma (botão de idioma do teclado): o do app, o de venda e depois o outro. */
+/** Idiomas ligados nas Configurações do teclado (null = todos). */
+let enabledTyping: Lang[] | null = null;
+export function setEnabledTypingLanguages(langs: Lang[] | null): void {
+  enabledTyping = langs && langs.length ? langs : null;
+}
+
+/** Próximo idioma (botão de idioma do teclado): o do app, o de venda e depois o outro (só os ligados). */
 export function nextTypingLanguage(): Lang {
-  const order = [...new Set<Lang>([current, selling, 'pt', 'en', 'es'])];
-  return order[(order.indexOf(getTypingLanguage()) + 1) % order.length];
+  const all = [...new Set<Lang>([current, selling, 'pt', 'en', 'es'])];
+  const order = enabledTyping ? all.filter(l => enabledTyping!.includes(l)) : all;
+  if (!order.length) return getTypingLanguage();
+  const i = order.indexOf(getTypingLanguage());
+  return order[(i + 1) % order.length];
 }
 
 /** Texto no idioma de venda (ficha do produto, retorno do CRM...). */

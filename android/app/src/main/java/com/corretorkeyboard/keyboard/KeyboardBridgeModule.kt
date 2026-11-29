@@ -1,6 +1,8 @@
 package com.corretorkeyboard.keyboard
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.PowerManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Rect
@@ -88,6 +90,39 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
     @ReactMethod
     fun hapticLongPress(promise: Promise) =
         withService(promise) { it.hapticLongPress() }
+
+    /**
+     * Economia de bateria ligada e celular fraco (o sistema diz que tem pouca memória,
+     * ou tem menos de 3 GB): o teclado entra no modo leve (sem enfeites).
+     */
+    @ReactMethod
+    fun getDeviceHints(promise: Promise) {
+        try {
+            val ctx = reactApplicationContext
+            val power = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val activity = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memory = ActivityManager.MemoryInfo()
+            activity?.getMemoryInfo(memory)
+            val lowEnd = (activity?.isLowRamDevice == true) ||
+                (memory.totalMem in 1 until 3L * 1024 * 1024 * 1024)
+            promise.resolve(Arguments.createMap().apply {
+                putBoolean("powerSave", power?.isPowerSaveMode == true)
+                putBoolean("lowEnd", lowEnd)
+            })
+        } catch (e: Throwable) {
+            promise.resolve(null)
+        }
+    }
+
+    /** Tamanho das teclas (Configurações do teclado): dp a mais ou a menos no teclado de letras. */
+    @ReactMethod
+    fun setKeySizeExtra(dp: Double, promise: Promise) =
+        withService(promise) { it.setKeySizeExtra(dp.toFloat()) }
+
+    /** Vibração e som ao tocar uma tecla (Configurações do teclado). */
+    @ReactMethod
+    fun keyFeedback(level: Double, sound: String, promise: Promise) =
+        withService(promise) { it.keyFeedback(level.toInt(), sound) }
 
     /** Tamanho do teclado: "normal", "tall" (intermediário, Atalhos) ou "expanded" (tela grande). */
     @ReactMethod

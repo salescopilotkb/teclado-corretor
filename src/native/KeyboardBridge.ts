@@ -21,6 +21,12 @@ interface KeyboardBridgeNative {
   setKeyboardHeight?(dp: number): Promise<boolean>;
   getKeyboardHeights?(): Promise<KeyboardHeights>;
   hapticLongPress?(): Promise<boolean>;
+  /** Tamanho das teclas: dp a mais (ou a menos) no teclado de letras. */
+  setKeySizeExtra?(dp: number): Promise<boolean>;
+  /** Economia de bateria ligada e celular fraco (pouca memória). */
+  getDeviceHints?(): Promise<DeviceHints | null>;
+  /** Vibração (0 = nenhuma, 1 fraca, 2 média, 3 forte) e som ('' = sem som) de uma tecla. */
+  keyFeedback?(level: number, sound: string): Promise<boolean>;
   getTargetApp(): Promise<string | null>;
   isKeyboardContext(): Promise<boolean>;
   isKeyboardEnabled(): Promise<boolean>;
@@ -54,6 +60,14 @@ interface KeyboardBridgeNative {
 }
 
 /** De onde o teclado pega o arquivo da seção Arquivos. */
+/** O que o celular diz sobre ele mesmo (modo leve do teclado). */
+export interface DeviceHints {
+  /** Economia de bateria ligada. */
+  powerSave: boolean;
+  /** Pouca memória (celular fraco). */
+  lowEnd: boolean;
+}
+
 /** Tamanho do teclado: normal, intermediário (Atalhos), tela grande ou tradução (normal + a faixa). */
 export type HeightMode = 'normal' | 'tall' | 'expanded' | 'translate';
 
@@ -161,6 +175,15 @@ export const KeyboardBridge = {
   /** Vibração curta de "pegou o item" (segurar para arrastar). Nunca falha. */
   hapticLongPress: () => {
     Native?.hapticLongPress?.().catch(() => {});
+  },
+  /** Economia de bateria e celular fraco: o teclado corta os enfeites (modo leve). Nunca falha. */
+  getDeviceHints: (): Promise<DeviceHints | null> =>
+    Native?.getDeviceHints ? Native.getDeviceHints().catch(() => null) : Promise.resolve(null),
+  /** Tamanho das teclas (Configurações do teclado): o teclado cresce ou diminui junto. */
+  setKeySizeExtra: (dp: number) => (Native?.setKeySizeExtra ? Native.setKeySizeExtra(Math.round(dp)) : noop()),
+  /** Vibração e som ao tocar uma tecla. Nunca falha. */
+  keyFeedback: (level: number, sound: string) => {
+    Native?.keyFeedback?.(level, sound).catch(() => {});
   },
   getTargetApp: () => (Native ? Native.getTargetApp() : Promise.resolve(null)),
   isKeyboardContext: () => (Native ? Native.isKeyboardContext() : Promise.resolve(false)),

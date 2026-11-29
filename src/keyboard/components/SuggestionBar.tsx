@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { Image } from 'react-native';
 import { Icon } from './Icon';
 import { makeStyles, useColors } from '../theme';
+import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 
 /**
  * Barra de sugestões acima das teclas (como no iPhone e no Gboard):
@@ -24,6 +25,10 @@ export interface SuggestionItem {
   correct?: boolean;
   /** A que fica em destaque (a que entra com o espaço). */
   best?: boolean;
+  /** A assinatura da pessoa (Configurações do teclado): entra como está, com um toque. */
+  signature?: boolean;
+  /** Um e-mail que a pessoa já digitou: completa o que ela começou a escrever. */
+  email?: boolean;
 }
 
 export interface SuggestionBarHandle {
@@ -50,6 +55,7 @@ export const SuggestionBar = memo(
   forwardRef<SuggestionBarHandle, Props>(({ onPick, autofill = false, clip, onPasteClip, onDismissClip }, ref) => {
     const colors = useColors();
     const styles = useStyles();
+    const compact = useCompactKeyboard();
     const [items, setItems] = useState<SuggestionItem[]>([]);
 
     useImperativeHandle(ref, () => ({ show: setItems }), []);
@@ -74,12 +80,12 @@ export const SuggestionBar = memo(
 
     // Em destaque: a marcada (a que entra com o espaço) ou a primeira sugestão de verdade
     const marked = items.findIndex(i => i.best);
-    const highlighted = marked >= 0 ? marked : items.findIndex(i => !i.literal);
+    const highlighted = marked >= 0 ? marked : items.findIndex(i => !i.literal && !i.signature && !i.email);
 
     if (clip) {
       const label = clip.sensitive ? '••••••' : clip.kind === 'image' ? t('Imagem copiada') : (clip.text ?? '').replace(/\s+/g, ' ');
       return (
-        <View ref={barRef} style={styles.bar} testID="suggestion-bar" onLayout={reportArea}>
+        <View ref={barRef} style={[styles.bar, compact && styles.barCompact]} testID="suggestion-bar" onLayout={reportArea}>
           <Pressable
             {...WEB_NO_PRESS_DELAY}
             testID="clipboard-paste"
@@ -87,7 +93,7 @@ export const SuggestionBar = memo(
             accessibilityLabel={t('Colar: {text}', { text: clip.sensitive ? t('conteúdo copiado') : label })}
             onPress={onPasteClip}
             android_ripple={{ color: colors.surfaceActive }}
-            style={({ pressed }) => [styles.clip, pressed && styles.cellPressed]}>
+            style={({ pressed }) => [styles.clip, compact && styles.cellCompact, pressed && styles.cellPressed]}>
             <Icon name="notas" size={16} color={colors.primaryText} />
             {clip.kind === 'image' && clip.preview && !clip.sensitive ? <Image source={{ uri: clip.preview }} style={styles.clipThumb} /> : null}
             <Text numberOfLines={1} style={styles.clipText}>
@@ -110,21 +116,39 @@ export const SuggestionBar = memo(
     }
 
     return (
-      <View ref={barRef} style={styles.bar} testID="suggestion-bar" onLayout={reportArea}>
+      <View ref={barRef} style={[styles.bar, compact && styles.barCompact]} testID="suggestion-bar" onLayout={reportArea}>
         {items.map((item, i) => (
           <React.Fragment key={`${i}-${item.text}`}>
             {i > 0 && <View style={styles.divider} />}
             <Pressable
               {...WEB_NO_PRESS_DELAY}
-              testID={`suggestion-${i}`}
+              testID={item.signature ? 'suggestion-signature' : `suggestion-${i}`}
               accessibilityRole="button"
+              accessibilityLabel={
+                item.signature
+                  ? t('Inserir assinatura: {text}', { text: item.text })
+                  : item.email
+                    ? t('Inserir e-mail: {text}', { text: item.text })
+                    : undefined
+              }
               onPress={() => onPick(item)}
               android_ripple={{ color: colors.surfaceActive }}
-              style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}>
+              style={({ pressed }) => [
+                styles.cell,
+                compact && styles.cellCompact,
+                (item.signature || item.email) && styles.signature,
+                pressed && styles.cellPressed,
+              ]}>
+              {item.signature ? <Icon name="editar" size={14} color={colors.primaryText} /> : null}
               <Text
                 numberOfLines={1}
-                style={[styles.text, i === highlighted && styles.textBest, item.literal && !item.correct && styles.textLiteral]}>
-                {item.literal && !item.correct ? `“${item.text}”` : item.text}
+                style={[
+                  styles.text,
+                  i === highlighted && styles.textBest,
+                  item.literal && !item.correct && styles.textLiteral,
+                  (item.signature || item.email) && styles.signatureText,
+                ]}>
+                {item.literal && !item.correct ? `“${item.text}”` : item.signature ? item.text.replace(/\s+/g, ' ') : item.text}
               </Text>
             </Pressable>
           </React.Fragment>
@@ -152,6 +176,21 @@ const useStyles = makeStyles(colors => ({
   },
   cellPressed: {
     backgroundColor: colors.surfaceActive,
+  },
+  /** Celular deitado: faixa mais baixa (sobra altura para as teclas). */
+  barCompact: { height: 34 },
+  cellCompact: { height: 30 },
+  signature: {
+    flexDirection: 'row',
+    gap: 6,
+    marginRight: 4,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 18,
+  },
+  signatureText: {
+    flexShrink: 1,
+    fontSize: 14,
+    color: colors.primaryText,
   },
   divider: {
     width: 1,

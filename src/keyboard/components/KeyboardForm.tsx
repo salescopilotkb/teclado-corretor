@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { InputContext } from '../../native/KeyboardBridge';
+import { isLiteMode } from '../utils/idle';
 import { t } from '../../i18n';
 import { makeStyles, radius, spacing, useColors } from '../theme';
 import { TypingKeyboard } from './TypingKeyboard';
@@ -267,11 +268,34 @@ export function KeyboardFormField({ spec, value, active, onPress, caret, onCaret
     end = Math.min(chars.length, start + limit);
   }
 
-  // Cursor piscando no campo ativo
+  // As letras só mudam quando o texto muda: o cursor piscando não refaz uma por uma
+  // (eram até 150 a cada meio segundo; travava em celular fraco)
+  const onCaretRef = useRef(onCaret);
+  onCaretRef.current = onCaret;
+  const nodes = useMemo(
+    () =>
+      chars.slice(start, end).map((c, j) => {
+        const i = start + j;
+        return editable ? (
+          // Toque na letra: o cursor vai para depois dela
+          <Text key={i} onPress={() => onCaretRef.current?.(chars.slice(0, i + 1).join('').length)} suppressHighlighting>
+            {c}
+          </Text>
+        ) : (
+          c
+        );
+      }),
+    // chars vem de `shown`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shown, start, end, editable],
+  );
+
+  // Cursor piscando no campo ativo (parado em celular fraco ou em economia de bateria)
   const [blink, setBlink] = useState(true);
   useEffect(() => {
     if (!active) return;
     setBlink(true);
+    if (isLiteMode()) return;
     const timer = setInterval(() => setBlink(b => !b), 530);
     return () => clearInterval(timer);
   }, [active, caret]);
@@ -317,23 +341,15 @@ export function KeyboardFormField({ spec, value, active, onPress, caret, onCaret
         {shown ? (
           <Text style={styles.value} numberOfLines={long ? 4 : 2} suppressHighlighting>
             {start > 0 ? '…' : ''}
-            {caretChar === start && caretMark}
-            {chars.slice(start, end).map((c, j) => {
-              const i = start + j;
-              return (
-                <React.Fragment key={i}>
-                  {editable ? (
-                    // Toque na letra: o cursor vai para depois dela
-                    <Text onPress={() => toChar(i + 1)} suppressHighlighting>
-                      {c}
-                    </Text>
-                  ) : (
-                    c
-                  )}
-                  {caretChar === i + 1 && caretMark}
-                </React.Fragment>
-              );
-            })}
+            {caretChar >= start && caretChar - start <= nodes.length ? (
+              <>
+                {nodes.slice(0, caretChar - start)}
+                {caretMark}
+                {nodes.slice(caretChar - start)}
+              </>
+            ) : (
+              nodes
+            )}
             {end < chars.length ? '…' : ''}
           </Text>
         ) : active ? (

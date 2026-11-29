@@ -110,6 +110,30 @@ final class KeyboardBridge: RCTEventEmitter {
         onMain(resolve, reject) { $0.hapticLongPress(); return true }
     }
 
+    /// Modo pouca energia ligado e iPhone com pouca memória (menos de 3 GB): o
+    /// teclado entra no modo leve (sem enfeites).
+    @objc func getDeviceHints(_ resolve: @escaping RCTPromiseResolveBlock,
+                              rejecter reject: @escaping RCTPromiseRejectBlock) {
+        let info = ProcessInfo.processInfo
+        resolve([
+            "powerSave": info.isLowPowerModeEnabled,
+            "lowEnd": info.physicalMemory < 3 * 1024 * 1024 * 1024,
+        ])
+    }
+
+    @objc func setKeySizeExtra(_ dp: NSNumber,
+                               resolver resolve: @escaping RCTPromiseResolveBlock,
+                               rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.setKeySizeExtra(CGFloat(truncating: dp)); return true }
+    }
+
+    @objc func keyFeedback(_ level: NSNumber,
+                           sound: NSString,
+                           resolver resolve: @escaping RCTPromiseResolveBlock,
+                           rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.keyFeedback(level.intValue, sound as String); return true }
+    }
+
     @objc func hasFullAccess(_ resolve: @escaping RCTPromiseResolveBlock,
                              rejecter reject: @escaping RCTPromiseRejectBlock) {
         onMain(resolve, reject) { $0.hasFullAccess }
