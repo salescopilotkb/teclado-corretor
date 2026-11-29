@@ -58,6 +58,8 @@ interface KeyboardBridgeNative {
   pasteClipboard?(): Promise<boolean>;
   /** iPhone: o texto copiado, só quando a pessoa pede (precisa do Acesso Total). */
   readClipboardText?(): Promise<string | null>;
+  /** Android 15+: espaço embaixo do teclado, para mais (+) ou menos (−), em dp. */
+  setBottomSpaceExtra?(dp: number): Promise<boolean>;
   setAutofillArea?(x: number, y: number, width: number, height: number, color: number): void;
 }
 
@@ -305,6 +307,9 @@ export const KeyboardBridge = {
   canUseClipboard: !!Native?.getClipboard,
   getClipboard: (): Promise<ClipInfo | null> => (Native?.getClipboard ? Native.getClipboard() : Promise.resolve(null)),
   pasteClipboard: (): Promise<boolean> => (Native?.pasteClipboard ? Native.pasteClipboard() : Promise.resolve(false)),
+  /** Android 15+: ajuste do espaço embaixo do teclado (Configurações do teclado). */
+  setBottomSpaceExtra: (dp: number): Promise<boolean> =>
+    Native?.setBottomSpaceExtra ? Native.setBottomSpaceExtra(dp) : Promise.resolve(false),
   /**
    * O texto copiado agora, quando a pessoa pede ("Colar e traduzir"). Android: a cópia
    * que o teclado acompanha; iPhone: lê na hora (Acesso Total; o iPhone pode perguntar

@@ -33,6 +33,16 @@ import { Button, Card, CardText, CardTitle, Page, SubHeader } from '../component
 
 const ALL_LANGS = LANGUAGES.map(l => l.id) as Lang[];
 
+const BOTTOM_SPACE_LABELS: Record<KS.BottomSpace, string> = {
+  less: 'Menos',
+  auto: 'Automático',
+  more: 'Mais',
+  most: 'Bem mais',
+};
+
+/** Android 15+: o próprio teclado reserva o espaço da barra de navegação (dá para ajustar). */
+const SHOW_BOTTOM_SPACE = Platform.OS === 'android' && Number(Platform.Version) >= 35;
+
 const KEY_SIZE_LABELS: Record<KeySize, string> = {
   compact: 'Compacto',
   normal: 'Normal',
@@ -107,6 +117,7 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
   const [autoCaps, setAutoCaps] = useSetting(KS.autoCapsOn, KS.setAutoCaps);
   const [doubleSpace, setDoubleSpace] = useSetting(KS.doubleSpaceOn, KS.setDoubleSpace);
   const [keySize, setKeySize] = useSetting(KS.keySize, KS.setKeySize);
+  const [bottomSpace, setBottomSpace] = useSetting(KS.bottomSpace, KS.setBottomSpace);
   const [vibration, setVibration] = useSetting(KS.vibration, KS.setVibration);
   const [sound, setSound] = useSetting(KS.soundOn, KS.setSound);
   const [langs, setLangs] = useSetting(KS.typingLanguages, KS.setTypingLanguages);
@@ -252,6 +263,21 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
           ))}
         </View>
       </Card>
+
+      {SHOW_BOTTOM_SPACE ? (
+        <Card>
+          <CardTitle>{t('Espaço embaixo do teclado')}</CardTitle>
+          <CardText>
+            {t('O teclado deixa sozinho o espaço da barra do celular. Se a barra cobrir as últimas teclas, escolha "Mais"; se sobrar espaço, "Menos".')}
+          </CardText>
+          <ChoiceRow
+            onCard
+            options={KS.BOTTOM_SPACES.map(v => ({ value: v, label: t(BOTTOM_SPACE_LABELS[v]) }))}
+            value={bottomSpace}
+            onChange={setBottomSpace}
+          />
+        </Card>
+      ) : null}
 
       <Card>
         <CardTitle>{t('Vibração e som ao tocar')}</CardTitle>

@@ -285,6 +285,7 @@ export const KeyboardBridge = {
   setKeyboardBackground: (_color: string) => undefined,
   canUseClipboard: false,
   getClipboard: (): Promise<null> => Promise.resolve(null),
+  setBottomSpaceExtra: (_dp: number): Promise<boolean> => Promise.resolve(false),
   /** Site de testes: a área de transferência do navegador (pede permissão). */
   readClipboardText: async (): Promise<string | null> => {
     try {

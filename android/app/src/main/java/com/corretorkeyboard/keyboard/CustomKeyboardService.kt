@@ -276,13 +276,49 @@ class CustomKeyboardService : InputMethodService() {
      *
      * Antes era sempre o dobro do informado: certo com gestos (24 → 48), mas com
      * 3 botões virava 96 dp, um vão grande embaixo do teclado.
+     *
+     * Gestos: vale tanto o que o celular diz (navigation_mode) quanto uma barra
+     * informada fina (menos de 40 dp é o traço dos gestos; botões têm 48). Não depende
+     * de o celular dizer que desenha a faixa: várias marcas (Samsung...) não dizem e
+     * desenham assim mesmo, e o teclado ficava com só o traço, a faixa cobrindo a última
+     * fileira. Por fim, o ajuste da pessoa (Configurações do teclado), para mais ou menos.
      */
     private fun bottomBarSpace(reported: Int): Int {
-        if (reported <= 0) return 0
-        if (!gestureNavigation() || !imeDrawsNavBar()) return reported
-        val frame = systemDimenPx("navigation_bar_frame_height")
-            .takeIf { it > 0 } ?: (48 * resources.displayMetrics.density + 0.5f).toInt()
-        return maxOf(reported, frame)
+        val density = resources.displayMetrics.density
+        val extra = (bottomSpaceExtra() * density).toInt()
+        if (reported <= 0) return maxOf(0, extra)
+        val thinBar = reported < 40 * density
+        val auto = if (gestureNavigation() || thinBar) {
+            val frame = systemDimenPx("navigation_bar_frame_height")
+                .takeIf { it > 0 } ?: (48 * density + 0.5f).toInt()
+            maxOf(reported, frame)
+        } else {
+            reported
+        }
+        return maxOf(0, auto + extra)
+    }
+
+    /** A última barra informada pelo sistema (para refazer a conta quando o ajuste muda). */
+    private var lastBars: IntArray? = null
+
+    /** Ajuste do espaço de baixo (dp, Configurações do teclado): 0 = automático. */
+    private var bottomSpaceExtraDp: Float = Float.NaN
+
+    private fun bottomSpaceExtra(): Float {
+        if (bottomSpaceExtraDp.isNaN()) {
+            bottomSpaceExtraDp = getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).getFloat("bottomExtraDp", 0f)
+        }
+        return bottomSpaceExtraDp
+    }
+
+    /** Configurações do teclado → "Espaço embaixo do teclado". */
+    fun setBottomSpaceExtra(dp: Float): Boolean {
+        val value = dp.coerceIn(-48f, 64f)
+        if (value == bottomSpaceExtra()) return true
+        bottomSpaceExtraDp = value
+        getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).edit().putFloat("bottomExtraDp", value).apply()
+        lastBars?.let { (l, r, b) -> rootContainer?.setSystemInsets(l, r, bottomBarSpace(b)) }
+        return true
     }
 
     /** Navegação por gestos (0 = 3 botões, 1 = 2 botões, 2 = gestos). */
@@ -294,13 +330,6 @@ class CustomKeyboardService : InputMethodService() {
         val id = android.content.res.Resources.getSystem()
             .getIdentifier("config_navBarInteractionMode", "integer", "android")
         return id != 0 && try { android.content.res.Resources.getSystem().getInteger(id) == 2 } catch (_: Throwable) { false }
-    }
-
-    /** O sistema desenha a faixa "esconder / trocar teclado" embaixo do teclado (com gestos). */
-    private fun imeDrawsNavBar(): Boolean {
-        val id = android.content.res.Resources.getSystem()
-            .getIdentifier("config_imeDrawsImeNavBar", "bool", "android")
-        return id == 0 || try { android.content.res.Resources.getSystem().getBoolean(id) } catch (_: Throwable) { true }
     }
 
     private fun systemDimenPx(name: String): Int {
@@ -342,6 +371,7 @@ class CustomKeyboardService : InputMethodService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
+                lastBars = intArrayOf(bars.left, bars.right, bars.bottom)
                 (view as KeyboardRootFrameLayout).setSystemInsets(bars.left, bars.right, bottomBarSpace(bars.bottom))
                 insets
             }

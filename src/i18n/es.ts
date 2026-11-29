@@ -1647,4 +1647,8 @@ export const ES: Record<string, string> = {
   "já está em {lang}": "ya está en {lang}",
   "Traduzindo a mensagem do cliente…": "Traduciendo el mensaje del cliente…",
   "Copie a mensagem do cliente e toque em \"Colar\".": "Copia el mensaje del cliente y toca \"Pegar\".",
+  "Espaço embaixo do teclado": "Espacio debajo del teclado",
+  "O teclado deixa sozinho o espaço da barra do celular. Se a barra cobrir as últimas teclas, escolha \"Mais\"; se sobrar espaço, \"Menos\".": "El teclado deja solo el espacio de la barra del celular. Si la barra tapa las últimas teclas, elige \"Más\"; si sobra espacio, \"Menos\".",
+  "Menos": "Menos",
+  "Bem mais": "Mucho más",
 };

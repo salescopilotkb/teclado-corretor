@@ -35,13 +35,13 @@ import { WORDS_EN } from './wordsEn';
 import { WORDS_ES } from './wordsEs';
 import { WORDS_PT } from './wordsPt';
 import {
-  getProperDisplayForm,
+  getProperDisplayForm, own,
   getCollocationBoost,
   getContextualNextPredictions,
   properEntriesFor,
   splitPhrasesFor,
 } from './properNouns';
-import { isLearned, learnedForm, learnedWords, nextFromPairs, pairCount, userCount } from './userWords';
+import { isElongated, isLearned, learnedForm, learnedWords, nextFromPairs, pairCount, userCount } from './userWords';
 
 const ACCENT_MAP: Record<string, string> = {
   á: 'a', à: 'a', â: 'a', ã: 'a', ä: 'a',
@@ -265,6 +265,8 @@ const ABBREVIATIONS_BY_LANG: Record<Lang, Record<string, string>> = {
     pq: 'porque', q: 'que', blz: 'beleza', msg: 'mensagem', td: 'tudo', hj: 'hoje', cmg: 'comigo',
     ctg: 'contigo', mt: 'muito', mto: 'muito', dps: 'depois', vdd: 'verdade', fds: 'fim de semana',
     qdo: 'quando', qnd: 'quando', tmj: 'tamo junto', pfv: 'por favor', pf: 'por favor', add: 'adicionar',
+    vlw: 'valeu', ctz: 'certeza', bj: 'beijo', bjs: 'beijos', abs: 'abraços', qto: 'quanto', sdds: 'saudades',
+    mds: 'meu deus', cel: 'celular', tel: 'telefone', whats: 'WhatsApp', zap: 'WhatsApp', orc: 'orçamento',
   },
   en: {
     u: 'you', ur: 'your', pls: 'please', plz: 'please', thx: 'thanks', ty: 'thank you',
@@ -277,7 +279,8 @@ const ABBREVIATIONS_BY_LANG: Record<Lang, Record<string, string>> = {
     q: 'que', k: 'que', pq: 'porque', pk: 'porque', xq: 'porque', tmb: 'también', tb: 'también',
     tbien: 'también', xfa: 'por favor', porfa: 'por favor', pf: 'por favor', msg: 'mensaje',
     msj: 'mensaje', bno: 'bueno', dnd: 'donde', vdd: 'verdad', grax: 'gracias', grx: 'gracias',
-    ola: 'hola', ntp: 'no te preocupes',
+    ola: 'hola', ntp: 'no te preocupes', tqm: 'te quiero mucho', dsp: 'después', bss: 'besos', tel: 'teléfono',
+    cel: 'celular', whats: 'WhatsApp',
   },
 };
 
@@ -298,7 +301,7 @@ const DISPLAY_FORMS: Partial<Record<Lang, Record<string, string>>> = {
 const displayForm = (word: string): string => {
   const proper = getProperDisplayForm(currentLexiconLang, word);
   if (proper) return proper;
-  const fixed = DISPLAY_FORMS[currentLexiconLang]?.[word];
+  const fixed = own(DISPLAY_FORMS[currentLexiconLang], word);
   if (fixed) return fixed;
   // Palavra aprendida que a pessoa escreve com maiúscula (apelido, nome): "Lindeusa"
   const learned = learnedForm(currentLexiconLang, word);
@@ -643,7 +646,7 @@ function findSplitWordCandidate(
   const key = toKey(typed);
 
   // 1. Frases comuns pré-mapeadas
-  const common = splitPhrasesFor(currentLexiconLang)[key];
+  const common = own(splitPhrasesFor(currentLexiconLang), key);
   if (common) {
     return { text: common, score: 38 };
   }
@@ -739,7 +742,7 @@ function splitSuggestion(
   contextWords?: string[],
 ): string | null {
   if (toKey(typed).length < 5 || isLearned(currentLexiconLang, typed)) return null;
-  const curated = splitPhrasesFor(currentLexiconLang)[toKey(typed)];
+  const curated = own(splitPhrasesFor(currentLexiconLang), toKey(typed));
   if (curated) return curated;
   // Inglês e espanhol: além das conhecidas, só separa palavra que não existe
   if (currentLexiconLang !== 'pt' && known) return null;
@@ -779,13 +782,13 @@ function candidatesFor(
   const freq = (e: Entry) => Math.log(weightOf(e.rank));
 
   // 0) Abreviação de conversa (só na barra, nunca sozinha)
-  const expanded = abbreviations[lowerTyped];
+  const expanded = own(abbreviations, lowerTyped);
   if (expanded) offer(expanded, 100, 'abbr');
 
   // 0.5) Expressões coladas conhecidas ("bomdia" → "bom dia", "thankyou" → "thank you"): a lista é
   // escolhida a dedo, então vale mesmo quando a forma colada aparece no dicionário
   {
-    const commonSplit = splitPhrasesFor(currentLexiconLang)[key];
+    const commonSplit = own(splitPhrasesFor(currentLexiconLang), key);
     if (commonSplit) {
       found.set(commonSplit, {
         word: commonSplit,
@@ -886,6 +889,13 @@ export function suggest(
     return { unknown: false, words: ['Deuses'], autocorrect: 'Deuses', split: null };
   }
 
+  // Alongada ("boaaaa", "simmm"): fica como está; a barra oferece a forma normal
+  if (isElongated(lowerTyped) && !isKnown(lex, typed)) {
+    const shorter = [lowerTyped.replace(/(.)\1{2,}/g, '$1'), lowerTyped.replace(/(.)\1{2,}/g, '$1$1')];
+    const words = [...new Set(shorter.filter(w => isKnown(lex, w)).map(w => matchCase(typed, displayForm(w))))].slice(0, limit);
+    return { unknown: words.length > 0, words, autocorrect: null, split: null };
+  }
+
   const recent = recentWords?.length ? new Set(recentWords) : undefined;
   const known = isKnown(lex, typed);
   const all = candidatesFor(lex, typed, prev, !fast, contextWords, recent);
@@ -896,7 +906,9 @@ export function suggest(
 
   // Nomes próprios e marcas (ex.: WhatsApp, iPhone, Pix, Deus) ou contrações
   const proper = displayForm(lowerTyped);
-  const form = proper !== lowerTyped ? proper : DISPLAY_FORMS[currentLexiconLang]?.[lowerTyped];
+  // Tudo em maiúsculas de propósito ("PIX", "CPF"): fica como a pessoa escreveu
+  const shouting = typed.length >= 2 && typed.length <= 5 && typed === typed.toUpperCase() && typed !== lowerTyped;
+  const form = shouting ? undefined : proper !== lowerTyped ? proper : own(DISPLAY_FORMS[currentLexiconLang], lowerTyped);
   const autocorrect = fix
     ? matchCase(typed, displayForm(fix.word))
     : form && form !== typed
@@ -922,6 +934,9 @@ export function suggest(
 
 /** Usos para a pessoa "costumar" escrever de um jeito (ver userWords). */
 const LEARNED_MIN = 2;
+
+/** Risadas de conversa: nunca são erro. */
+const LAUGH = /^(?:k{2,}|(?:rs){2,}r?|(?:h[aeiu]){2,}h?|(?:j[aeiou]){2,}j?|(?:hue){2,})$/i;
 
 /**
  * Acento pelo contexto numa palavra que existe com e sem acento ("pao/pão",
@@ -970,20 +985,24 @@ function pickAutocorrect(
   contextWords?: string[],
 ): Candidate | null {
   if (!typed || !ONLY_LETTERS.test(typed)) return null;
+  // Risada ("kkkk", "rsrs", "hahaha", "jajaja") e alongada ("Boaaaa"): é de propósito
+  if (LAUGH.test(typed) || isElongated(typed)) return null;
+  // Sigla em maiúsculas (CPF, PIX, CNPJ, ASAP): não é erro de digitação
+  if (typed.length >= 2 && typed.length <= 5 && typed === typed.toUpperCase()) return null;
   if (known) {
     if (isLearned(currentLexiconLang, typed)) return null;
     // Forma colada que aparece no dicionário ("thankyou", "porfavor"): a lista feita a dedo manda
-    const curated = splitPhrasesFor(currentLexiconLang)[toKey(typed)];
+    const curated = own(splitPhrasesFor(currentLexiconLang), toKey(typed));
     const split = curated ? all.find(c => c.word === curated) : undefined;
     if (split) return split;
     return contextualAccent(lex, typed, prev, contextWords);
   }
   if (typed.length < 2) return null;
   const abbreviations = ABBREVIATIONS_BY_LANG[currentLexiconLang] ?? ABBREVIATIONS_BY_LANG.pt;
-  if (abbreviations[typed.toLowerCase()]) return null;
+  if (own(abbreviations, typed.toLowerCase())) return null;
   const typedLength = toKey(typed).length;
   loadBigrams();
-  const curatedSplit = splitPhrasesFor(currentLexiconLang)[toKey(typed)];
+  const curatedSplit = own(splitPhrasesFor(currentLexiconLang), toKey(typed));
   const fixes = all.filter(c => {
     // Só as frases coladas conhecidas ("bom dia") entram sozinhas
     if (c.word.includes(' ')) return c.word === curatedSplit;

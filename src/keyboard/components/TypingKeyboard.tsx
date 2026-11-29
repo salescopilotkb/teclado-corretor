@@ -6,7 +6,7 @@ import type { ClipInfo, InputContext } from '../../native/KeyboardBridge';
 import { makeStyles, onCoralText, radius, useColors } from '../theme';
 import { buildLexicon, isKnownWord, needsFullSuggest, predictNext, suggest } from '../typing/lexicon';
 import type { Suggestions } from '../typing/lexicon';
-import { flushUserWords, learnWord, reloadUserWords } from '../typing/userWords';
+import { acceptWord, flushUserWords, isElongated, learnWord, reloadUserWords } from '../typing/userWords';
 import { autocorrectOn, suggestionsOn, syncUserWordsOwner } from '../typing/userWordsStore';
 import { autoCapsOn, clipPreviewOn, doubleSpaceOn, keyFontScale, keyTapFeedback, signature } from '../keyboardSettings';
 import type { TapSound } from '../keyboardSettings';
@@ -161,8 +161,6 @@ const CURSOR_STEP = 9;
 const CONTEXT_WORDS = 12;
 /** Palavras já escritas na conversa que ganham preferência (nome do cliente, produto). */
 const RECENT_WORDS = 40;
-/** Desfazer a correção ou escolher a palavra "entre aspas": aprende na hora (ver userWords). */
-const LEARN_EXPLICIT = 2;
 
 // O que o teclado aprende fica no aparelho, no mesmo armazenamento do app e do teclado
 // (ligado em userWordsStore, que a tela "Configurações do teclado" também usa)
@@ -312,6 +310,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const lastFix = useRef<LastFix | null>(null);
   /** Palavras que a pessoa desfez a correção: não corrige de novo (nesta sessão). */
   const keepAsTyped = useRef(new Set<string>());
+  /** Depois de ⌫ apagar o espaço de uma correção: a palavra digitada, para oferecer "entre aspas". */
+  const revertOffer = useRef<{ original: string; fixed: string } | null>(null);
 
   const setMode = useCallback((m: Mode) => {
     modeRef.current = m;
@@ -439,7 +439,15 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       suggestionBar.current?.show(offerSign ? [{ text: sign, literal: false, signature: true }, ...items] : items);
       return;
     }
-    const show = (r: Suggestions) => suggestionBar.current?.show([...emailItem, ...barItems(word, isKnownWord(word), r)].slice(0, 3));
+    // ⌫ logo depois de uma correção: a palavra digitada volta "entre aspas" na frente,
+    // para a pessoa escolher (só assim ela volta e entra no dicionário)
+    const offer = revertOffer.current;
+    if (offer && (offer.fixed !== word || context.wordTail())) revertOffer.current = null;
+    const revertItem: SuggestionItem[] = revertOffer.current ? [{ text: revertOffer.current.original, literal: true, revert: true }] : [];
+    const show = (r: Suggestions) =>
+      suggestionBar.current?.show(
+        [...emailItem, ...revertItem, ...barItems(word, isKnownWord(word), r).filter(i => !(revertItem.length && i.literal))].slice(0, 3),
+      );
     // Barra na hora (erros simples); a busca ampla (erros de várias letras)
     // completa logo depois, sem segurar a próxima tecla
     show(suggest(word, 3, prev, true, contextWords, recent));
@@ -452,9 +460,18 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     }
   };
 
-  /** A pessoa terminou a palavra: o teclado aprende o jeito dela escrever (ver userWords). */
-  const learn = (word: string, prev: string | undefined, weight = 1) => {
-    if (context.allowsLearning()) learnWord(getTypingLanguage(), word, prev, weight);
+  /**
+   * A pessoa terminou a palavra: conta o uso das palavras conhecidas (ordem das
+   * sugestões, próxima palavra). Palavra desconhecida não conta: erro repetido não
+   * vira palavra "certa" (ver userWords).
+   */
+  const learn = (word: string, prev: string | undefined) => {
+    if (context.allowsLearning()) learnWord(getTypingLanguage(), word, prev, isKnownWord(word));
+  };
+
+  /** Tocou na palavra "entre aspas": ela passa a ser certa (menos as alongadas, "Boaaaa"). */
+  const accept = (word: string, prev: string | undefined) => {
+    if (context.allowsLearning()) acceptWord(getTypingLanguage(), word, prev);
   };
 
   /**
@@ -477,6 +494,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     // Espaço no meio de uma palavra: a pessoa está separando, não terminando a palavra
     if (context.wordTail()) return false;
     const prev = context.previousWord();
+    // Alongada de propósito ("Boaaaa", "kkkkk"): fica como a pessoa escreveu
+    if (isElongated(word)) return false;
     // Mantida pela pessoa, ou com maiúscula no meio da frase (nome, apelido): fica como está
     if (keepAsTyped.current.has(word.toLowerCase()) || (word[0] !== word[0].toLowerCase() && !context.wordStartsSentence())) {
       learn(word, prev);
@@ -495,17 +514,18 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     return true;
   };
 
-  /** ⌫ logo depois de uma correção automática: volta ao que foi digitado. */
+  /**
+   * ⌫ logo depois de uma correção automática: apaga só o espaço (ou a pontuação). A
+   * palavra corrigida FICA — antes ela voltava ao erro e o erro virava palavra certa.
+   * A digitada aparece "entre aspas" na barra: tocar nela é que desfaz a correção.
+   */
   const undoAutocorrect = (): boolean => {
     const fix = lastFix.current;
     lastFix.current = null;
-    if (!fix || !context.endsWith(fix.fixed + fix.trail)) return false;
-    const count = fix.fixed.length + fix.trail.length;
-    out.current.replaceTextBeforeCursor(count, fix.original);
-    context.replace(count, fix.original);
-    keepAsTyped.current.add(fix.original.toLowerCase());
-    // Desfez a correção: a pessoa quer essa palavra assim ("Lindeusa", gíria) — aprende na hora
-    learn(fix.original, context.previousWord(), LEARN_EXPLICIT);
+    if (!fix || !fix.trail || !context.endsWith(fix.fixed + fix.trail)) return false;
+    out.current.replaceTextBeforeCursor(fix.trail.length, '');
+    context.replace(fix.trail.length, '');
+    revertOffer.current = { original: fix.original, fixed: fix.fixed };
     return true;
   };
 
@@ -807,13 +827,21 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         learn(item.text, prev);
         out.current.insertText(`${item.text} `);
         context.insert(`${item.text} `);
+      } else if (item.revert && word) {
+        // A palavra de antes da correção: volta a ela e ela entra no dicionário
+        revertOffer.current = null;
+        keepAsTyped.current.add(item.text.toLowerCase());
+        accept(item.text, prev);
+        out.current.replaceTextBeforeCursor(word.length, `${item.text} `);
+        context.replace(word.length, `${item.text} `);
       } else if (item.literal || !word) {
-        // Manter o que foi digitado (e não corrigir mais essa palavra). Escolher
-        // a palavra "entre aspas" é um pedido claro: aprende na hora
+        // Manter o que foi digitado (e não corrigir mais essa palavra). Tocar na
+        // palavra "entre aspas" é o único jeito de uma palavra nova entrar no dicionário
         const tail = word ? context.wordTail() : '';
         if (word) {
           keepAsTyped.current.add((word + tail).toLowerCase());
-          learn(word + tail, prev, item.correct ? 1 : LEARN_EXPLICIT);
+          if (item.correct) learn(word + tail, prev);
+          else accept(word + tail, prev);
         }
         if (tail && out.current.moveCursor) {
           // Cursor no meio da palavra: só vai para o fim dela (não parte a palavra com um espaço)

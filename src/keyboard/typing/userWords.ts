@@ -1,38 +1,55 @@
 /**
- * Palavras da própria pessoa: o teclado aprende com o uso.
+ * Palavras da própria pessoa.
  *
- *  - Conta as palavras que a pessoa termina de escrever (espaço, pontuação ou
- *    escolha na barra). Uma palavra fora do dicionário (gíria, apelido como
- *    "Lindeusa", nome de produto) usada 2 vezes passa a ser correta: some das
- *    aspas, não é mais corrigida e aparece como sugestão ao começar a digitá-la.
- *  - Desfazer uma correção (⌫) ou tocar na palavra "entre aspas" é um pedido
- *    claro: aprende na hora.
- *  - Também conta os pares de palavras seguidas ("bom" → "dia"), para prever a
- *    próxima palavra do jeito que a pessoa escreve.
+ *  - Palavra NOVA (fora do dicionário: nome de cliente, produto, gíria) entra quando
+ *    a pessoa toca nela "entre aspas" na barra de sugestões (acceptWord), quando a
+ *    acrescenta em Configurações do teclado › Meu dicionário, ou quando a mantém como
+ *    digitou mais de 5 vezes (apelido, palavra inventada). Um erro de uma vez só não
+ *    ensina nada; desfazer a correção com ⌫ também não (a correção fica, e a palavra
+ *    digitada aparece "entre aspas" para a pessoa escolher, se quiser).
+ *  - Palavras alongadas ("Boaaaa", 3+ letras iguais seguidas) nunca entram: são do
+ *    momento, não do vocabulário.
+ *  - As palavras do dicionário que a pessoa usa contam (sem virar "nova"): ajudam a
+ *    ordenar as sugestões e a prever a próxima palavra ("bom" → "dia").
  *
- * Fica só no aparelho, por idioma de digitação. Quem salva é o teclado
- * (setUserWordsStore); sem isso (testes), fica só na memória.
+ * Tirar uma palavra (Meu dicionário) deixa uma marca de "tirada" no armazenamento:
+ * o teclado e o app guardam cópias na memória, e quem gravar depois junta com o
+ * que está gravado, em vez de escrever a palavra tirada de volta.
+ *
+ * Fica no aparelho, por conta e idioma (userWordsStore), e na cópia da nuvem.
  */
 import type { Lang } from '../../i18n';
 
-/** Usos para uma palavra fora do dicionário virar "correta". */
+/** Usos de uma palavra do dicionário que contam como "dela" (ordem das sugestões). */
 export const LEARN_THRESHOLD = 2;
+/** Palavra desconhecida (apelido, inventada) mantida mais de 5 vezes: entra sozinha. */
+const UNKNOWN_LEARN = 6;
 /** Limites para não crescer sem fim: ficam as mais usadas e recentes. */
 const MAX_WORDS = 3000;
 const MAX_PAIRS = 6000;
 const SAVE_DELAY_MS = 2000;
+/** Por quanto tempo a marca de "tirada" vale (depois disso, ninguém tem cópia antiga). */
+const REMOVED_TTL_MS = 60 * 86_400_000;
+/** Versão do formato gravado (2 = palavras novas só por pedido explícito). */
+const FORMAT = 2;
 
-/** form = como a pessoa escreve (mantém "Lindeusa" com maiúscula); c = usos; t = último dia de uso. */
+/** f = como a pessoa escreve ("Lindeusa"); c = usos; t = último dia de uso; e = quando ela marcou como certa (ms). */
 interface WordStat {
   f: string;
   c: number;
   t: number;
+  e?: number;
+  /** Último uso (ms): usos depois de a palavra ser tirada não são apagados pela marca. */
+  u?: number;
 }
 
 interface LangData {
+  v?: number;
   words: Record<string, WordStat>;
   /** "anterior palavra" → usos */
   pairs: Record<string, number>;
+  /** palavra → quando foi tirada do dicionário (ms) */
+  removed: Record<string, number>;
 }
 
 export interface UserWordsStore {
@@ -60,21 +77,85 @@ export function setUserWordsStore(next: UserWordsStore) {
 
 const today = () => Math.floor(Date.now() / 86_400_000);
 
+/** "Boaaaa", "kkkkk", "nãooo": 3+ letras iguais seguidas. */
+const ELONGATED = /([a-zà-öø-ÿ])\1\1/i;
+export const isElongated = (word: string) => ELONGATED.test(word);
+
+/** Lê o que está gravado (null = nada ou corrompido), já no formato novo. */
+function readStored(lang: Lang): LangData | null {
+  try {
+    const raw = store?.load(lang);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LangData>;
+    const d: LangData = { v: parsed.v, words: parsed.words ?? {}, pairs: parsed.pairs ?? {}, removed: parsed.removed ?? {} };
+    return migrate(d);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Formato antigo: uma palavra fora do dicionário usada 2 vezes já era "certa", e assim
+ * entravam erros de propósito. As que já eram "certas" continuam (podem ser nomes que a
+ * pessoa quer; quem não quiser tira em Meu dicionário), menos as alongadas ("Boaaaa").
+ */
+function migrate(d: LangData): LangData {
+  if ((d.v ?? 1) >= FORMAT) return d;
+  for (const [key, s] of Object.entries(d.words)) {
+    if (s.e || s.c < LEARN_THRESHOLD) continue;
+    if (isElongated(key)) delete d.words[key];
+    else s.e = s.t * 86_400_000;
+  }
+  d.v = FORMAT;
+  return d;
+}
+
 function langData(lang: Lang): LangData {
   let d = data[lang];
   if (d) return d;
-  d = { words: {}, pairs: {} };
-  try {
-    const raw = store?.load(lang);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<LangData>;
-      d = { words: parsed.words ?? {}, pairs: parsed.pairs ?? {} };
-    }
-  } catch {
-    // Dado corrompido: recomeça do zero
-  }
+  d = readStored(lang) ?? { v: FORMAT, words: {}, pairs: {}, removed: {} };
   data[lang] = d;
   return d;
+}
+
+/** Tira de `d` as palavras marcadas como tiradas depois de terem sido aceitas. */
+function applyRemovals(d: LangData) {
+  const now = Date.now();
+  for (const [key, at] of Object.entries(d.removed)) {
+    if (now - at > REMOVED_TTL_MS) {
+      delete d.removed[key];
+      continue;
+    }
+    const w = d.words[key];
+    // Sai o que é de antes da marca; aceita ou usada depois dela, fica
+    if (w && Math.max(w.e ?? 0, w.u ?? 0) < at) removeKey(d, key);
+  }
+}
+
+function removeKey(d: LangData, key: string) {
+  delete d.words[key];
+  for (const pair of Object.keys(d.pairs)) {
+    const [a, b] = pair.split(' ');
+    if (a === key || b === key) delete d.pairs[pair];
+  }
+}
+
+/**
+ * Junta com o que está gravado (outra cópia — o app ou o teclado — pode ter gravado
+ * depois): soma as marcas de "tirada" e as palavras aceitas lá; o resto fica como aqui.
+ */
+function mergeStored(lang: Lang, d: LangData) {
+  const stored = readStored(lang);
+  if (stored) {
+    for (const [key, at] of Object.entries(stored.removed)) {
+      if (!d.removed[key] || d.removed[key] < at) d.removed[key] = at;
+    }
+    for (const [key, s] of Object.entries(stored.words)) {
+      const mine = d.words[key];
+      if (s.e && (!mine || (mine.e ?? 0) < s.e)) d.words[key] = { ...s, c: Math.max(s.c, mine?.c ?? 0) };
+    }
+  }
+  applyRemovals(d);
 }
 
 function scheduleSave(lang: Lang) {
@@ -99,17 +180,21 @@ export function flushUserWords() {
   if (!store) return;
   for (const lang of dirty) {
     const d = data[lang];
-    if (d) store.save(lang, JSON.stringify(d));
+    if (!d) continue;
+    mergeStored(lang, d);
+    delete learnedCache[lang];
+    store.save(lang, JSON.stringify(d));
   }
   dirty.clear();
 }
 
-/** Mantém só as mais usadas e recentes quando passa do limite. */
+/** Mantém só as mais usadas e recentes quando passa do limite (as aceitas pela pessoa ficam). */
 function prune(d: LangData) {
   const words = Object.entries(d.words);
   if (words.length > MAX_WORDS) {
     const now = today();
-    words.sort((a, b) => b[1].c / (1 + (now - b[1].t) / 30) - a[1].c / (1 + (now - a[1].t) / 30));
+    const score = (s: WordStat) => (s.e ? Infinity : s.c / (1 + (now - s.t) / 30));
+    words.sort((a, b) => score(b[1]) - score(a[1]));
     d.words = Object.fromEntries(words.slice(0, Math.floor(MAX_WORDS * 0.8)));
   }
   const pairs = Object.entries(d.pairs);
@@ -121,26 +206,63 @@ function prune(d: LangData) {
 
 const WORD = /^[a-zà-öø-ÿ]+(?:[-'’][a-zà-öø-ÿ]+)*$/i;
 
-/**
- * A pessoa terminou de escrever `word` (depois de `prev`, quando houver).
- * `weight` 2+ = pedido explícito (desfez a correção, escolheu a palavra entre aspas).
- */
-export function learnWord(lang: Lang, word: string, prev?: string, weight = 1) {
-  if (!word || word.length < 2 || word.length > 30 || !WORD.test(word)) return;
-  const d = langData(lang);
+function count(d: LangData, word: string, prev: string | undefined, explicit: boolean) {
   const key = word.toLowerCase();
   const old = d.words[key];
   // Começo de frase (prev "^"): a maiúscula é automática, não diz se é nome.
   // No meio da frase, guarda como a pessoa escreve ("Lindeusa", "iFood")
   const form = prev === '^' ? old?.f ?? key : word;
-  d.words[key] = { f: form, c: (old?.c ?? 0) + weight, t: today() };
+  // Sempre depois de uma marca de "tirada" que exista aqui
+  const now = Math.max(Date.now(), (d.removed[key] ?? 0) + 1);
+  d.words[key] = {
+    u: now,
+    f: form,
+    c: explicit ? Math.max((old?.c ?? 0) + 1, LEARN_THRESHOLD) : (old?.c ?? 0) + 1,
+    t: today(),
+    // Aceita depois de tirada: sempre "mais nova" que a marca de tirada
+    ...(explicit ? { e: now } : old?.e ? { e: old.e } : {}),
+  };
+  if (explicit) delete d.removed[key];
   if (prev && prev !== '^' && WORD.test(prev)) {
     const pair = `${prev.toLowerCase()} ${key}`;
-    d.pairs[pair] = (d.pairs[pair] ?? 0) + weight;
+    d.pairs[pair] = (d.pairs[pair] ?? 0) + 1;
   }
+}
+
+/**
+ * A pessoa terminou de escrever `word` (depois de `prev`, quando houver) e a palavra
+ * ficou como ela digitou. Palavra conhecida (`known`): conta o uso (ordem das
+ * sugestões, próxima palavra). Palavra desconhecida (apelido, palavra inventada):
+ * conta também, e depois de mantida mais de 5 vezes (UNKNOWN_LEARN) entra no
+ * dicionário sozinha. Um erro de uma vez só nunca chega lá; alongadas nunca entram.
+ */
+export function learnWord(lang: Lang, word: string, prev: string | undefined, known: boolean) {
+  if (!word || word.length > 30 || !WORD.test(word) || isElongated(word)) return;
+  if (!known && word.length < 2) return;
+  const d = langData(lang);
+  count(d, word, prev, false);
+  const s = d.words[word.toLowerCase()];
+  // Mantida mais de 5 vezes: é uma palavra dela (marca como aceita, como se tocasse nas aspas)
+  // (tirada do Meu dicionário: a contagem recomeçou do zero, precisa de mais 6 usos)
+  if (!known && !s.e && s.c >= UNKNOWN_LEARN) s.e = s.u;
   prune(d);
   delete learnedCache[lang];
   scheduleSave(lang);
+}
+
+/**
+ * A pessoa tocou na palavra "entre aspas" (ou acrescentou em Meu dicionário): ela é
+ * certa daqui em diante. Alongadas ("Boaaaa") ficam só no texto, não no dicionário.
+ * true = entrou no dicionário.
+ */
+export function acceptWord(lang: Lang, word: string, prev?: string): boolean {
+  if (!word || word.length < 2 || word.length > 30 || !WORD.test(word) || isElongated(word)) return false;
+  const d = langData(lang);
+  count(d, word, prev, true);
+  prune(d);
+  delete learnedCache[lang];
+  scheduleSave(lang);
+  return true;
 }
 
 /** Quantas vezes a pessoa usou a palavra (0 = nunca). */
@@ -148,9 +270,9 @@ export function userCount(lang: Lang, word: string): number {
   return langData(lang).words[word.toLowerCase()]?.c ?? 0;
 }
 
-/** Já usou o bastante para ser uma palavra "dela" (correta mesmo fora do dicionário). */
+/** A pessoa marcou a palavra como certa (vale mesmo fora do dicionário). */
 export function isLearned(lang: Lang, word: string): boolean {
-  return userCount(lang, word) >= LEARN_THRESHOLD;
+  return !!langData(lang).words[word.toLowerCase()]?.e;
 }
 
 /** Como a pessoa escreve a palavra ("Lindeusa"), ou undefined. */
@@ -159,58 +281,56 @@ export function learnedForm(lang: Lang, word: string): string | undefined {
 }
 
 type Learned = Array<{ key: string; form: string; count: number }>;
-/** Lista pronta por idioma (consultada a cada tecla): refeita só quando aprende algo. */
+/** Lista pronta por idioma (consultada a cada tecla): refeita só quando muda. */
 const learnedCache: Partial<Record<Lang, Learned>> = {};
 
-/** Palavras aprendidas (usadas o bastante), com os usos: para completar e corrigir. */
+/** Palavras aceitas pela pessoa, com os usos: para completar e corrigir. */
 export function learnedWords(lang: Lang): Learned {
   const cached = learnedCache[lang];
   if (cached) return cached;
   const out: Learned = [];
   for (const [key, s] of Object.entries(langData(lang).words)) {
-    if (s.c >= LEARN_THRESHOLD) out.push({ key, form: s.f, count: s.c });
+    if (s.e) out.push({ key, form: s.f, count: s.c });
   }
   learnedCache[lang] = out;
   return out;
 }
 
 /**
- * "Meu dicionário" (app → Configurações do teclado): tira uma palavra que a pessoa
- * marcou como certa sem querer. Ela volta a ser corrigida (e só volta a ser "dela"
- * se for usada de novo). Sai também das sequências em que aparecia.
+ * "Meu dicionário" (app → Configurações do teclado): tira uma palavra. Ela volta a ser
+ * corrigida e sai das sequências em que aparecia. A marca de "tirada" impede que outra
+ * cópia (o teclado aberto, a nuvem) a traga de volta.
  */
 export function forgetWord(lang: Lang, word: string) {
   const d = langData(lang);
   const key = word.toLowerCase();
-  if (!d.words[key]) return;
-  delete d.words[key];
-  for (const pair of Object.keys(d.pairs)) {
-    const [a, b] = pair.split(' ');
-    if (a === key || b === key) delete d.pairs[pair];
-  }
+  // A marca vale contra tudo o que foi aceito até agora (também no mesmo instante)
+  const old = d.words[key];
+  const at = Math.max(Date.now(), (old?.e ?? 0) + 1, (old?.u ?? 0) + 1);
+  removeKey(d, key);
+  d.removed[key] = at;
   delete learnedCache[lang];
-  scheduleSave(lang);
+  dirty.add(lang);
   flushUserWords();
 }
 
 /** "Meu dicionário": a pessoa digita uma palavra para ela valer como certa na hora. */
 export function addWord(lang: Lang, word: string): boolean {
-  const clean = word.trim();
-  if (!clean || clean.length < 2 || clean.length > 30 || !WORD.test(clean)) return false;
-  learnWord(lang, clean, undefined, LEARN_THRESHOLD);
-  flushUserWords();
-  return true;
+  const ok = acceptWord(lang, word.trim());
+  if (ok) flushUserWords();
+  return ok;
 }
 
 /**
- * Relê do aparelho o que foi aprendido (o app pode ter mudado o dicionário enquanto
- * o teclado estava fechado; no iPhone eles são processos separados). O que ainda
- * não foi gravado fica.
+ * Relê do aparelho o que mudou (o app pode ter mexido no Meu dicionário com o teclado
+ * fechado; no iPhone eles são processos separados). Com algo ainda não gravado aqui,
+ * junta em vez de descartar (as palavras tiradas lá saem daqui também).
  */
 export function reloadUserWords() {
   for (const lang of Object.keys(data) as Lang[]) {
-    if (dirty.has(lang)) continue;
-    delete data[lang];
+    const d = data[lang];
+    if (dirty.has(lang) && d) mergeStored(lang, d);
+    else delete data[lang];
     delete learnedCache[lang];
   }
 }
@@ -229,10 +349,13 @@ export function resetUserWords() {
 
 /** Apaga tudo o que o teclado aprendeu nestes idiomas (palavras e sequências). */
 export function clearUserWords(langs: readonly Lang[]) {
+  const now = Date.now();
   for (const lang of langs) {
-    data[lang] = { words: {}, pairs: {} };
+    const removed: Record<string, number> = {};
+    for (const key of Object.keys(langData(lang).words)) removed[key] = now;
+    data[lang] = { v: FORMAT, words: {}, pairs: {}, removed };
     delete learnedCache[lang];
-    scheduleSave(lang);
+    dirty.add(lang);
   }
   flushUserWords();
 }
@@ -244,43 +367,47 @@ export interface SharedWord {
   form: string;
 }
 
-/** As palavras aprendidas de todos os idiomas (para a cópia na nuvem da conta). */
+/** As palavras aceitas de todos os idiomas (para a cópia na nuvem da conta). */
 export function exportLearned(langs: readonly Lang[]): SharedWord[] {
   const out: SharedWord[] = [];
   for (const lang of langs) {
     for (const [key, s] of Object.entries(langData(lang).words)) {
-      if (s.c >= LEARN_THRESHOLD) out.push({ lang, key, form: s.f });
+      if (s.e) out.push({ lang, key, form: s.f });
     }
   }
   return out;
 }
 
 /**
- * Junta com a cópia na nuvem: a lista que chega é a verdade das palavras aprendidas
- * (tirada em outro aparelho = sai daqui; acrescentada lá = entra aqui). As palavras
- * ainda não aprendidas (contagens deste aparelho) ficam.
+ * Junta com a cópia na nuvem: a lista que chega é a verdade das palavras aceitas
+ * (tirada em outro aparelho = sai daqui; acrescentada lá = entra aqui). As contagens
+ * das palavras do dicionário ficam.
  */
 export function importLearned(langs: readonly Lang[], list: SharedWord[]) {
+  const now = Date.now();
   for (const lang of langs) {
     const d = langData(lang);
     const wanted = new Map(list.filter(w => w.lang === lang).map(w => [w.key, w]));
     let changed = false;
     for (const [key, s] of Object.entries(d.words)) {
-      if (s.c >= LEARN_THRESHOLD && !wanted.has(key)) {
-        delete d.words[key];
+      if (s.e && !wanted.has(key)) {
+        removeKey(d, key);
+        d.removed[key] = now;
         changed = true;
       }
     }
     for (const [key, w] of wanted) {
+      if (isElongated(key)) continue;
       const old = d.words[key];
-      if (!old || old.c < LEARN_THRESHOLD || old.f !== w.form) {
-        d.words[key] = { f: w.form, c: Math.max(old?.c ?? 0, LEARN_THRESHOLD), t: old?.t ?? today() };
+      if (!old?.e || old.f !== w.form) {
+        d.words[key] = { f: w.form, c: Math.max(old?.c ?? 0, LEARN_THRESHOLD), t: old?.t ?? today(), e: old?.e ?? now };
+        delete d.removed[key];
         changed = true;
       }
     }
     if (changed) {
       delete learnedCache[lang];
-      scheduleSave(lang);
+      dirty.add(lang);
     }
   }
   flushUserWords();

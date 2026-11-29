@@ -29,6 +29,11 @@ export interface SuggestionItem {
   signature?: boolean;
   /** Um e-mail que a pessoa já digitou: completa o que ela começou a escrever. */
   email?: boolean;
+  /**
+   * A palavra que a pessoa tinha digitado antes da correção automática (aparece depois
+   * de ⌫ apagar o espaço): tocar volta a ela e a guarda no dicionário.
+   */
+  revert?: boolean;
 }
 
 export interface SuggestionBarHandle {

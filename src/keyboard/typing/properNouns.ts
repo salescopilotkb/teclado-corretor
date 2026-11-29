@@ -902,8 +902,19 @@ export function splitPhrasesFor(lang: Lang): Record<string, string> {
  */
 export function getProperDisplayForm(lang: Lang, word: string): string | undefined {
   const k = toKey(word);
-  for (const map of PROPER_FORMS_BY_LANG[lang]) if (map[k]) return map[k];
+  for (const map of PROPER_FORMS_BY_LANG[lang]) {
+    const v = own(map, k);
+    if (v) return v;
+  }
   return undefined;
+}
+
+/**
+ * Busca numa tabela de palavras sem cair nas propriedades do JavaScript: "constructor"
+ * (palavra do espanhol), "toString", "valueOf"... devolviam funções e o corretor quebrava.
+ */
+export function own<T>(map: Record<string, T> | undefined, key: string): T | undefined {
+  return map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
 
 /**

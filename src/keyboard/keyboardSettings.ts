@@ -20,6 +20,8 @@ const K = {
   vibration: 'keyboard.vibration',
   sound: 'keyboard.sound',
   keySize: 'keyboard.keySize',
+  /** Espaço embaixo do teclado (Android 15+): automático, menos ou mais. */
+  bottomSpace: 'keyboard.bottomSpace',
   languages: 'keyboard.languages',
   /** Idioma em que o teclado digita, escolhido pela pessoa (botão de idioma do teclado). */
   typingLang: 'keyboard.typingLang',
@@ -105,6 +107,25 @@ export const keyHeightExtra = (size: KeySize) => KEY_SIZE_SPECS[size].extraDp / 
 /** Manda a altura do teclado para o lado nativo (o teclado cresce junto com as teclas). */
 export function applyKeySize(): Promise<boolean> {
   return KeyboardBridge.setKeySizeExtra(KEY_SIZE_SPECS[keySize()].extraDp).catch(() => false);
+}
+
+// ── Espaço embaixo do teclado (Android 15+) ───────────────────────────────
+
+/**
+ * O teclado calcula sozinho o espaço para a barra de navegação de cada celular.
+ * Se em algum aparelho a barra cobrir as teclas (ou sobrar espaço), a pessoa ajusta.
+ */
+export const BOTTOM_SPACES = ['less', 'auto', 'more', 'most'] as const;
+export type BottomSpace = (typeof BOTTOM_SPACES)[number];
+const BOTTOM_SPACE_DP: Record<BottomSpace, number> = { less: -16, auto: 0, more: 16, most: 32 };
+export const bottomSpace = (): BottomSpace => pick(K.bottomSpace, BOTTOM_SPACES, 'auto');
+export const setBottomSpace = (v: BottomSpace) => {
+  if (v === 'auto') storage.delete(K.bottomSpace);
+  else storage.set(K.bottomSpace, v);
+  applyBottomSpace();
+};
+export function applyBottomSpace(): Promise<boolean> {
+  return KeyboardBridge.setBottomSpaceExtra(BOTTOM_SPACE_DP[bottomSpace()]).catch(() => false);
 }
 
 // ── Idiomas que o botão de idioma do teclado alterna ─────────────────────
@@ -195,6 +216,7 @@ export function withSkinTone(emoji: string, tone: SkinTone = skinTone()): string
 /** Lê de novo as configurações (o app pode ter mudado com o teclado fechado). */
 export function applyKeyboardSettings(): Promise<boolean> {
   applyTypingLanguages();
+  applyBottomSpace();
   return applyKeySize();
 }
 applyTypingLanguages();
