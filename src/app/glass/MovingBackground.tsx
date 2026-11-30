@@ -1,24 +1,27 @@
 /**
- * O plano de fundo do app em movimento, LEVE: a imagem do desenho (um pouco maior que a
- * tela) desliza e "respira" devagar, num vai-e-vem sem emenda, e se inclina de leve na
- * direção do dedo (paralaxe) e volta com mola quando o dedo sai.
+ * O plano de fundo do app em movimento, LEVE: a imagem do desenho desliza e "respira"
+ * devagar, num vai-e-vem sem emenda, e se inclina de leve na direção do dedo (paralaxe) e
+ * volta com mola quando o dedo sai.
  *
  * Tudo com o driver nativo do Animated: quem move é o Android/iOS, só deslocando uma
- * imagem já pronta. Nada de JavaScript nem de shader a cada quadro (a 1.0.85/1.0.86
- * desenhavam o fundo num shader e o app parava de responder). No modo leve, fica parado.
+ * imagem já pronta. Nada de JavaScript nem de shader a cada quadro. No modo leve, parado.
+ *
+ * Tamanho em números (medidos), não em porcentagem negativa: a imagem cobre a tela mais
+ * uma sobra pequena (OVERSCAN) para o movimento nunca mostrar a borda, e o "zoom" fica no
+ * mínimo (a 1.0.87 ficava ampliada e desconfigurada).
  */
-import React, { useEffect } from 'react';
-import { Animated, Easing, Image, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import { backgroundImageSource } from '../backgrounds';
 import type { BackgroundSource } from '../backgrounds';
 
-/** Quanto a imagem passa da tela em cada borda (a sobra para deslizar), em fração. */
-export const BACKGROUND_OVERSCAN = 0.06;
-/** Um vai (ou um volta) do movimento lento, em ms. */
-const DRIFT_MS = 16000;
 /** Deslocamento máximo do movimento lento e da paralaxe do toque, em pt. */
-const DRIFT_PT = 12;
-const PARALLAX_PT = 10;
+const DRIFT_PT = 7;
+const PARALLAX_PT = 7;
+/** A sobra em cada borda: o suficiente para o movimento somado nunca mostrar a borda. */
+export const BACKGROUND_OVERSCAN_PT = DRIFT_PT + PARALLAX_PT + 2;
+/** Um vai (ou um volta) do movimento lento, em ms. */
+const DRIFT_MS = 14000;
 
 const drift = new Animated.Value(0);
 const parallaxX = new Animated.Value(0);
@@ -42,10 +45,13 @@ export const backgroundParallax = {
 };
 
 export function MovingBackground({ source, still }: { source: BackgroundSource; still?: boolean }) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+
   useEffect(() => {
     if (still) {
       loop?.stop();
       loop = null;
+      drift.setValue(0.5);
       return;
     }
     if (loop) return;
@@ -64,16 +70,35 @@ export function MovingBackground({ source, still }: { source: BackgroundSource; 
   }, [still]);
 
   const translateX = Animated.add(drift.interpolate({ inputRange: [0, 1], outputRange: [-DRIFT_PT, DRIFT_PT] }), parallaxX);
-  const translateY = Animated.add(drift.interpolate({ inputRange: [0, 1], outputRange: [DRIFT_PT * 0.6, -DRIFT_PT * 0.6] }), parallaxY);
-  const scale = drift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] });
+  const translateY = Animated.add(drift.interpolate({ inputRange: [0, 1], outputRange: [DRIFT_PT * 0.7, -DRIFT_PT * 0.7] }), parallaxY);
+  const pad = BACKGROUND_OVERSCAN_PT;
   return (
-    <Animated.View pointerEvents="none" style={[styles.oversize, { transform: [{ translateX }, { translateY }, { scale }] }]}>
-      <Image source={backgroundImageSource(source)} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
-    </Animated.View>
+    <View
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      onLayout={e => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize(s => (s && s.width === width && s.height === height ? s : { width, height }));
+      }}>
+      {size ? (
+        <Animated.View
+          style={{
+            position: 'absolute',
+            left: -pad,
+            top: -pad,
+            width: size.width + pad * 2,
+            height: size.height + pad * 2,
+            transform: [{ translateX }, { translateY }],
+          }}>
+          <Image source={backgroundImageSource(source)} style={styles.fill} resizeMode="cover" fadeDuration={0} />
+        </Animated.View>
+      ) : (
+        <Image source={backgroundImageSource(source)} style={styles.fill} resizeMode="cover" fadeDuration={0} />
+      )}
+    </View>
   );
 }
 
-const pct = `${-BACKGROUND_OVERSCAN * 100}%` as const;
 const styles = StyleSheet.create({
-  oversize: { position: 'absolute', left: pct, right: pct, top: pct, bottom: pct },
+  fill: { width: '100%', height: '100%' },
 });

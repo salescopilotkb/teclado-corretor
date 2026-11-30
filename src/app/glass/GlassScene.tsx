@@ -20,7 +20,7 @@ import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native';
 import { backgroundImageSource, useBackground } from '../backgrounds';
 import { useColors } from '../../keyboard/theme';
 import { useLiteMode } from '../../keyboard/hooks/useLiteMode';
-import { BACKGROUND_OVERSCAN, backgroundParallax, MovingBackground } from './MovingBackground';
+import { BACKGROUND_OVERSCAN_PT, backgroundParallax, MovingBackground } from './MovingBackground';
 import { LiquidGlassNativeView } from './nativeGlass';
 import type { NativeGlassShape } from './nativeGlass';
 import { glassAurora } from './palette';
@@ -131,10 +131,10 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
     () =>
       frame
         ? {
-            x: -frame.width * BACKGROUND_OVERSCAN,
-            y: -frame.height * BACKGROUND_OVERSCAN,
-            width: frame.width * (1 + 2 * BACKGROUND_OVERSCAN),
-            height: frame.height * (1 + 2 * BACKGROUND_OVERSCAN),
+            x: -BACKGROUND_OVERSCAN_PT,
+            y: -BACKGROUND_OVERSCAN_PT,
+            width: frame.width + BACKGROUND_OVERSCAN_PT * 2,
+            height: frame.height + BACKGROUND_OVERSCAN_PT * 2,
           }
         : null,
     [frame],

@@ -48,10 +48,10 @@ half4 lens(float2 pixel, half4 base, float4 R, float4 S, float4 L, float4 T, flo
   float radius = min(S.x, min(H.x, H.y));
   float d = box(local, H, radius);
 
-  // Sombra embaixo da peça
+  // Sombra embaixo da peça (o vidro "descola" da tela)
   float lift = min(H.y, 40.0);
   float s = box(local - float2(0.0, lift * 0.25), H, radius);
-  float shade = (1.0 - smoothstep(-lift * 0.2, lift * 0.7, s)) * L.w * 0.18;
+  float shade = (1.0 - smoothstep(-lift * 0.25, lift * 0.8, s)) * L.w * 0.24;
   half3 under = base.rgb * half(1.0 - shade);
   if (d > 1.0) return half4(under, base.a);
 
@@ -67,23 +67,31 @@ half4 lens(float2 pixel, half4 base, float4 R, float4 S, float4 L, float4 T, flo
   float2 look = center + local * zoom - n * bend;
   half3 c;
   if (L.z > 0.0005) {
-    float2 split = n * bend * L.z * 8.0;
+    float2 split = n * bend * L.z * 3.0;
     c = half3(tela(look + split).r, tela(look).g, tela(look - split).b);
   } else {
     c = tela(look).rgb;
   }
-  // Fosco: média com quatro vizinhos
-  if (L.y > 0.01) {
-    float r = 2.0 + L.y * 8.0;
-    half3 blur = (tela(look + float2(r, 0.0)).rgb + tela(look - float2(r, 0.0)).rgb + tela(look + float2(0.0, r)).rgb + tela(look - float2(0.0, r)).rgb) * 0.25;
-    c = mix(c, blur, half(clamp(L.y, 0.0, 1.0)));
-  }
-  // Cor do vidro, um véu claro e o brilho na borda (mais forte em cima, como luz do alto)
+  // Um pouco fosco sempre (o vidro "pega" a luz), mais com uFrost: média com quatro vizinhos
+  float frost = clamp(0.35 + L.y, 0.0, 1.0);
+  float r = 3.0 + L.y * 8.0;
+  half3 blur = (tela(look + float2(r, 0.0)).rgb + tela(look - float2(r, 0.0)).rgb + tela(look + float2(0.0, r)).rgb + tela(look - float2(0.0, r)).rgb) * 0.25;
+  c = mix(c, blur, half(frost));
+  // Corpo do vidro: um véu claro (mais forte embaixo e nas bordas, como espessura) e a cor
+  float body = 0.10 + 0.07 * edge + 0.05 * clamp(local.y / H.y, 0.0, 1.0) + press * 0.06;
+  c = mix(c, half3(1.0), half(body));
   c = mix(c, half3(T.rgb), half(T.a));
-  c = mix(c, half3(1.0), half(0.04 + press * 0.05));
+  // Reflexo no alto: uma faixa clara suave na metade de cima, como luz vinda de cima
+  float top = clamp(-local.y / H.y, 0.0, 1.0);
+  c = mix(c, half3(1.0), half(0.10 * top * top));
+  // Contorno com luz: forte em cima à esquerda, fraco embaixo; mais um brilho interno na borda
   float light = clamp(dot(n, normalize(float2(-0.35, -1.0))), 0.0, 1.0);
-  float shine = (1.0 - smoothstep(0.0, 2.2, -d)) * (0.25 + 0.55 * light) + edge * edge * 0.06;
-  c = mix(c, half3(1.0), half(clamp(shine, 0.0, 0.8)));
+  float line = 1.0 - smoothstep(0.0, 1.6, -d);
+  float shine = line * (0.35 + 0.55 * light) + edge * edge * 0.10;
+  c = mix(c, half3(1.0), half(clamp(shine, 0.0, 0.85)));
+  // Sombra interna fina embaixo (dá volume)
+  float low = clamp(dot(n, float2(0.0, 1.0)), 0.0, 1.0);
+  c = c * half(1.0 - (1.0 - smoothstep(0.0, 4.0, -d)) * low * 0.18);
   // Borda lisa (antisserrilhado)
   float coverage = clamp(0.5 - d * uDensity, 0.0, 1.0);
   return half4(mix(under, c, half(coverage)), max(base.a, half(coverage)));
