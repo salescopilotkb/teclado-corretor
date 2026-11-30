@@ -44,6 +44,14 @@ function isSupported(): boolean {
   }
 }
 
-export const nativeGlassSupported = isSupported();
+/**
+ * DESLIGADO: no celular de testes o vidro nativo não aparecia (a barra ficava só com os
+ * botões, sem vidro). A barra voltou ao vidro do Skia, o que aparecia antes. O código
+ * nativo (LiquidGlassView.kt) continua no app para voltar quando for possível testar
+ * com o registro do aparelho.
+ */
+const NATIVE_GLASS_ENABLED = false;
+
+export const nativeGlassSupported = NATIVE_GLASS_ENABLED && isSupported();
 
 export const LiquidGlassNativeView = nativeGlassSupported ? requireNativeComponent<NativeProps>(NAME) : null;

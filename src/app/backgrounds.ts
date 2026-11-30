@@ -1,7 +1,7 @@
 /**
  * Planos de fundo do app: 6 desenhos da marca, cada um no modo escuro e no claro, com fundo
- * de cor sólida (desenhados por scripts/render_backgrounds.ts). No app a imagem desliza
- * devagar e se inclina para o dedo (glass/MovingBackground.tsx). "Fios" é o padrão; a
+ * de cor sólida (desenhados por scripts/render_backgrounds.ts), parados atrás das telas.
+ * "Fios" é o padrão; a
  * pessoa escolhe em Ajustes › Aparência e a escolha de cada modo fica neste aparelho.
  */
 import { useEffect, useState } from 'react';

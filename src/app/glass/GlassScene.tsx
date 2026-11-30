@@ -16,11 +16,9 @@
 import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { backgroundImageSource, useBackground } from '../backgrounds';
 import { useColors } from '../../keyboard/theme';
-import { useLiteMode } from '../../keyboard/hooks/useLiteMode';
-import { BACKGROUND_OVERSCAN_PT, backgroundParallax, MovingBackground } from './MovingBackground';
 import { LiquidGlassNativeView } from './nativeGlass';
 import type { NativeGlassShape } from './nativeGlass';
 import { glassAurora } from './palette';
@@ -71,8 +69,6 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
   const NativeGlass = gl ? LiquidGlassNativeView : null;
   // Plano de fundo escolhido (Ajustes › Aparência): a imagem que desliza devagar
   const background = useBackground(colors.scheme);
-  // Modo leve (celular fraco, economia de bateria): o fundo fica parado
-  const lite = useLiteMode();
   // A mesma imagem para o vidro do Skia refratar (ícones de vidro)
   const [backdropImage, setBackdropImage] = useState<SkImage | null>(null);
   useEffect(() => {
@@ -126,35 +122,14 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
     };
   }, [colors, frame]);
 
-  // A imagem do fundo ocupa a cena mais a sobra das bordas (ver MovingBackground)
-  const backdropRect = useMemo(
-    () =>
-      frame
-        ? {
-            x: -BACKGROUND_OVERSCAN_PT,
-            y: -BACKGROUND_OVERSCAN_PT,
-            width: frame.width + BACKGROUND_OVERSCAN_PT * 2,
-            height: frame.height + BACKGROUND_OVERSCAN_PT * 2,
-          }
-        : null,
-    [frame],
-  );
+  // A imagem do fundo ocupa a cena inteira (cover), parada
+  const backdropRect = useMemo(() => (frame ? { x: 0, y: 0, width: frame.width, height: frame.height } : null), [frame]);
 
   const value = useMemo(
     () => (gl && frame && aurora ? { frame, aurora, gl, nativeGlass: !!NativeGlass, setShape, backdropImage, backdropRect } : null),
     [gl, frame, aurora, NativeGlass, setShape, backdropImage, backdropRect],
   );
 
-  // Toques em qualquer lugar da tela: o fundo se inclina para o dedo (sem pegar o toque)
-  const touchAt = (e: GestureResponderEvent) => {
-    if (lite || !frame) return;
-    backgroundParallax.toward(e.nativeEvent.pageX - frame.x, e.nativeEvent.pageY - frame.y, frame.width, frame.height);
-  };
-  const touchHandlers = {
-    onTouchStart: touchAt,
-    onTouchEnd: () => backgroundParallax.release(),
-    onTouchCancel: () => backgroundParallax.release(),
-  };
 
   // A barra (peça 0) e a bolha (peça 1), para o shader nativo
   const nativeShapes = useMemo(
@@ -165,10 +140,13 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
     [shapes],
   );
 
-  const picture = <MovingBackground source={background.source} still={lite} />;
+  // O plano de fundo escolhido, parado (o movimento não funcionou bem no celular)
+  const picture = (
+    <Image source={backgroundImageSource(background.source)} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
+  );
   if (!gl) {
     return (
-      <View style={style} {...touchHandlers}>
+      <View style={style}>
         {picture}
         {children}
         {overlay ? (
@@ -186,7 +164,7 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
     </View>
   );
   return (
-    <View style={style} {...touchHandlers}>
+    <View style={style}>
       <GlassSceneContext.Provider value={value}>
         {NativeGlass ? (
           // Aurora + telas na View nativa: o vidro flutuante é desenhado pela GPU por cima delas
