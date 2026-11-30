@@ -19,7 +19,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { backgroundImageSource, useBackground } from '../backgrounds';
 import { useColors } from '../../keyboard/theme';
-import { LiquidGlassNativeView } from './nativeGlass';
+import { LiquidGlassDeviceView, LiquidGlassNativeView } from './nativeGlass';
 import type { NativeGlassShape } from './nativeGlass';
 import { glassAurora } from './palette';
 import { loadGlassSkia } from './skia';
@@ -60,13 +60,24 @@ type OrderedShape = NativeGlassShape & { order: number };
 const sameShape = (a: OrderedShape | undefined, b: OrderedShape) =>
   !!a && (Object.keys(b) as (keyof OrderedShape)[]).every(k => (k === 'tint' ? a.tint.join() === b.tint.join() : a[k] === b[k]));
 
-export function GlassScene({ style, children, overlay }: { style?: StyleProp<ViewStyle>; children: ReactNode; overlay?: ReactNode }) {
+export function GlassScene({
+  style,
+  children,
+  overlay,
+  forceNativeGlass,
+}: {
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+  overlay?: ReactNode;
+  /** Tela de teste: liga o vidro nativo mesmo desligado no app (se o aparelho tiver). */
+  forceNativeGlass?: boolean;
+}) {
   const colors = useColors();
   const gl = colors.glass ? loadGlassSkia() : null;
   const ref = useRef<View>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [shapes, setShapes] = useState<Record<string, OrderedShape>>({});
-  const NativeGlass = gl ? LiquidGlassNativeView : null;
+  const NativeGlass = gl ? (forceNativeGlass ? LiquidGlassDeviceView : LiquidGlassNativeView) : null;
   // Plano de fundo escolhido (Ajustes › Aparência): a imagem que desliza devagar
   const background = useBackground(colors.scheme);
   // A mesma imagem para o vidro do Skia refratar (ícones de vidro)

@@ -1,7 +1,7 @@
 /**
  * Planos de fundo do app (6 desenhos × escuro e claro): desenhados pelo shader vetorial de
- * scripts/backgroundSksl.ts e salvos em JPEG em src/assets/backgrounds/, um pouco maiores
- * que a tela (o app desliza a imagem devagar, ver src/app/glass/MovingBackground.tsx).
+ * scripts/backgroundSksl.ts e salvos em JPEG em src/assets/backgrounds/, no tamanho de um
+ * celular (1080 × 2400). No app ficam parados atrás das telas.
  *
  * Uso: npx tsx scripts/render_backgrounds.ts   (demora alguns minutos: o Skia daqui
  * desenha na CPU; no celular quem desenha é a GPU)
@@ -22,11 +22,11 @@ const BACKGROUNDS = ['fios', 'ondas', 'facetas', 'teclas', 'contornos', 'orbitas
 const CanvasKitInit = require('canvaskit-wasm/bin/full/canvaskit.js');
 
 /**
- * Tamanho em pt: um celular comum (390 × 866) com 12% a mais (o fundo desliza devagar
- * no app e precisa de sobra nas bordas). SCALE: pixels por pt.
+ * Tamanho de um celular comum (20:9): 393 × 873 pt, salvo em 1080 × 2400 px. A imagem
+ * aparece inteira na tela, sem sobra e sem zoom.
  */
-const SCENE = { width: 436, height: 970 };
-const SCALE = 2.4;
+const SCENE = { width: 392.73, height: 872.73 };
+const SCALE = 2.75;
 /** Um instante da animação com o desenho bem distribuído. */
 const TIME = 6;
 const OUT = path.resolve(__dirname, '../src/assets/backgrounds');

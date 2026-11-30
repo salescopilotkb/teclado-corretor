@@ -140,7 +140,9 @@ export function GlassPane({
     return () => setShape(id, null);
   }, [native, setShape, id]);
 
-  if (!scene) {
+  // Sem a cena do Skia, ou peça flutuante (barra, bolha) sem o vidro nativo: vidro desenhado,
+  // TRANSPARENTE (mostra o que está embaixo), sem copiar a imagem do fundo atrás dela
+  if (!scene || (floating && !native)) {
     return (
       <View testID={testID} style={[style, { borderRadius: radius }, fallbackStyle]}>
         <LiquidSheen radius={radius} strength={sheenStrength ?? (pressed ? 1.3 : 1)} />

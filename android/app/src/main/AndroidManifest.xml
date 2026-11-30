@@ -63,6 +63,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="keycon" android:host="locker" />
             </intent-filter>
+            <!-- keycon://glass-test: tela de teste do vidro (teste automático no emulador) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="keycon" android:host="glass-test" />
+            </intent-filter>
         </activity>
 
         <!-- 2) Servico de Metodo de Entrada (Teclado IME) -->

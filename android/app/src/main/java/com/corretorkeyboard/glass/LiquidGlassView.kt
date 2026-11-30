@@ -61,6 +61,7 @@ class LiquidGlassView(context: Context) : ReactViewGroup(context) {
             }
         }
         shapes = next
+        Log.i(TAG, "setShapes: recebeu ${list?.size() ?: 0}, shader=${shader != null}")
         applyEffect()
     }
 
@@ -71,8 +72,24 @@ class LiquidGlassView(context: Context) : ReactViewGroup(context) {
 
     private fun applyEffect() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val s = shader as? RuntimeShader ?: return
+        val s = shader as? RuntimeShader
+        if (s == null) {
+            Log.w(TAG, "applyEffect: sem shader")
+            return
+        }
+        try {
+            applyEffectWith(s)
+        } catch (t: Throwable) {
+            // Registro para o teste automático (logcat): o vidro não pode derrubar o app
+            Log.e(TAG, "applyEffect falhou", t)
+            setRenderEffect(null)
+        }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun applyEffectWith(s: RuntimeShader) {
         if (shapes.isEmpty() || width <= 0 || height <= 0) {
+            Log.i(TAG, "vidro: sem peças ou sem tamanho (peças=${shapes.size}, view ${width}x${height})")
             setRenderEffect(null)
             return
         }
@@ -90,6 +107,8 @@ class LiquidGlassView(context: Context) : ReactViewGroup(context) {
         }
         // Um efeito novo a cada mudança: o Android redesenha a camada com os uniforms novos
         setRenderEffect(RenderEffect.createRuntimeShaderEffect(s, "content"))
+        val first = shapes[0]
+        Log.i(TAG, "vidro: ${shapes.size} peça(s), view ${width}x${height}px, densidade $density, peça0 x=${first.x} y=${first.y} ${first.width}x${first.height}dp, hw=$isHardwareAccelerated")
     }
 
     private fun ReadableMap.f(key: String, fallback: Float = 0f): Float =

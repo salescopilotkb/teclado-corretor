@@ -52,6 +52,12 @@ function isSupported(): boolean {
  */
 const NATIVE_GLASS_ENABLED = false;
 
-export const nativeGlassSupported = NATIVE_GLASS_ENABLED && isSupported();
+/** O aparelho tem o vidro nativo (Android 13+ e o shader compilou)? */
+export const nativeGlassAvailable = isSupported();
 
-export const LiquidGlassNativeView = nativeGlassSupported ? requireNativeComponent<NativeProps>(NAME) : null;
+/** A View nativa, se o aparelho tem (a tela de teste usa mesmo com o vidro desligado). */
+export const LiquidGlassDeviceView = nativeGlassAvailable ? requireNativeComponent<NativeProps>(NAME) : null;
+
+export const nativeGlassSupported = NATIVE_GLASS_ENABLED && nativeGlassAvailable;
+
+export const LiquidGlassNativeView = nativeGlassSupported ? LiquidGlassDeviceView : null;

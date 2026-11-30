@@ -20,5 +20,7 @@ export interface NativeGlassShape {
 }
 
 export const nativeGlassSupported = false;
+export const nativeGlassAvailable = false;
 
 export const LiquidGlassNativeView = null as ComponentType<ViewProps & { shapes: NativeGlassShape[] }> | null;
+export const LiquidGlassDeviceView = LiquidGlassNativeView;

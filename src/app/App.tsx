@@ -17,6 +17,7 @@ import {
   StatusBar,
   Text,
   View,
+  Linking,
 } from 'react-native';
 import { pullProfile, pullTheme, pushTheme, restoreSession, signOut, startAuthSync } from '../services/auth';
 import { startLockerSync } from '../files/locker';
@@ -28,6 +29,7 @@ import type { SellerProfile, ThemePreference } from '../types';
 import { KeyconLogo } from '../keyboard/components/KeyconLogo';
 import { makeStyles, onCoralText, radius, spacing, ThemeProvider, useColors } from '../keyboard/theme';
 import { AppBackdrop } from './components/AppBackdrop';
+import { GlassTestScreen } from './screens/GlassTestScreen';
 import { GlassScene } from './glass/GlassScene';
 import { LiquidTabBar } from './components/LiquidTabBar';
 import { ProfilePhoto } from './components/ProfilePhoto';
@@ -87,6 +89,13 @@ applyProfileLanguages(Repo.getSeller());
 
 export default function App() {
   const [theme, setTheme] = useState<ThemePreference>(() => Repo.getTheme());
+  // keycon://glass-test: tela de teste do vidro (teste automático no emulador, sem login)
+  const [glassTest, setGlassTest] = useState(false);
+  useEffect(() => {
+    Linking.getInitialURL()
+      .then(url => setGlassTest(!!url && url.startsWith('keycon://glass-test')))
+      .catch(() => {});
+  }, []);
   // O Locker web segue o tema do app: o tema deste aparelho vai para a conta
   useEffect(() => {
     pushTheme(theme).catch(() => {});
@@ -94,7 +103,7 @@ export default function App() {
   return (
     // Liquid Glass: o app usa a paleta de vidro sobre a aurora
     <ThemeProvider preference={theme} glass>
-      <AppShell onThemeChange={setTheme} />
+      {glassTest ? <GlassTestScreen /> : <AppShell onThemeChange={setTheme} />}
     </ThemeProvider>
   );
 }
