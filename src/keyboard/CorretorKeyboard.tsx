@@ -34,7 +34,7 @@ import type { KeyboardSizeState } from './components/ResizeHandle';
 import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
 import { SystemMenuBar } from './components/SystemMenuBar';
-import { MENU_TOGGLE_HEIGHT, MenuToggle } from './components/MenuToggle';
+import { MENU_ANIMATION_MS, MENU_EASING, MENU_TOGGLE_HEIGHT, MenuToggle } from './components/MenuToggle';
 import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
@@ -294,6 +294,29 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     applyTopAdjust();
   }, [applyTopAdjust, menuHidden, compact]);
   useEffect(() => KeyboardBridge.onKeyboardShow(applyTopAdjust), [applyTopAdjust]);
+  // Recolher/expandir o menu: a altura dele desliza junto com a do teclado (Android)
+  const menuAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
+  const [menuMounted, setMenuMounted] = useState(!menuHidden);
+  const [menuAnimating, setMenuAnimating] = useState(false);
+  const firstMenuRun = useRef(true);
+  useEffect(() => {
+    if (firstMenuRun.current) {
+      firstMenuRun.current = false;
+      return;
+    }
+    setMenuMounted(true);
+    setMenuAnimating(true);
+    Animated.timing(menuAnim, {
+      toValue: menuHidden ? 0 : 1,
+      duration: MENU_ANIMATION_MS,
+      easing: MENU_EASING,
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (!finished) return;
+      setMenuAnimating(false);
+      if (menuHidden) setMenuMounted(false);
+    });
+  }, [menuHidden, menuAnim]);
   const toggleMenu = useCallback(() => {
     const next = !menuHiddenRef.current;
     storage.set(MENU_HIDDEN_KEY, next);
@@ -646,7 +669,23 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       {/* Setinha no topo de tudo: esconde o menu e deixa só as letras (ou mostra de volta) */}
       {KeyboardBridge.canHideMenu && <MenuToggle hidden={menuHidden} onPress={toggleMenu} />}
       {/* Menu com os botões do sistema no topo, em todas as abas (some com a setinha) */}
-      {!menuHidden && <View onLayout={e => onMenuLayout(e.nativeEvent.layout.height)}>{menu}</View>}
+      {menuMounted && (
+        <Animated.View
+          style={
+            menuAnimating
+              ? {
+                  overflow: 'hidden',
+                  opacity: menuAnim,
+                  height: menuAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, compact ? menuHeight.current.compact : menuHeight.current.normal],
+                  }),
+                }
+              : undefined
+          }>
+          <View onLayout={e => onMenuLayout(e.nativeEvent.layout.height)}>{menu}</View>
+        </Animated.View>
+      )}
 
       {/* Área de conteúdo: teclado de letras ou área de vendas (desce com a gaveta) */}
       <Animated.View style={[styles.content, { transform: [{ translateY: keyboardSize.offset }] }]}>

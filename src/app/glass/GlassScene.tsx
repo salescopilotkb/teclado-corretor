@@ -186,18 +186,26 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
 }
 
 /**
- * O fundo animado: só este canvas redesenha a cada quadro (o resto das telas não).
- * Parado (sem toque por alguns segundos), não redesenha nada.
+ * O fundo animado: só este canvas redesenha a cada quadro (o resto das telas e as peças
+ * de vidro não), em meia resolução. Parado (sem toque por alguns segundos), não redesenha.
  */
 const AnimatedBackground = memo(({ gl, uniforms }: { gl: GlassSkia; uniforms: Record<string, number | number[]> }) => {
   const { time, touch } = useBackgroundFrame();
-  const { Canvas, Fill, Shader } = gl.skia;
+  const { Canvas, Fill, Group, Shader } = gl.skia;
+  const [width, height] = uniforms.uScene as number[];
+  // Meia resolução (4× menos pixels para a GPU) e ampliado: o desenho é liso, não perde
   return (
-    <Canvas style={StyleSheet.absoluteFill}>
-      <Fill>
-        <Shader source={gl.background!} uniforms={{ ...uniforms, uTime: time, uTouch: touch }} />
-      </Fill>
-    </Canvas>
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left: width / 4, top: height / 4, width: width / 2, height: height / 2, transform: [{ scale: 2 }] }}>
+      <Canvas style={StyleSheet.absoluteFill}>
+        <Group transform={[{ scale: 0.5 }]}>
+          <Fill>
+            <Shader source={gl.background!} uniforms={{ ...uniforms, uTime: time, uTouch: touch }} />
+          </Fill>
+        </Group>
+      </Canvas>
+    </View>
   );
 });
 

@@ -113,6 +113,8 @@ class CustomKeyboardService : InputMethodService() {
         /** Tamanho intermediário (Atalhos): metade da tela, nunca menor que o normal + 90 dp. */
         private const val TALL_SCREEN_FRACTION = 0.5f
         private const val TALL_EXTRA_DP = 90
+        /** Esconder/mostrar o menu: a altura desliza neste tempo (o mesmo do JS, MenuToggle). */
+        private const val HEIGHT_ANIMATION_MS = 240L
         /** O menor teclado possível (só as letras, com o menu escondido e teclas pequenas). */
         private const val MIN_KEYBOARD_DP = 150f
         /** Tradução: o normal + a faixa da tradução (idiomas, texto e prévia), nada além. */
@@ -485,7 +487,7 @@ class CustomKeyboardService : InputMethodService() {
         // embaixo; travar a janela na altura do conteúdo fazia essa barra cobrir
         // (cortar) a parte de baixo do teclado.
         try {
-            rootContainer?.targetHeightPx = keyboardHeightPx()
+            applyKeyboardHeight()
             window?.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         } catch (_: Throwable) {}
 
@@ -516,7 +518,7 @@ class CustomKeyboardService : InputMethodService() {
         if (heightMode != HEIGHT_NORMAL || customHeightDp > 0f) {
             heightMode = HEIGHT_NORMAL
             customHeightDp = 0f
-            rootContainer?.targetHeightPx = keyboardHeightPx()
+            applyKeyboardHeight()
         }
         try {
             emitToJs(EVENT_KEYBOARD_HIDE, Arguments.createMap())
@@ -1012,7 +1014,7 @@ class CustomKeyboardService : InputMethodService() {
         if (value == keySizeExtra()) return true
         keySizeExtraDp = value
         getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).edit().putFloat("extraDp", value).apply()
-        rootContainer?.targetHeightPx = keyboardHeightPx()
+        applyKeyboardHeight()
         return true
     }
 
@@ -1035,8 +1037,33 @@ class CustomKeyboardService : InputMethodService() {
         if (value == topAdjust()) return true
         topAdjustDp = value
         getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).edit().putFloat("topAdjustDp", value).apply()
-        rootContainer?.targetHeightPx = keyboardHeightPx()
+        // Esconder/mostrar o menu: a altura desliza (o menu encolhe junto, no JS)
+        applyKeyboardHeight(animate = true)
         return true
+    }
+
+    /** Animação da altura (menu escondido/à vista). */
+    private var heightAnimator: android.animation.ValueAnimator? = null
+
+    /**
+     * Aplica a altura do teclado. `animate`: desliza até ela em HEIGHT_ANIMATION_MS (mesmo
+     * tempo da animação do menu no JS); senão, na hora (cancela a que estiver em curso).
+     */
+    private fun applyKeyboardHeight(animate: Boolean = false) {
+        val container = rootContainer ?: return
+        heightAnimator?.cancel()
+        heightAnimator = null
+        val target = keyboardHeightPx()
+        if (!animate || !container.isShown || container.targetHeightPx == target) {
+            container.targetHeightPx = target
+            return
+        }
+        heightAnimator = android.animation.ValueAnimator.ofInt(container.targetHeightPx, target).apply {
+            duration = HEIGHT_ANIMATION_MS
+            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { container.targetHeightPx = it.animatedValue as Int }
+            start()
+        }
     }
 
     /** Altura do teclado de letras em pé, com o tamanho das teclas escolhido e o ajuste do topo. */
@@ -1094,14 +1121,14 @@ class CustomKeyboardService : InputMethodService() {
     /** Normal, intermediário (Atalhos) ou tela grande (formulários, CRM, Agenda). */
     fun setHeightMode(mode: Int): Boolean {
         heightMode = mode.coerceIn(HEIGHT_NORMAL, HEIGHT_TRANSLATE)
-        rootContainer?.targetHeightPx = keyboardHeightPx()
+        applyKeyboardHeight()
         return true
     }
 
     /** Altura exata em dp (barrinha de puxar, tradução que cresce); 0 = volta à do heightMode. */
     fun setCustomHeight(dp: Float): Boolean {
         customHeightDp = if (dp > 0f) dp else 0f
-        rootContainer?.targetHeightPx = keyboardHeightPx()
+        applyKeyboardHeight()
         return true
     }
 

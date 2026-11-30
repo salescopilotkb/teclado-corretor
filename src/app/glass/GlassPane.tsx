@@ -19,7 +19,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { LiquidSheen } from '../../keyboard/components/Glass';
 import { GlassSceneContext } from './GlassScene';
 import type { Frame, GlassSceneValue } from './GlassScene';
-import { useBackgroundFrame } from './backgroundClock';
+import { useSettledBackgroundFrame } from './backgroundClock';
 import { glassProfile } from './liquidGlassSksl';
 import { glassTint } from './palette';
 
@@ -203,10 +203,13 @@ export function GlassPane({
 
 type GlassSkia = NonNullable<GlassSceneValue>['gl'];
 
-/** O vidro sobre o fundo animado: redesenha a cada quadro do fundo (só enquanto ele anima). */
+/**
+ * O vidro sobre o fundo animado. Só redesenha quando o fundo PARA: redesenhar o vidro a
+ * cada quadro (refração pesada, na thread principal do Android) travava o app na 1.0.85.
+ */
 const BackgroundGlass = memo(
   ({ gl, effect, uniforms }: { gl: GlassSkia; effect: NonNullable<GlassSkia['glassBackground']>; uniforms: Record<string, number | number[]> }) => {
-    const { time, touch } = useBackgroundFrame();
+    const { time, touch } = useSettledBackgroundFrame();
     const { Canvas, Fill, Shader } = gl.skia;
     return (
       <Canvas style={{ flex: 1 }}>
