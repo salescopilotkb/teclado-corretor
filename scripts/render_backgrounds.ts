@@ -61,6 +61,9 @@ CanvasKitInit({ locateFile: (f: string) => require.resolve('canvaskit-wasm/bin/f
       const bytes = surface.makeImageSnapshot().encodeToBytes(CK.ImageFormat.JPEG, 86);
       const file = path.join(OUT, `${scheme}-${bg.id}.jpg`);
       fs.writeFileSync(file, bytes);
+      // @3x: o Android usa a imagem como está (sem @3x ela vai para a pasta mdpi e o Android
+      // a amplia ~2,75× ao abrir: o fundo aparecia gigante). O nome sem @3x fica para a web.
+      fs.writeFileSync(file.replace(/\.jpg$/, '@3x.jpg'), bytes);
       console.log(path.basename(file), Math.round(bytes.length / 1024) + ' KB');
       surface.delete();
     }
