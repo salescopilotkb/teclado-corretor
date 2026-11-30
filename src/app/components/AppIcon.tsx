@@ -34,6 +34,8 @@ interface Props {
   labelSize?: number;
   /** Sem refração (vidro desenhado). */
   plain?: boolean;
+  /** Ocupa a largura do espaço em volta (em vez de ícone + 28). */
+  fill?: boolean;
   onPress: () => void;
   onLongPress?: () => void;
   testID?: string;
@@ -51,6 +53,7 @@ export function AppIcon({
   labelLines = 2,
   labelSize = 12,
   plain,
+  fill,
   onPress,
   onLongPress,
   testID,
@@ -74,7 +77,7 @@ export function AppIcon({
       delayLongPress={400}
       style={({ pressed }) => [
         styles.wrap,
-        { width: size + 28 },
+        fill ? { width: '100%' as const } : { width: size + 28 },
         // Vidro: cresce ao tocar (como o liquid glass); fora dele, apaga
         (dimmed || (pressed && !colors.glass)) && styles.pressed,
       ]}>

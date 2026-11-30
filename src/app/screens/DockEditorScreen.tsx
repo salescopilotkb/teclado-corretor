@@ -37,6 +37,9 @@ export function DockEditorScreen({ dock, hidden, onChange, onBack }: Props) {
     else if (!full) apply([...selected, id]);
   };
 
+  // Até 6 ícones na prévia: cada um divide a largura da linha (antes saíam do card)
+  const previewSize = selected.length + 2 >= 6 ? 32 : selected.length + 2 === 5 ? 36 : 40;
+
   const choices = dockChoices(hidden);
   const rows = [];
   for (let i = 0; i < choices.length; i += COLUMNS) rows.push(choices.slice(i, i + COLUMNS));
@@ -48,35 +51,31 @@ export function DockEditorScreen({ dock, hidden, onChange, onBack }: Props) {
       <Card>
         <CardTitle>{t('Sua barra')}</CardTitle>
         <View style={styles.preview}>
-          <AppIcon
-                      plain label={t('Início')} icon="casa" tint={c => c.primary} size={40} labelLines={1} labelSize={11} onPress={() => {}} />
+          <View style={styles.previewCell}>
+            <AppIcon plain fill label={t('Início')} icon="casa" tint={c => c.primary} size={previewSize} labelLines={1} labelSize={11} onPress={() => {}} />
+          </View>
           {selected.map(id => {
             const app = homeApp(id);
             return (
-              <AppIcon
-                      plain
-                key={id}
-                label={app.label}
-                icon={app.icon}
-                tint={app.tint}
-                size={40}
-                labelLines={1}
-                labelSize={11}
-                onPress={() => toggle(id)}
-              />
+              <View key={id} style={styles.previewCell}>
+                <AppIcon plain fill label={app.label} icon={app.icon} tint={app.tint} size={previewSize} labelLines={1} labelSize={11} onPress={() => toggle(id)} />
+              </View>
             );
           })}
           {/* Ajustes: fixo no fim */}
-          <AppIcon
-            plain
-            label={homeApp(DOCK_LAST).label}
-            icon={homeApp(DOCK_LAST).icon}
-            tint={homeApp(DOCK_LAST).tint}
-            size={40}
-            labelLines={1}
-            labelSize={11}
-            onPress={() => {}}
-          />
+          <View style={styles.previewCell}>
+            <AppIcon
+              plain
+              fill
+              label={homeApp(DOCK_LAST).label}
+              icon={homeApp(DOCK_LAST).icon}
+              tint={homeApp(DOCK_LAST).tint}
+              size={previewSize}
+              labelLines={1}
+              labelSize={11}
+              onPress={() => {}}
+            />
+          </View>
         </View>
         <CardText>
           {t('Início e Ajustes ficam sempre nas pontas da barra. Escolha até {max} ícones abaixo, na ordem em que quer vê-los.', { max: DOCK_MAX })}
@@ -124,7 +123,8 @@ export function DockEditorScreen({ dock, hidden, onChange, onBack }: Props) {
 }
 
 const useStyles = makeStyles(colors => ({
-  preview: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: spacing.sm },
+  preview: { flexDirection: 'row', paddingVertical: spacing.sm },
+  previewCell: { flex: 1, minWidth: 0, alignItems: 'center' },
   headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   count: { fontSize: 13, fontWeight: '600', color: colors.primaryText },
   grid: { gap: spacing.lg, paddingTop: spacing.sm },

@@ -92,6 +92,9 @@ export function PublicPage({ route }: { route: { kind: 'f' | 'd'; token: string 
   return route.kind === 'f' ? <PublicFile token={route.token} /> : <PublicFolder token={route.token} />;
 }
 
+/** Lista ou grade no link da pasta (escolha de quem abre, neste navegador). */
+const PUB_LAYOUT_KEY = 'locker.pubLayout';
+
 // -----------------------------------------------------------------------------
 // Moldura: marca KEYCON em cima, o conteúdo, e o convite discreto embaixo
 // -----------------------------------------------------------------------------
@@ -282,6 +285,22 @@ function PublicFolder({ token }: { token: string }) {
   const [data, setData] = useState<PublicFolderInfo | 'not_found' | 'error' | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [toast, setToast] = useToast();
+  // Lista ou arquivos grandes (grade), como no Locker. Fica guardado neste navegador
+  const [layout, setLayout] = useState<'list' | 'grid'>(() => {
+    try {
+      return localStorage.getItem(PUB_LAYOUT_KEY) === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const chooseLayout = (next: 'list' | 'grid') => {
+    setLayout(next);
+    try {
+      localStorage.setItem(PUB_LAYOUT_KEY, next);
+    } catch {
+      // navegador sem armazenamento: vale só nesta visita
+    }
+  };
 
   const load = () => {
     setData(null);
@@ -330,6 +349,18 @@ function PublicFolder({ token }: { token: string }) {
         </button>
       }>
       <div className="pub-folder">
+        {data.folders.length || data.files.length ? (
+          <div className="pub-toolbar">
+            <div className="view-toggle" role="group" aria-label={t('Visualização')}>
+              <button className={layout === 'list' ? 'on' : ''} aria-pressed={layout === 'list'} aria-label={t('Lista')} title={t('Lista')} onClick={() => chooseLayout('list')}>
+                <Icon name="list" size={18} />
+              </button>
+              <button className={layout === 'grid' ? 'on' : ''} aria-pressed={layout === 'grid'} aria-label={t('Grade')} title={t('Grade')} onClick={() => chooseLayout('grid')}>
+                <Icon name="grid" size={18} />
+              </button>
+            </div>
+          </div>
+        ) : null}
         {data.path.length ? (
           <ol className="crumbs" aria-label={t('Caminho')}>
             <li>
@@ -355,7 +386,34 @@ function PublicFolder({ token }: { token: string }) {
           </div>
         ) : null}
 
-        {data.folders.length ? (
+        {layout === 'list' && (data.folders.length || files.length) ? (
+          <div className="list pub-list" role="list" aria-label={t('Arquivos')}>
+            <div className="list-row list-head" aria-hidden="true">
+              <div className="col c-name">{t('Nome')}</div>
+              <div className="col c-size">{t('Tamanho')}</div>
+            </div>
+            {data.folders.map(f => (
+              <button key={f.id} role="listitem" className="list-row item" onClick={() => open(f.id)}>
+                <span className="col c-name">
+                  <TypeIcon type="folder" />
+                  <span className="name">{f.name || t('Sem nome')}</span>
+                </span>
+                <span className="col c-size muted">—</span>
+              </button>
+            ))}
+            {files.map(f => (
+              <button key={f.id} role="listitem" className="list-row item" onClick={() => setPreview(f.id)}>
+                <span className="col c-name">
+                  <TypeIcon type={fileType(f)} />
+                  <span className="name">{f.name}</span>
+                </span>
+                <span className="col c-size muted">{formatBytes(Number(f.size_bytes) || 0, lang)}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {layout === 'grid' && data.folders.length ? (
           <section aria-label={t('Pastas')}>
             <h2 className="group-title">{t('Pastas')}</h2>
             <div className="folder-grid">
@@ -369,7 +427,7 @@ function PublicFolder({ token }: { token: string }) {
           </section>
         ) : null}
 
-        {files.length ? (
+        {layout === 'grid' && files.length ? (
           <section aria-label={t('Arquivos')}>
             <h2 className="group-title">{t('Arquivos')}</h2>
             <div className="file-grid">

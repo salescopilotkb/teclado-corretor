@@ -17,6 +17,7 @@ import { glassBorder, makeStyles, spacing } from '../../keyboard/theme';
 import type { Palette } from '../../keyboard/theme';
 import { GlassPane } from '../glass/GlassPane';
 import type { Frame } from '../glass/GlassScene';
+import type { ContentShot } from '../glass/ContentBackdrop';
 
 export interface TabBarItem {
   key: string;
@@ -35,6 +36,13 @@ export const TAB_BAR_RADIUS = 999;
 const BAR_PADDING = 6;
 /** Altura de cada botão: a bolha ocupa o botão inteiro, com ~11pt de folga em volta do ícone e do nome. */
 const SLOT_HEIGHT = 64;
+/** Distância da barra até a borda de baixo da tela. */
+const BAR_BOTTOM = spacing.sm;
+/**
+ * Quanto as telas precisam de espaço livre no fim da rolagem para o último item
+ * parar acima da barra (a barra flutua por cima das telas).
+ */
+export const TAB_BAR_SPACE = SLOT_HEIGHT + BAR_PADDING * 2 + BAR_BOTTOM + spacing.lg;
 
 interface Slot {
   x: number;
@@ -105,7 +113,7 @@ function useLiquidEdges(target: Slot | null) {
   return edges;
 }
 
-const LiquidBubble = memo(({ slot, origin }: { slot: Slot | null; origin: { x: number; y: number } | null }) => {
+const LiquidBubble = memo(({ slot, origin, backdrop }: { slot: Slot | null; origin: { x: number; y: number } | null; backdrop?: ContentShot | null }) => {
   const styles = useStyles();
   const edges = useLiquidEdges(slot);
   if (!slot || !edges) return null;
@@ -129,6 +137,7 @@ const LiquidBubble = memo(({ slot, origin }: { slot: Slot | null; origin: { x: n
       shadow={0.45}
       pressed={stretch > 0.02}
       windowBox={windowBox}
+      backdrop={backdrop}
       style={[styles.bubble, { left: edges.left, top, width, height }]}
       fallbackStyle={styles.bubbleFallback}
       sheenStrength={0.7}
@@ -136,7 +145,11 @@ const LiquidBubble = memo(({ slot, origin }: { slot: Slot | null; origin: { x: n
   );
 });
 
-export function LiquidTabBar({ items }: { items: TabBarItem[] }) {
+/**
+ * `backdrop`: a foto do conteúdo que passa por baixo (useContentBackdrop). A barra
+ * flutua por cima das telas e o vidro deforma o que rola por trás dela.
+ */
+export function LiquidTabBar({ items, backdrop }: { items: TabBarItem[]; backdrop?: ContentShot | null }) {
   const styles = useStyles();
   const [slots, setSlots] = useState<Record<string, Slot>>({});
   const anchor = useRef<View>(null);
@@ -171,11 +184,12 @@ export function LiquidTabBar({ items }: { items: TabBarItem[] }) {
       tintStrength={0}
       depth={1.2}
       chroma={0.012}
+      backdrop={backdrop}
       style={styles.bar}
       fallbackStyle={styles.barFallback}>
       {/* Canto de cima da barra na janela: o vidro da bolha precisa da posição exata */}
       <View ref={anchor} collapsable={false} pointerEvents="none" style={styles.anchor} onLayout={measureAnchor} />
-      <LiquidBubble slot={activeSlot} origin={origin} />
+      <LiquidBubble slot={activeSlot} origin={origin} backdrop={backdrop} />
       {items.map(item => {
         return (
           <Pressable
@@ -205,7 +219,7 @@ const useStyles = makeStyles(colors => ({
   bar: {
     flexDirection: 'row',
     marginHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
+    marginBottom: BAR_BOTTOM,
     padding: BAR_PADDING,
     borderRadius: TAB_BAR_RADIUS,
   },

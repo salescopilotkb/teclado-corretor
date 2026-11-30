@@ -24,6 +24,7 @@ import { AudioPlayButton } from '../../keyboard/components/AudioPlayButton';
 import { deleteUploadedMedia, formatDuration } from '../../services/mediaUpload';
 import type { LocalMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
+import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 
 /** Formulários de criação/edição: id null = criando um atalho novo. */
 interface TextForm {
@@ -729,7 +730,7 @@ const useStyles = makeStyles(colors => ({
     color: colors.primaryText,
     fontWeight: '600',
   },
-  list: { padding: spacing.lg, gap: spacing.sm },
+  list: { padding: spacing.lg, paddingBottom: TAB_BAR_SPACE, gap: spacing.sm },
   itemCard: {
     backgroundColor: colors.surface,
     ...glassBorder(colors),
@@ -776,6 +777,8 @@ const useStyles = makeStyles(colors => ({
     padding: spacing.lg,
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
+    // O card termina acima da barra de baixo (que flutua por cima das telas)
+    marginBottom: TAB_BAR_SPACE,
     borderRadius: radius.xl,
     gap: spacing.sm,
     maxHeight: 380,

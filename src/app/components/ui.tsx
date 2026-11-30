@@ -14,6 +14,7 @@ import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touc
 import type { Palette } from '../../keyboard/theme';
 import { t } from '../../i18n';
 import { useAppBack } from '../../navigation/back';
+import { TAB_BAR_SPACE } from './LiquidTabBar';
 
 /** Vidro do card: raio maior, contorno com luz em cima e sombra em duas alturas (só iOS/web). */
 const GLASS_RADIUS = 24;
@@ -249,7 +250,8 @@ export function ProgressBar({ value }: { value: number }) {
 
 const useStyles = makeStyles(colors => ({
   page: { flex: 1, backgroundColor: colors.bg },
-  pageContent: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
+  // Fim da rolagem acima da barra de baixo (ela flutua por cima das telas)
+  pageContent: { padding: spacing.lg, paddingBottom: TAB_BAR_SPACE + spacing.lg, gap: spacing.lg },
   titleBlock: { gap: spacing.xs, paddingTop: spacing.xs },
   overline: { ...typography.overline, color: colors.primaryText },
   title: { ...typography.h2, color: colors.text },

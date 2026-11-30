@@ -256,6 +256,39 @@ half4 main(float2 fragCoord) {
 }
 `;
 
+/**
+ * O mesmo vidro, mas o que fica atrás dele é a TELA DE VERDADE (cards, fotos, textos
+ * que rolam por baixo da barra), e não só a aurora: uma foto do conteúdo (Skia
+ * makeImageFromView, ver ContentBackdrop) entra como `uContent`, posicionada em
+ * `uContentRect` (cena). Onde a foto é transparente aparece a aurora, como na tela.
+ * Os raios refratados caem nessa foto, então o que passa por baixo aumenta e entorta
+ * na borda, como no liquid glass do iOS.
+ */
+const CONTENT_SCENE = `
+uniform shader uContent;  // a foto do conteúdo, desenhada em coordenadas do canvas
+uniform float4 uContentRect; // x, y, largura, altura do conteúdo na cena
+
+float3 sceneColor(float2 pixel, float frost) {
+  float3 clearAurora = clamp(aurora(pixel, 1.0), 0.0, 1.0);
+  float3 back = frost < 0.01 ? clearAurora : mix(clearAurora, clamp(aurora(pixel, 0.0), 0.0, 1.0), clamp(frost, 0.0, 1.0));
+  float2 inRect = pixel - uContentRect.xy;
+  if (inRect.x >= 0.0 && inRect.y >= 0.0 && inRect.x < uContentRect.z && inRect.y < uContentRect.w) {
+    // A foto vem pré-multiplicada: conteúdo por cima da aurora
+    half4 c = uContent.eval(pixel - uOrigin);
+    back = float3(c.rgb) + back * (1.0 - float(c.a));
+  }
+  return pow(clamp(back, 0.0, 1.0), float3(2.2));
+}
+`;
+
+const SCENE_COLOR = /float3 sceneColor\(float2 pixel, float frost\) \{[\s\S]*?\n\}\n/;
+
+// Primeiro tira o sceneColor da aurora; depois põe o da foto logo após os uniforms
+export const GLASS_CONTENT_SKSL = GLASS_SKSL.replace(SCENE_COLOR, '').replace(
+  'uniform float uDpr;       // pixels por ponto (borda sem serrilhado)\n',
+  m => m + CONTENT_SCENE,
+);
+
 /** Espessura, arredondamento e domo de uma peça (as mesmas contas do original). */
 export function glassProfile(width: number, height: number, opts: { depth?: number; dome?: number; ior?: number } = {}) {
   const half = Math.min(width, height) / 2;

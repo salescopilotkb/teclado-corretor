@@ -15,6 +15,7 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import { LiquidSheen } from '../../keyboard/components/Glass';
 import { GlassSceneContext } from './GlassScene';
 import type { Frame } from './GlassScene';
+import type { ContentShot } from './ContentBackdrop';
 import { glassProfile } from './liquidGlassSksl';
 import { glassTint } from './palette';
 
@@ -47,6 +48,11 @@ export interface GlassPaneProps {
    * ficaria um quadro atrás). Na web é ignorado: o <liquid-glass> segue o elemento.
    */
   windowBox?: Frame | null;
+  /**
+   * Foto do conteúdo que passa por baixo (useContentBackdrop): o vidro deforma a tela
+   * de verdade, e não só a aurora. Na web: desfoque do CSS sobre o que está atrás.
+   */
+  backdrop?: ContentShot | null;
   children?: ReactNode;
   testID?: string;
 }
@@ -68,6 +74,7 @@ export function GlassPane({
   pressed,
   sheenStrength,
   windowBox,
+  backdrop,
   children,
   testID,
 }: GlassPaneProps) {
@@ -104,7 +111,7 @@ export function GlassPane({
     );
   }
 
-  const { Canvas, Fill, Shader } = scene.gl.skia;
+  const { Canvas, Fill, ImageShader, Shader } = scene.gl.skia;
   let canvas: ReactNode = null;
   if (box) {
     const left = box.x - scene.frame.x;
@@ -125,13 +132,35 @@ export function GlassPane({
       uPress: pressed ? 1 : 0,
       uDpr: PixelRatio.get(),
     };
+    // Com a foto do conteúdo: o vidro refrata a tela (cards, fotos, textos) por cima da aurora
+    const content = backdrop && scene.gl.glassContent ? backdrop : null;
+    const contentLeft = content ? content.frame.x - scene.frame.x : 0;
+    const contentTop = content ? content.frame.y - scene.frame.y : 0;
     canvas = (
       <View
         pointerEvents="none"
         style={{ position: 'absolute', left: -MARGIN, top: -MARGIN, width: box.width + MARGIN * 2, height: box.height + MARGIN * 2 }}>
         <Canvas style={{ flex: 1 }}>
           <Fill>
-            <Shader source={scene.gl.glass} uniforms={uniforms} />
+            {content && scene.gl.glassContent ? (
+              <Shader
+                source={scene.gl.glassContent}
+                uniforms={{ ...uniforms, uContentRect: [contentLeft, contentTop, content.frame.width, content.frame.height] }}>
+                {/* A foto no lugar exato do conteúdo, em coordenadas deste canvas */}
+                <ImageShader
+                  image={content.image}
+                  fit="fill"
+                  rect={{
+                    x: contentLeft - (left - MARGIN),
+                    y: contentTop - (top - MARGIN),
+                    width: content.frame.width,
+                    height: content.frame.height,
+                  }}
+                />
+              </Shader>
+            ) : (
+              <Shader source={scene.gl.glass} uniforms={uniforms} />
+            )}
           </Fill>
         </Canvas>
       </View>

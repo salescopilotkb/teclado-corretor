@@ -24,6 +24,7 @@ export function GlassPane({
   chroma = 0.008,
   pressed,
   sheenStrength,
+  backdrop,
   children,
   testID,
 }: GlassPaneProps) {
@@ -51,6 +52,9 @@ export function GlassPane({
     el.style.setProperty('--glass-press', '1');
     return () => el.removeAttribute('glass');
   }, [glass, tint, tintStrength, frost, depth, dome, shadow, chroma]);
+  // Peça que flutua sobre o conteúdo (barra de baixo): o WebGL não lê a página,
+  // então o que passa por baixo fica desfocado pelo CSS
+  const blurBehind = backdrop !== undefined;
 
   if (!glass) {
     return (
@@ -61,7 +65,14 @@ export function GlassPane({
     );
   }
   return (
-    <View testID={testID} ref={ref} style={[style, { borderRadius: radius, backgroundColor: 'transparent' }]}>
+    <View
+      testID={testID}
+      ref={ref}
+      style={[
+        style,
+        { borderRadius: radius, backgroundColor: 'transparent' },
+        blurBehind ? ({ backdropFilter: 'blur(16px) saturate(160%)', WebkitBackdropFilter: 'blur(16px) saturate(160%)' } as object) : null,
+      ]}>
       {children}
     </View>
   );

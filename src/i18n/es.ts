@@ -181,7 +181,7 @@ export const ES: Record<string, string> = {
   "Baixando arquivo...": "Descargando archivo...",
   "Baixando {length} arquivos...": "Descargando {length} archivos...",
   "Enviando {name}": "Enviando {name}",
-  "Capa do link": "Portada del enlace",
+  "Capa": "Portada",
   "Não foi possível salvar a capa. Confira a internet e tente de novo.": "No se pudo guardar la portada. Revisa tu internet e inténtalo de nuevo.",
   "Escolha uma imagem (JPG, PNG ou WebP).": "Elige una imagen (JPG, PNG o WebP).",
   "A imagem passa de 10 MB. Escolha uma menor.": "La imagen supera los 10 MB. Elige una más pequeña.",

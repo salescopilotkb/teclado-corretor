@@ -2765,3 +2765,38 @@ button:disabled {
   opacity: 0.6;
   pointer-events: none;
 }
+
+/* Link da pasta: botão Lista / Grade e a lista */
+.pub-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.pub-list {
+  min-height: 0;
+}
+.pub-list .list-row {
+  grid-template-columns: minmax(0, 1fr) 100px;
+  width: 100%;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pub-list .list-head {
+  position: static;
+  cursor: default;
+}
+.pub-list .c-size {
+  display: block;
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .pub-list .list-row {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+}

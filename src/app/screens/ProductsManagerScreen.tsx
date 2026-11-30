@@ -26,6 +26,7 @@ import { canUseCamera, captureWithCamera, pickFromGallery } from '../../native/M
 import { deleteUploadedMedia } from '../../services/mediaUpload';
 import { limitError } from '../../plans/plan';
 import { alertPlanLimit } from '../components/planAlert';
+import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 
 /** Formulário de pasta (categoria): id null = criando uma pasta nova. */
 interface FolderForm {
@@ -688,7 +689,7 @@ export function ProductsManagerScreen({ onBack }: { onBack?: () => void } = {}) 
 
 const useStyles = makeStyles(colors => ({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  content: { padding: spacing.lg, paddingBottom: TAB_BAR_SPACE + spacing.lg },
   headerBar: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -806,7 +807,7 @@ const useStyles = makeStyles(colors => ({
     marginTop: 2,
     lineHeight: 17,
   },
-  list: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm },
+  list: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: TAB_BAR_SPACE, gap: spacing.sm },
   itemCard: {
     backgroundColor: colors.surface,
     ...glassBorder(colors),
@@ -839,7 +840,7 @@ const useStyles = makeStyles(colors => ({
   },
   formScrollContent: {
     padding: spacing.lg,
-    paddingBottom: 60,
+    paddingBottom: TAB_BAR_SPACE + spacing.lg,
     gap: spacing.md,
   },
   fieldBlock: {

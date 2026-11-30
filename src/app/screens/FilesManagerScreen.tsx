@@ -283,7 +283,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           {folder && (
             <View style={styles.row}>
               {/* Pasta de cima (a que vira link): capa da página do link */}
-              {!folder.parentId ? <SmallAction icon="galeria" label={t('Capa do link')} onPress={() => startName('rename-folder')} /> : null}
+              {!folder.parentId ? <SmallAction icon="galeria" label={t('Capa')} onPress={() => startName('rename-folder')} /> : null}
               <SmallAction icon="editar" label={t('Renomear')} onPress={() => startName('rename-folder')} />
               <SmallAction icon="mover" label={t('Mover')} onPress={() => setMode('move-folder')} />
               <SmallAction icon="lixeira" label={t('Excluir')} danger onPress={deleteFolder} />
@@ -455,7 +455,9 @@ function SmallAction({ icon, label, onPress, danger }: { icon: 'editar' | 'mover
   return (
     <Pressable accessibilityRole="button" style={({ pressed }) => [styles.small, danger && styles.smallDanger, pressed && styles.pressed]} onPress={onPress}>
       <Icon name={icon} size={18} color={danger ? colors.danger : colors.text} />
-      <Text style={[styles.smallText, danger && styles.smallTextDanger]}>{label}</Text>
+      <Text style={[styles.smallText, danger && styles.smallTextDanger]} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -681,16 +683,19 @@ const useStyles = makeStyles(colors => ({
   },
   small: {
     flex: 1,
+    // Quatro lado a lado (Capa, Renomear, Mover, Excluir): cada um encolhe sem sair da linha
+    minWidth: 0,
+    paddingHorizontal: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 4,
     minHeight: 40,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceAlt,
   },
   smallDanger: { backgroundColor: colors.dangerBg },
-  smallText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  smallText: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text },
   smallTextDanger: { color: colors.danger },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   thumb: { width: '30%', flexGrow: 1, maxWidth: '32%', gap: 4 },

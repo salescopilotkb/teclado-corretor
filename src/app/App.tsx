@@ -30,6 +30,7 @@ import { makeStyles, onCoralText, radius, spacing, ThemeProvider, useColors } fr
 import { Aurora } from '../keyboard/components/Glass';
 import { GlassScene } from './glass/GlassScene';
 import { LiquidTabBar } from './components/LiquidTabBar';
+import { useContentBackdrop } from './glass/ContentBackdrop';
 import { ProfilePhoto } from './components/ProfilePhoto';
 import { flushPendingAvatar } from '../profile/avatar';
 import { t } from '../i18n';
@@ -103,6 +104,8 @@ export default function App() {
 function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) => void }) {
   const colors = useColors();
   const styles = useStyles();
+  // Fotos do conteúdo para a barra de vidro deformar o que passa por baixo dela
+  const backdrop = useContentBackdrop();
   const barStyle = colors.scheme === 'dark' ? 'light-content' : 'dark-content';
   // Android 15+: o app fica entre as barras do sistema; a cor atrás delas segue o tema
   useEffect(() => {
@@ -390,8 +393,10 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
         </Pressable>
       </View>
 
-      {/* Área da Tela Ativa */}
+      {/* Área da Tela Ativa: vai até o fim da tela; a barra de baixo flutua por cima
+          e o que rola por trás dela aparece deformado no vidro */}
       <View style={styles.screenBody}>
+      <View ref={backdrop.ref} collapsable={false} style={styles.fill} {...backdrop.handlers}>
         {planScreen === 'plans' && <PlansScreen onBack={() => setPlanScreen(null)} />}
         {planScreen === 'keep' && <KeepFilesScreen onBack={() => setPlanScreen(null)} />}
         {planScreen === 'company' && <CompanyScreen onBack={() => setPlanScreen(null)} />}
@@ -437,7 +442,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             }}
           />
         )}
-        {/* Locker: uma área "fora do app", como o site locker.keyconapp.com no navegador */}
+        {/* Locker: dentro do app, no mesmo fundo das outras telas */}
         {currentTab === 'files' && (
           <LockerFrame>
             <FilesManagerScreen key={tabVisit} />
@@ -464,12 +469,12 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
         </View>
       </View>
 
-      {/* Primeiro acesso no plano grátis: oferta do teste de 7 dias do Plus (uma vez por conta) */}
-      <TrialOffer enabled={!showPlans} />
-
-      {/* Barra de baixo em liquid glass: o Início (fixo no começo), os ícones escolhidos pela
-          pessoa e Ajustes (fixo no fim), lado a lado; a bolha de vidro escorre até o item tocado. Segurar um ícone abre "Personalizar a barra". */}
+      {/* Barra de baixo em liquid glass, por cima das telas: o Início (fixo no começo), os
+          ícones escolhidos pela pessoa e Ajustes (fixo no fim), lado a lado; a bolha de vidro
+          escorre até o item tocado. Segurar um ícone abre "Personalizar a barra". */}
+      <View style={styles.tabBarDock} pointerEvents="box-none">
       <LiquidTabBar
+        backdrop={backdrop.shot}
         items={[
           {
             key: 'home',
@@ -504,6 +509,11 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
           })),
         ]}
       />
+      </View>
+      </View>
+
+      {/* Primeiro acesso no plano grátis: oferta do teste de 7 dias do Plus (uma vez por conta) */}
+      <TrialOffer enabled={!showPlans} />
     </SafeAreaView>
     </GlassScene>
   );
@@ -542,5 +552,12 @@ const useStyles = makeStyles(colors => ({
   fill: { flex: 1 },
   screenBody: {
     flex: 1,
+  },
+  /** A barra flutua no pé da tela, por cima do conteúdo. */
+  tabBarDock: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
 }));
