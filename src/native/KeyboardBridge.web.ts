@@ -62,6 +62,7 @@ export interface WebKeyboardTarget {
 let target: WebKeyboardTarget | null = null;
 let openAppHandler: (() => void) | null = null;
 let expandHandler: ((mode: HeightMode) => void) | null = null;
+let topAdjustHandler: ((dp: number) => void) | null = null;
 let customHeightHandler: ((px: number) => void) | null = null;
 let heightsProvider: (() => KeyboardHeights) | null = null;
 const showListeners = new Set<(e: KeyboardShowEvent) => void>();
@@ -107,6 +108,10 @@ export const WebKeyboardHost = {
   /** A página de teste aumenta a área do teclado (CRM e Agenda em tela grande). */
   onExpandedChange(handler: (mode: HeightMode) => void) {
     expandHandler = handler;
+  },
+  /** Ajuste do topo do teclado (setinha e menu escondido), em px a mais ou a menos. */
+  onTopAdjust(handler: (dp: number) => void) {
+    topAdjustHandler = handler;
   },
   /** Altura exata pedida pelo teclado (px; 0 = a do modo) e de onde ler o normal e o máximo. */
   onCustomHeight(handler: (px: number) => void, heights: () => KeyboardHeights) {
@@ -184,6 +189,12 @@ export const KeyboardBridge = {
   getDeviceHints: async () => null,
   /** Na web a altura é a do simulador: só o tamanho das letras muda. */
   setKeySizeExtra: async (_dp: number) => false,
+  /** Na página de testes o teclado também esconde o menu e encolhe. */
+  canHideMenu: true,
+  setTopAdjust: async (dp: number) => {
+    topAdjustHandler?.(Math.round(dp));
+    return !!topAdjustHandler;
+  },
   /** No navegador do celular, a vibração da página (sem som). */
   keyFeedback: (level: number, _sound: string) => {
     if (level > 0) (globalThis as { navigator?: { vibrate?: (ms: number) => boolean } }).navigator?.vibrate?.([0, 8, 15, 30][level] ?? 15);

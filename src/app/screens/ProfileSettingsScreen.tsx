@@ -26,6 +26,7 @@ import { BUILD_INFO } from '../../config/buildInfo';
 import { fillLegal, LEGAL_UPDATED, PRIVACY, TERMS } from '../../legal/legal';
 import type { LegalDocument } from '../../legal/legal';
 import { KeyconLogo } from '../../keyboard/components/KeyconLogo';
+import { BackgroundPicker } from '../components/BackgroundPicker';
 import { Button, Card, CardText, CardTitle, MenuGroup, MenuRow, Page, ScreenTitle, StatusChip, SubHeader } from '../components/ui';
 import { lockerPlanName } from '../../files/limits';
 import { dependentNotice, hasCompany, openCompany, openPlans } from '../../plans/plan';
@@ -497,6 +498,8 @@ function ThemeSection({ theme, onBack, onSelect }: { theme: ThemePreference; onB
           );
         })}
       </Card>
+      {/* Plano de fundo do app (6 para cada modo) */}
+      <BackgroundPicker />
     </Page>
   );
 }

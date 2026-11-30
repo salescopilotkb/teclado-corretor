@@ -129,6 +129,11 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
     fun setKeySizeExtra(dp: Double, promise: Promise) =
         withService(promise) { it.setKeySizeExtra(dp.toFloat()) }
 
+    /** Ajuste do topo do teclado em dp: a faixa da setinha (+) e o menu escondido (-). */
+    @ReactMethod
+    fun setTopAdjust(dp: Double, promise: Promise) =
+        withService(promise) { it.setTopAdjust(dp.toFloat()) }
+
     /** Espaço embaixo do teclado, para mais ou menos (Configurações do teclado; Android 15+). */
     @ReactMethod
     fun setBottomSpaceExtra(dp: Double, promise: Promise) =

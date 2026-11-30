@@ -12,13 +12,14 @@
  * tem canvas. Ela só diz à cena onde está, e a GPU desenha o vidro por cima das telas,
  * deformando o que passa por baixo (LiquidGlassView.kt).
  */
-import React, { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import React, { memo, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PixelRatio, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { LiquidSheen } from '../../keyboard/components/Glass';
 import { GlassSceneContext } from './GlassScene';
-import type { Frame } from './GlassScene';
+import type { Frame, GlassSceneValue } from './GlassScene';
+import { useBackgroundFrame } from './backgroundClock';
 import { glassProfile } from './liquidGlassSksl';
 import { glassTint } from './palette';
 
@@ -174,11 +175,16 @@ export function GlassPane({
       <View
         pointerEvents="none"
         style={{ position: 'absolute', left: -MARGIN, top: -MARGIN, width: box.width + MARGIN * 2, height: box.height + MARGIN * 2 }}>
-        <Canvas style={{ flex: 1 }}>
-          <Fill>
-            <Shader source={scene.gl.glass} uniforms={uniforms} />
-          </Fill>
-        </Canvas>
+        {scene.background && scene.gl.glassBackground ? (
+          // O plano de fundo animado: só este canvas acompanha os quadros do fundo
+          <BackgroundGlass gl={scene.gl} effect={scene.gl.glassBackground} uniforms={{ ...scene.background, ...uniforms }} />
+        ) : (
+          <Canvas style={{ flex: 1 }}>
+            <Fill>
+              <Shader source={scene.gl.glass} uniforms={uniforms} />
+            </Fill>
+          </Canvas>
+        )}
       </View>
     );
   }
@@ -194,3 +200,20 @@ export function GlassPane({
     </View>
   );
 }
+
+type GlassSkia = NonNullable<GlassSceneValue>['gl'];
+
+/** O vidro sobre o fundo animado: redesenha a cada quadro do fundo (só enquanto ele anima). */
+const BackgroundGlass = memo(
+  ({ gl, effect, uniforms }: { gl: GlassSkia; effect: NonNullable<GlassSkia['glassBackground']>; uniforms: Record<string, number | number[]> }) => {
+    const { time, touch } = useBackgroundFrame();
+    const { Canvas, Fill, Shader } = gl.skia;
+    return (
+      <Canvas style={{ flex: 1 }}>
+        <Fill>
+          <Shader source={effect} uniforms={{ ...uniforms, uTime: time, uTouch: touch }} />
+        </Fill>
+      </Canvas>
+    );
+  },
+);

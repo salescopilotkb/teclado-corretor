@@ -25,6 +25,8 @@ interface KeyboardBridgeNative {
   hapticCursorMode?(): Promise<boolean>;
   /** Tamanho das teclas: dp a mais (ou a menos) no teclado de letras. */
   setKeySizeExtra?(dp: number): Promise<boolean>;
+  /** Ajuste do topo do teclado em dp: a faixa da setinha (+) e o menu escondido (-). */
+  setTopAdjust?(dp: number): Promise<boolean>;
   /** Economia de bateria ligada e celular fraco (pouca memória). */
   getDeviceHints?(): Promise<DeviceHints | null>;
   /** Vibração (0 = nenhuma, 1 fraca, 2 média, 3 forte) e som ('' = sem som) de uma tecla. */
@@ -234,6 +236,10 @@ export const KeyboardBridge = {
     Native?.getDeviceHints ? Native.getDeviceHints().catch(() => null) : Promise.resolve(null),
   /** Tamanho das teclas (Configurações do teclado): o teclado cresce ou diminui junto. */
   setKeySizeExtra: (dp: number) => (Native?.setKeySizeExtra ? Native.setKeySizeExtra(Math.round(dp)) : noop()),
+  /** O teclado consegue esconder o menu e encolher só nas letras (Android)? */
+  canHideMenu: !!Native?.setTopAdjust,
+  /** Ajuste do topo em dp: a faixa da setinha (+) e o menu escondido (-). */
+  setTopAdjust: (dp: number) => (Native?.setTopAdjust ? Native.setTopAdjust(Math.round(dp)) : noop()),
   /** Vibração e som ao tocar uma tecla. Nunca falha. */
   keyFeedback: (level: number, sound: string) => {
     Native?.keyFeedback?.(level, sound).catch(() => {});

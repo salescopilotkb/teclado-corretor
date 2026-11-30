@@ -27,7 +27,7 @@ import { Repo } from '../storage/storage';
 import type { SellerProfile, ThemePreference } from '../types';
 import { KeyconLogo } from '../keyboard/components/KeyconLogo';
 import { makeStyles, onCoralText, radius, spacing, ThemeProvider, useColors } from '../keyboard/theme';
-import { Aurora } from '../keyboard/components/Glass';
+import { AppBackdrop } from './components/AppBackdrop';
 import { GlassScene } from './glass/GlassScene';
 import { LiquidTabBar } from './components/LiquidTabBar';
 import { ProfilePhoto } from './components/ProfilePhoto';
@@ -262,7 +262,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   if (!isAuthenticated) {
     return (
       <SafeAreaView style={styles.root}>
-        <Aurora />
+        <AppBackdrop />
         <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
         <AuthScreen
           onSuccess={() => {
@@ -329,7 +329,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   if (mustChangePassword) {
     return (
       <SafeAreaView style={styles.root}>
-        <Aurora />
+        <AppBackdrop />
         <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
         <NewPasswordScreen
           onDone={() => setMustChangePassword(false)}
@@ -346,7 +346,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   if (showTutorial) {
     return (
       <SafeAreaView key={language} style={styles.root}>
-        <Aurora />
+        <AppBackdrop />
         <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
         <TutorialScreen
           segment={segment}
@@ -363,7 +363,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   if (showActivation) {
     return (
       <SafeAreaView key={language} style={styles.root}>
-        <Aurora />
+        <AppBackdrop />
         <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
         <KeyboardActivationScreen onFinish={() => setShowActivation(false)} />
       </SafeAreaView>

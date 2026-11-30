@@ -14,7 +14,7 @@ import { useLiteMode } from './hooks/useLiteMode';
 import { keyboardBack, useKeyboardBack } from '../navigation/back';
 import type { HeightMode } from '../native/KeyboardBridge';
 import { LoginRequiredPanel } from './components/LoginRequiredPanel';
-import { Repo } from '../storage/storage';
+import { Repo, storage } from '../storage/storage';
 import type { CRMLead, KeyboardData, MainSystemTab, MenuTab, SellerProfile, ThemePreference } from '../types';
 import { pushProfile } from '../services/auth';
 import { onLockerChange, pullLocker, startLockerSync } from '../files/locker';
@@ -34,6 +34,7 @@ import type { KeyboardSizeState } from './components/ResizeHandle';
 import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
 import { SystemMenuBar } from './components/SystemMenuBar';
+import { MENU_TOGGLE_HEIGHT, MenuToggle } from './components/MenuToggle';
 import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
@@ -48,6 +49,11 @@ import { makeStyles, radius, ThemeProvider, useColors } from './theme';
 import { DEMO_MODE } from '../config/demo';
 
 /** Tamanho do teclado (usado fora do componente pela tradução). */
+/** Menu escondido pela setinha do topo (fica gravado) e a altura dele, para o teclado encolher certo. */
+const MENU_HIDDEN_KEY = 'keyboard.menuHidden';
+const MENU_HEIGHT_KEY = 'keyboard.menuHeight';
+const MENU_HEIGHT_COMPACT_KEY = 'keyboard.menuHeightCompact';
+
 function setHeightModeNow(mode: HeightMode) {
   KeyboardBridge.setHeightMode(mode).catch(() => {});
 }
@@ -206,6 +212,20 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   const [scheduleFor, setScheduleFor] = useState<CRMLead | null>(null);
   /** "Novo" cliente na Agenda: o CRM abre no cadastro e devolve para a Agenda. */
   const [crmForAgenda, setCrmForAgenda] = useState(false);
+  /**
+   * Menu escondido pela setinha do topo: só as letras, e o teclado encolhe a altura do
+   * menu (em apps como o Instagram, o teclado grande cobria a caixa da mensagem).
+   */
+  const [menuHidden, setMenuHidden] = useState(() => KeyboardBridge.canHideMenu && storage.getBoolean(MENU_HIDDEN_KEY) === true);
+  const menuHiddenRef = useRef(menuHidden);
+  menuHiddenRef.current = menuHidden;
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
+  /** Altura do menu (em pé e deitado), medida quando ele aparece. */
+  const menuHeight = useRef({
+    normal: storage.getNumber(MENU_HEIGHT_KEY) ?? 78,
+    compact: storage.getNumber(MENU_HEIGHT_COMPACT_KEY) ?? 44,
+  });
 
   const setExpanded = useCallback((expanded: boolean) => {
     KeyboardBridge.setExpanded(expanded).catch(() => {});
@@ -255,6 +275,44 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     read();
     return KeyboardBridge.onKeyboardShow(read);
   }, [keyboardSize]);
+  /**
+   * Altura do topo no Android: a faixa da setinha a mais e, com o menu escondido, a altura
+   * dele a menos. As letras ficam do mesmo tamanho; só o teclado fica mais baixo.
+   */
+  const applyTopAdjust = useCallback(() => {
+    if (!KeyboardBridge.canHideMenu) return;
+    const menu = compactRef.current ? menuHeight.current.compact : menuHeight.current.normal;
+    KeyboardBridge.setTopAdjust(MENU_TOGGLE_HEIGHT - (menuHiddenRef.current ? menu : 0))
+      .then(() => KeyboardBridge.getKeyboardHeights())
+      .then(h => {
+        keyboardSize.current.normal = h.normal;
+        keyboardSize.current.max = h.max;
+      })
+      .catch(() => {});
+  }, [keyboardSize]);
+  useEffect(() => {
+    applyTopAdjust();
+  }, [applyTopAdjust, menuHidden, compact]);
+  useEffect(() => KeyboardBridge.onKeyboardShow(applyTopAdjust), [applyTopAdjust]);
+  const toggleMenu = useCallback(() => {
+    const next = !menuHiddenRef.current;
+    storage.set(MENU_HIDDEN_KEY, next);
+    setMenuHidden(next);
+  }, []);
+  // Escondeu o menu: fica só o teclado de letras (sem seção, tradução ou pergunta abertas)
+  useEffect(() => {
+    if (!menuHidden) return;
+    setTab('keyboard');
+    setTranslating(false);
+    setConfirmSwitch(false);
+  }, [menuHidden]);
+  const onMenuLayout = useCallback((height: number) => {
+    const key = compactRef.current ? 'compact' : 'normal';
+    if (height <= 0 || Math.abs(menuHeight.current[key] - height) < 1) return;
+    menuHeight.current[key] = height;
+    storage.set(key === 'compact' ? MENU_HEIGHT_COMPACT_KEY : MENU_HEIGHT_KEY, height);
+  }, []);
+
   /**
    * A barrinha passou da altura mínima (ou a gaveta foi puxada para baixo): volta ao
    * teclado de letras com um leve bounce (entra um pouco abaixo e assenta).
@@ -585,8 +643,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       {/* Liquid Glass discreto: aurora suave atrás do menu, dos cards e das teclas */}
       {/* Celular fraco ou em economia de bateria: fundo liso (a aurora é desenho a mais) */}
       {!lite && <Aurora intensity={0.55} />}
-      {/* Menu com os botões do sistema sempre no topo, em todas as abas */}
-      {menu}
+      {/* Setinha no topo de tudo: esconde o menu e deixa só as letras (ou mostra de volta) */}
+      {KeyboardBridge.canHideMenu && <MenuToggle hidden={menuHidden} onPress={toggleMenu} />}
+      {/* Menu com os botões do sistema no topo, em todas as abas (some com a setinha) */}
+      {!menuHidden && <View onLayout={e => onMenuLayout(e.nativeEvent.layout.height)}>{menu}</View>}
 
       {/* Área de conteúdo: teclado de letras ou área de vendas (desce com a gaveta) */}
       <Animated.View style={[styles.content, { transform: [{ translateY: keyboardSize.offset }] }]}>

@@ -113,6 +113,8 @@ class CustomKeyboardService : InputMethodService() {
         /** Tamanho intermediário (Atalhos): metade da tela, nunca menor que o normal + 90 dp. */
         private const val TALL_SCREEN_FRACTION = 0.5f
         private const val TALL_EXTRA_DP = 90
+        /** O menor teclado possível (só as letras, com o menu escondido e teclas pequenas). */
+        private const val MIN_KEYBOARD_DP = 150f
         /** Tradução: o normal + a faixa da tradução (idiomas, texto e prévia), nada além. */
         private const val TRANSLATE_EXTRA_DP = 104
 
@@ -1014,10 +1016,34 @@ class CustomKeyboardService : InputMethodService() {
         return true
     }
 
-    /** Altura do teclado de letras em pé, com o tamanho das teclas escolhido. */
+    /**
+     * Ajuste do topo do teclado, em dp (pedido pelo JS): a faixa da setinha que esconde o
+     * menu (+) e, com o menu escondido, menos a altura dele (-). Gravado para o teclado já
+     * abrir no tamanho certo, sem pular.
+     */
+    private var topAdjustDp: Float = Float.NaN
+
+    private fun topAdjust(): Float {
+        if (topAdjustDp.isNaN()) {
+            topAdjustDp = getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).getFloat("topAdjustDp", 0f)
+        }
+        return topAdjustDp
+    }
+
+    fun setTopAdjust(dp: Float): Boolean {
+        val value = dp.coerceIn(-240f, 80f)
+        if (value == topAdjust()) return true
+        topAdjustDp = value
+        getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).edit().putFloat("topAdjustDp", value).apply()
+        rootContainer?.targetHeightPx = keyboardHeightPx()
+        return true
+    }
+
+    /** Altura do teclado de letras em pé, com o tamanho das teclas escolhido e o ajuste do topo. */
     private fun portraitHeightPx(): Int {
         val tablet = if (resources.configuration.smallestScreenWidthDp >= 600) TABLET_EXTRA_DP else 0
-        return ((KEYBOARD_HEIGHT_DP + tablet + keySizeExtra()) * resources.displayMetrics.density).toInt()
+        val dp = (KEYBOARD_HEIGHT_DP + tablet + keySizeExtra() + topAdjust()).coerceAtLeast(MIN_KEYBOARD_DP)
+        return (dp * resources.displayMetrics.density).toInt()
     }
 
     /** Vibração (0 nenhuma, 1 fraca, 2 média, 3 forte) e som de uma tecla ("" = sem som). */
@@ -1138,9 +1164,10 @@ class CustomKeyboardService : InputMethodService() {
         if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
             return portraitPx
         }
-        val minPx = (MIN_LANDSCAPE_HEIGHT_DP * metrics.density).toInt()
-        // Tamanho das teclas: deitado, metade do acréscimo (a tela é baixa)
-        val extraPx = (keySizeExtra() * 0.5f * metrics.density).toInt()
+        // Menu escondido (ajuste do topo negativo): deitado, o mínimo também desce
+        val minPx = ((MIN_LANDSCAPE_HEIGHT_DP + minOf(topAdjust(), 0f)).coerceAtLeast(MIN_KEYBOARD_DP) * metrics.density).toInt()
+        // Tamanho das teclas: deitado, metade do acréscimo (a tela é baixa); o ajuste do topo inteiro
+        val extraPx = ((keySizeExtra() * 0.5f + topAdjust()) * metrics.density).toInt()
         val fractionPx = (metrics.heightPixels * LANDSCAPE_SCREEN_FRACTION).toInt() + extraPx
         val capPx = minOf(portraitPx, (metrics.heightPixels * LANDSCAPE_MAX_FRACTION).toInt())
         return fractionPx.coerceIn(minPx, maxOf(minPx, capPx))

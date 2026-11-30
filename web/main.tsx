@@ -112,6 +112,9 @@ function Chat({ visible }: { visible: boolean }) {
   /** Tamanho do teclado pedido pelo KEYCON: normal, intermediário (Atalhos) ou tela grande. */
   const [heightMode, setHeightMode] = useState<'normal' | 'tall' | 'expanded' | 'translate'>('normal');
   useEffect(() => WebKeyboardHost.onExpandedChange(setHeightMode), []);
+  /** Ajuste do topo do teclado (setinha e menu escondido), como no celular. */
+  const [topAdjust, setTopAdjust] = useState(0);
+  useEffect(() => WebKeyboardHost.onTopAdjust(setTopAdjust), []);
   /** Altura exata pedida pelo teclado (barrinha de puxar, tradução que cresce); 0 = a do modo. */
   const [customHeight, setCustomHeight] = useState(0);
   const keyboardRef = useRef<HTMLDivElement>(null);
@@ -123,10 +126,10 @@ function Chat({ visible }: { visible: boolean }) {
   }, []);
   useEffect(() => WebKeyboardHost.onCustomHeight(setCustomHeight, keyboardHeights), [keyboardHeights]);
   const customStyle = useMemo(() => {
-    if (!customHeight) return undefined;
     const { normal, max } = keyboardHeights();
+    if (!customHeight) return heightMode === 'normal' && topAdjust ? { height: normal + topAdjust } : undefined;
     return { height: Math.min(Math.max(customHeight, normal), max) };
-  }, [customHeight, keyboardHeights]);
+  }, [customHeight, keyboardHeights, heightMode, topAdjust]);
   const draftRef = useRef('');
   const caret = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
