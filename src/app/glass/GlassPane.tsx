@@ -12,14 +12,13 @@
  * tem canvas. Ela só diz à cena onde está, e a GPU desenha o vidro por cima das telas,
  * deformando o que passa por baixo (LiquidGlassView.kt).
  */
-import React, { memo, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PixelRatio, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { LiquidSheen } from '../../keyboard/components/Glass';
 import { GlassSceneContext } from './GlassScene';
-import type { Frame, GlassSceneValue } from './GlassScene';
-import { useSettledBackgroundFrame } from './backgroundClock';
+import type { Frame } from './GlassScene';
 import { glassProfile } from './liquidGlassSksl';
 import { glassTint } from './palette';
 
@@ -150,7 +149,7 @@ export function GlassPane({
     );
   }
 
-  const { Canvas, Fill, Shader } = scene.gl.skia;
+  const { Canvas, Fill, ImageShader, Shader } = scene.gl.skia;
   let canvas: ReactNode = null;
   if (box && !native) {
     const left = box.x - scene.frame.x;
@@ -175,16 +174,27 @@ export function GlassPane({
       <View
         pointerEvents="none"
         style={{ position: 'absolute', left: -MARGIN, top: -MARGIN, width: box.width + MARGIN * 2, height: box.height + MARGIN * 2 }}>
-        {scene.background && scene.gl.glassBackground ? (
-          // O plano de fundo animado: só este canvas acompanha os quadros do fundo
-          <BackgroundGlass gl={scene.gl} effect={scene.gl.glassBackground} uniforms={{ ...scene.background, ...uniforms }} />
-        ) : (
-          <Canvas style={{ flex: 1 }}>
-            <Fill>
+        <Canvas style={{ flex: 1 }}>
+          <Fill>
+            {scene.backdropImage && scene.gl.glassImage && scene.backdropRect ? (
+              // A imagem do fundo no lugar dela (com a sobra das bordas), em coordenadas deste canvas
+              <Shader source={scene.gl.glassImage} uniforms={uniforms}>
+                <ImageShader
+                  image={scene.backdropImage}
+                  fit="cover"
+                  rect={{
+                    x: scene.backdropRect.x - (left - MARGIN),
+                    y: scene.backdropRect.y - (top - MARGIN),
+                    width: scene.backdropRect.width,
+                    height: scene.backdropRect.height,
+                  }}
+                />
+              </Shader>
+            ) : (
               <Shader source={scene.gl.glass} uniforms={uniforms} />
-            </Fill>
-          </Canvas>
-        )}
+            )}
+          </Fill>
+        </Canvas>
       </View>
     );
   }
@@ -200,23 +210,3 @@ export function GlassPane({
     </View>
   );
 }
-
-type GlassSkia = NonNullable<GlassSceneValue>['gl'];
-
-/**
- * O vidro sobre o fundo animado. Só redesenha quando o fundo PARA: redesenhar o vidro a
- * cada quadro (refração pesada, na thread principal do Android) travava o app na 1.0.85.
- */
-const BackgroundGlass = memo(
-  ({ gl, effect, uniforms }: { gl: GlassSkia; effect: NonNullable<GlassSkia['glassBackground']>; uniforms: Record<string, number | number[]> }) => {
-    const { time, touch } = useSettledBackgroundFrame();
-    const { Canvas, Fill, Shader } = gl.skia;
-    return (
-      <Canvas style={{ flex: 1 }}>
-        <Fill>
-          <Shader source={effect} uniforms={{ ...uniforms, uTime: time, uTouch: touch }} />
-        </Fill>
-      </Canvas>
-    );
-  },
-);

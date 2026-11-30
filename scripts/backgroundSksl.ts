@@ -1,17 +1,10 @@
 /**
- * Planos de fundo do app, desenhados pela GPU (SkSL): 6 desenhos vetoriais da marca, com
- * fundo de cor sólida (sem degradê), que se movem devagar e reagem ao toque.
+ * Os 6 desenhos vetoriais dos planos de fundo (SkSL), com fundo de cor sólida. Usados só
+ * por scripts/render_backgrounds.ts para gerar as imagens: no app o fundo é a imagem, que
+ * desliza devagar com animação nativa (desenhar o shader no app a cada quadro travava).
  *
- * A mesma função `background(p)` desenha o fundo atrás das telas (BACKGROUND_SKSL) e é o
- * que o vidro refrata (glassOverBackground em liquidGlassSksl.ts). Assim o vidro mostra
- * exatamente o fundo em movimento, sem imagem e sem ler a tela.
- *
- * Leve: só contas simples (sem seno no ruído), e o app só anima enquanto a pessoa mexe
- * (ver backgroundClock.ts). scripts/render_backgrounds.ts gera, com este mesmo código, as
- * imagens paradas da web e das miniaturas.
- *
- * Uniforms: uScene (tamanho da cena, pt), uTime (s), uTouch (x, y, força 0–1), uDesign
- * (0–5), uDark (1 escuro), cores uBase (fundo), uInk (traço neutro), uCoral, uDusk.
+ * Uniforms: uScene (pt), uTime (s), uTouch (x, y, força), uDesign (0–5), uDark, cores uBase,
+ * uInk, uCoral, uDusk.
  */
 
 export const BACKGROUND_FUNCS = `

@@ -1,15 +1,14 @@
 /**
- * Quadros parados dos planos de fundo do app (6 desenhos × escuro e claro), feitos com o
- * MESMO shader que anima o fundo no celular (src/app/glass/backgroundSksl.ts). Saem em
- * JPEG em src/assets/backgrounds/ e servem para as miniaturas de Ajustes › Aparência, a
- * versão web e as telas de login/ativação.
+ * Planos de fundo do app (6 desenhos × escuro e claro): desenhados pelo shader vetorial de
+ * scripts/backgroundSksl.ts e salvos em JPEG em src/assets/backgrounds/, um pouco maiores
+ * que a tela (o app desliza a imagem devagar, ver src/app/glass/MovingBackground.tsx).
  *
  * Uso: npx tsx scripts/render_backgrounds.ts   (demora alguns minutos: o Skia daqui
  * desenha na CPU; no celular quem desenha é a GPU)
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { BACKGROUND_SKSL } from '../src/app/glass/backgroundSksl';
+import { BACKGROUND_SKSL } from './backgroundSksl';
 
 // Os mesmos do app (src/app/backgrounds.ts; aquele arquivo importa as imagens e não roda aqui)
 type BackgroundScheme = 'dark' | 'light';
@@ -22,9 +21,12 @@ const BACKGROUNDS = ['fios', 'ondas', 'facetas', 'teclas', 'contornos', 'orbitas
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const CanvasKitInit = require('canvaskit-wasm/bin/full/canvaskit.js');
 
-/** Tamanho da cena em pt (um celular comum) e a escala da imagem (pixels por pt). */
-const SCENE = { width: 390, height: 866 };
-const SCALE = 2.5;
+/**
+ * Tamanho em pt: um celular comum (390 × 866) com 12% a mais (o fundo desliza devagar
+ * no app e precisa de sobra nas bordas). SCALE: pixels por pt.
+ */
+const SCENE = { width: 436, height: 970 };
+const SCALE = 2.4;
 /** Um instante da animação com o desenho bem distribuído. */
 const TIME = 6;
 const OUT = path.resolve(__dirname, '../src/assets/backgrounds');

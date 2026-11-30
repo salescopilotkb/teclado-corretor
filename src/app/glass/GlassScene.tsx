@@ -13,14 +13,14 @@
  * Fora da paleta de vidro, ou sem o Skia, fica a Aurora em SVG de antes e as peças
  * usam o vidro desenhado (LiquidSheen).
  */
-import React, { createContext, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent, StyleProp, ViewStyle } from 'react-native';
-import { backgroundImageSource, backgroundUniforms, useBackground } from '../backgrounds';
+import { backgroundImageSource, useBackground } from '../backgrounds';
 import { useColors } from '../../keyboard/theme';
 import { useLiteMode } from '../../keyboard/hooks/useLiteMode';
-import { backgroundTouch, setBackgroundAnimation, useBackgroundFrame } from './backgroundClock';
+import { BACKGROUND_OVERSCAN, backgroundParallax, MovingBackground } from './MovingBackground';
 import { LiquidGlassNativeView } from './nativeGlass';
 import type { NativeGlassShape } from './nativeGlass';
 import { glassAurora } from './palette';
@@ -44,12 +44,13 @@ export interface GlassSceneValue {
   nativeGlass: boolean;
   /** Põe (ou tira, com null) uma peça flutuante no vidro nativo. `order`: as de cima por último. */
   setShape: (id: string, shape: (NativeGlassShape & { order: number }) | null) => void;
-  /**
-   * Uniforms fixos do plano de fundo animado (desenho, cores, tamanho da cena): o vidro do
-   * Skia refrata o mesmo fundo (o tempo e o toque vêm de backgroundClock). null: aurora.
-   */
-  background: Record<string, number | number[]> | null;
+  /** A imagem do plano de fundo, para o vidro do Skia refratar (null enquanto carrega: aurora). */
+  backdropImage: SkImage | null;
+  /** Onde a imagem do fundo fica (com a sobra das bordas), em coordenadas da cena. */
+  backdropRect: Frame | null;
 }
+
+type SkImage = import('@shopify/react-native-skia').SkImage;
 
 export const GlassSceneContext = createContext<GlassSceneValue | null>(null);
 
@@ -68,11 +69,29 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
   const [frame, setFrame] = useState<Frame | null>(null);
   const [shapes, setShapes] = useState<Record<string, OrderedShape>>({});
   const NativeGlass = gl ? LiquidGlassNativeView : null;
-  // Plano de fundo escolhido (Ajustes › Aparência): desenhado e animado pela GPU
+  // Plano de fundo escolhido (Ajustes › Aparência): a imagem que desliza devagar
   const background = useBackground(colors.scheme);
   // Modo leve (celular fraco, economia de bateria): o fundo fica parado
   const lite = useLiteMode();
-  useEffect(() => setBackgroundAnimation(!lite), [lite]);
+  // A mesma imagem para o vidro do Skia refratar (ícones de vidro)
+  const [backdropImage, setBackdropImage] = useState<SkImage | null>(null);
+  useEffect(() => {
+    if (!gl?.glassImage) return;
+    let alive = true;
+    const uri = Image.resolveAssetSource(backgroundImageSource(background.source) as never)?.uri;
+    if (!uri) return;
+    gl.skia.Skia.Data.fromURI(uri)
+      .then(data => {
+        const image = gl.skia.Skia.Image.MakeImageFromEncoded(data);
+        if (alive) setBackdropImage(image);
+      })
+      .catch(() => {
+        if (alive) setBackdropImage(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [gl, background.source]);
 
   const measure = useCallback(() => {
     ref.current?.measureInWindow((x, y, width, height) => {
@@ -107,26 +126,35 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
     };
   }, [colors, frame]);
 
-  const bgUniforms = useMemo(
-    () => (gl?.background && gl.glassBackground && frame ? backgroundUniforms(colors.scheme, background.id, frame) : null),
-    [gl, frame, colors.scheme, background.id],
+  // A imagem do fundo ocupa a cena mais a sobra das bordas (ver MovingBackground)
+  const backdropRect = useMemo(
+    () =>
+      frame
+        ? {
+            x: -frame.width * BACKGROUND_OVERSCAN,
+            y: -frame.height * BACKGROUND_OVERSCAN,
+            width: frame.width * (1 + 2 * BACKGROUND_OVERSCAN),
+            height: frame.height * (1 + 2 * BACKGROUND_OVERSCAN),
+          }
+        : null,
+    [frame],
   );
 
   const value = useMemo(
-    () => (gl && frame && aurora ? { frame, aurora, gl, nativeGlass: !!NativeGlass, setShape, background: bgUniforms } : null),
-    [gl, frame, aurora, NativeGlass, setShape, bgUniforms],
+    () => (gl && frame && aurora ? { frame, aurora, gl, nativeGlass: !!NativeGlass, setShape, backdropImage, backdropRect } : null),
+    [gl, frame, aurora, NativeGlass, setShape, backdropImage, backdropRect],
   );
 
-  // Toques em qualquer lugar da tela: o fundo reage ao dedo (sem pegar o toque para si)
-  const touchAt = (e: GestureResponderEvent) => [e.nativeEvent.pageX - (frame?.x ?? 0), e.nativeEvent.pageY - (frame?.y ?? 0)] as const;
-  const touchHandlers = bgUniforms
-    ? {
-        onTouchStart: (e: GestureResponderEvent) => backgroundTouch.start(...touchAt(e)),
-        onTouchMove: (e: GestureResponderEvent) => backgroundTouch.move(...touchAt(e)),
-        onTouchEnd: () => backgroundTouch.end(),
-        onTouchCancel: () => backgroundTouch.end(),
-      }
-    : {};
+  // Toques em qualquer lugar da tela: o fundo se inclina para o dedo (sem pegar o toque)
+  const touchAt = (e: GestureResponderEvent) => {
+    if (lite || !frame) return;
+    backgroundParallax.toward(e.nativeEvent.pageX - frame.x, e.nativeEvent.pageY - frame.y, frame.width, frame.height);
+  };
+  const touchHandlers = {
+    onTouchStart: touchAt,
+    onTouchEnd: () => backgroundParallax.release(),
+    onTouchCancel: () => backgroundParallax.release(),
+  };
 
   // A barra (peça 0) e a bolha (peça 1), para o shader nativo
   const nativeShapes = useMemo(
@@ -137,12 +165,10 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
     [shapes],
   );
 
-  const picture = (
-    <Image source={backgroundImageSource(background.source)} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} />
-  );
+  const picture = <MovingBackground source={background.source} still={lite} />;
   if (!gl) {
     return (
-      <View style={style}>
+      <View style={style} {...touchHandlers}>
         {picture}
         {children}
         {overlay ? (
@@ -153,11 +179,10 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
       </View>
     );
   }
-  // O plano de fundo atrás de tudo (no Android 13+, dentro da View do vidro nativo):
-  // animado pela GPU; a imagem parada enquanto a cena mede o tamanho
+  // O plano de fundo atrás de tudo (no Android 13+, dentro da View do vidro nativo)
   const backdrop = (
     <View ref={ref} collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={measure}>
-      {bgUniforms && gl.background ? <AnimatedBackground gl={gl} uniforms={bgUniforms} /> : picture}
+      {picture}
     </View>
   );
   return (
@@ -184,29 +209,5 @@ export function GlassScene({ style, children, overlay }: { style?: StyleProp<Vie
     </View>
   );
 }
-
-/**
- * O fundo animado: só este canvas redesenha a cada quadro (o resto das telas e as peças
- * de vidro não), em meia resolução. Parado (sem toque por alguns segundos), não redesenha.
- */
-const AnimatedBackground = memo(({ gl, uniforms }: { gl: GlassSkia; uniforms: Record<string, number | number[]> }) => {
-  const { time, touch } = useBackgroundFrame();
-  const { Canvas, Fill, Group, Shader } = gl.skia;
-  const [width, height] = uniforms.uScene as number[];
-  // Meia resolução (4× menos pixels para a GPU) e ampliado: o desenho é liso, não perde
-  return (
-    <View
-      pointerEvents="none"
-      style={{ position: 'absolute', left: width / 4, top: height / 4, width: width / 2, height: height / 2, transform: [{ scale: 2 }] }}>
-      <Canvas style={StyleSheet.absoluteFill}>
-        <Group transform={[{ scale: 0.5 }]}>
-          <Fill>
-            <Shader source={gl.background!} uniforms={{ ...uniforms, uTime: time, uTouch: touch }} />
-          </Fill>
-        </Group>
-      </Canvas>
-    </View>
-  );
-});
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });

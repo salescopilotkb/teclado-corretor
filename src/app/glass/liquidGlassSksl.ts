@@ -1,5 +1,3 @@
-import { BACKGROUND_FUNCS } from './backgroundSksl';
-
 /**
  * Liquid glass em SkSL (shaders do Skia), adaptado do componente <liquid-glass> de
  * zerowing — https://github.com/MuhammadaliMS/liquid-glass (MIT © zerowing), v1.1.1:
@@ -259,16 +257,24 @@ half4 main(float2 fragCoord) {
 `;
 
 /**
- * O mesmo vidro sobre o PLANO DE FUNDO animado do app (backgroundSksl.ts): no lugar da
- * aurora, o vidro refrata `background(p)`, a mesma função que desenha o fundo atrás das
- * telas, no mesmo instante (uTime) e com o mesmo toque (uTouch). Fosco: média de cinco pontos.
+ * O mesmo vidro sobre o PLANO DE FUNDO do app (imagem, src/app/backgrounds.ts): a imagem
+ * entra como `uBackdrop`, já posicionada em coordenadas do canvas da peça (ImageShader
+ * "cover", igual à imagem atrás das telas). Ler uma imagem é barato: o shader fica do
+ * tamanho do da aurora (o vidro sobre o fundo animado em SkSL, da 1.0.85, era grande
+ * demais e o Android levava segundos para compilá-lo na thread principal).
  */
-const BACKGROUND_SCENE = `
+const IMAGE_SCENE = `
+uniform shader uBackdrop;  // a imagem de fundo, em coordenadas do canvas da peça
+
+float3 backdropAt(float2 pixel) {
+  return float3(uBackdrop.eval(pixel - uOrigin).rgb);
+}
+
 float3 sceneColor(float2 pixel, float frost) {
-  float3 c = background(pixel);
+  float3 c = backdropAt(pixel);
   if (frost > 0.01) {
     float r = 2.0 + frost * 10.0;
-    c = (c + background(pixel + float2(r, 0.0)) + background(pixel - float2(r, 0.0)) + background(pixel + float2(0.0, r)) + background(pixel - float2(0.0, r))) * 0.2;
+    c = (c + backdropAt(pixel + float2(r, 0.0)) + backdropAt(pixel - float2(r, 0.0)) + backdropAt(pixel + float2(0.0, r)) + backdropAt(pixel - float2(0.0, r))) * 0.2;
   }
   return pow(clamp(c, 0.0, 1.0), float3(2.2));
 }
@@ -276,12 +282,11 @@ float3 sceneColor(float2 pixel, float frost) {
 
 const SCENE_COLOR = /float3 sceneColor\(float2 pixel, float frost\) \{[\s\S]*?\n\}\n/;
 
-// O corpo do vidro (sem a aurora e sem o sceneColor dela) sobre as funções do fundo
-export const GLASS_BACKGROUND_SKSL =
-  BACKGROUND_FUNCS +
-  GLASS_SKSL.slice(AURORA.length + 1)
-    .replace(SCENE_COLOR, '')
-    .replace('uniform float uDpr;       // pixels por ponto (borda sem serrilhado)\n', m => m + BACKGROUND_SCENE);
+// Tira o sceneColor da aurora e põe o da imagem logo depois dos uniforms da peça
+export const GLASS_IMAGE_SKSL = GLASS_SKSL.replace(SCENE_COLOR, '').replace(
+  'uniform float uDpr;       // pixels por ponto (borda sem serrilhado)\n',
+  m => m + IMAGE_SCENE,
+);
 
 /** Espessura, arredondamento e domo de uma peça (as mesmas contas do original). */
 export function glassProfile(width: number, height: number, opts: { depth?: number; dome?: number; ior?: number } = {}) {
