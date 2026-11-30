@@ -24,7 +24,7 @@ export function GlassPane({
   chroma = 0.008,
   pressed,
   sheenStrength,
-  backdrop,
+  floating,
   children,
   testID,
 }: GlassPaneProps) {
@@ -54,7 +54,7 @@ export function GlassPane({
   }, [glass, tint, tintStrength, frost, depth, dome, shadow, chroma]);
   // Peça que flutua sobre o conteúdo (barra de baixo): o WebGL não lê a página,
   // então o que passa por baixo fica desfocado pelo CSS
-  const blurBehind = backdrop !== undefined;
+  const blurBehind = !!floating;
 
   if (!glass) {
     return (

@@ -30,7 +30,6 @@ import { makeStyles, onCoralText, radius, spacing, ThemeProvider, useColors } fr
 import { Aurora } from '../keyboard/components/Glass';
 import { GlassScene } from './glass/GlassScene';
 import { LiquidTabBar } from './components/LiquidTabBar';
-import { useContentBackdrop } from './glass/ContentBackdrop';
 import { ProfilePhoto } from './components/ProfilePhoto';
 import { flushPendingAvatar } from '../profile/avatar';
 import { t } from '../i18n';
@@ -47,7 +46,6 @@ import type { AccountSection } from './screens/ProfileSettingsScreen';
 import { AgendaScreen } from './screens/AgendaScreen';
 import { ClientsScreen } from './screens/ClientsScreen';
 import { FilesManagerScreen } from './screens/FilesManagerScreen';
-import { LockerFrame } from './components/LockerFrame';
 import { TutorialScreen } from './screens/TutorialScreen';
 import { KeyboardActivationScreen } from './screens/KeyboardActivationScreen';
 import { isKeyboardReadyNow } from './screens/KeyboardSetupScreen';
@@ -104,8 +102,6 @@ export default function App() {
 function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) => void }) {
   const colors = useColors();
   const styles = useStyles();
-  // Fotos do conteúdo para a barra de vidro deformar o que passa por baixo dela
-  const backdrop = useContentBackdrop();
   const barStyle = colors.scheme === 'dark' ? 'light-content' : 'dark-content';
   // Android 15+: o app fica entre as barras do sistema; a cor atrás delas segue o tema
   useEffect(() => {
@@ -374,11 +370,56 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
     );
   }
 
-  // Cena do liquid glass: a aurora atrás de tudo; os ícones do Início e a barra de
-  // baixo refratam o pedaço dela que fica atrás de cada um (Skia no celular,
-  // <liquid-glass> na web)
+  // Cena do liquid glass: a aurora atrás de tudo; os ícones do Início refratam o pedaço
+  // dela que fica atrás de cada um (Skia no celular, <liquid-glass> na web). A barra de
+  // baixo é o `overlay`: flutua por cima das telas e, no Android 13+, a GPU deforma o que
+  // rola por trás dela (vidro nativo, LiquidGlassView.kt)
   return (
-    <GlassScene key={language} style={styles.root}>
+    <GlassScene
+      key={language}
+      style={styles.root}
+      overlay={
+        <SafeAreaView style={styles.overlay} pointerEvents="box-none">
+          {/* Barra de baixo em liquid glass, por cima das telas: o Início (fixo no começo), os
+              ícones escolhidos pela pessoa e Ajustes (fixo no fim), lado a lado; a bolha de vidro
+              escorre até o item tocado. Segurar um ícone abre "Personalizar a barra". */}
+          <LiquidTabBar
+            items={[
+              {
+                key: 'home',
+                testID: 'dock-home',
+                label: t('Início'),
+                icon: 'casa',
+                tint: c => c.primary,
+                active: isOpen('home'),
+                onPress: () => openTab('home'),
+                onLongPress: () => openTab('home', 'root', 'dock'),
+              },
+              ...dockApps.map(app => ({
+                key: app.id,
+                testID: `dock-${app.id}`,
+                label: app.label,
+                icon: app.icon,
+                tint: app.tint,
+                active: isOpen(app.id),
+                onPress: () => openApp(app.id),
+                onLongPress: () => openTab('home', 'root', 'dock'),
+              })),
+              // Ajustes: sempre o último
+              ...[homeApp(DOCK_LAST)].map(app => ({
+                key: app.id,
+                testID: `dock-${app.id}`,
+                label: app.label,
+                icon: app.icon,
+                tint: app.tint,
+                active: isOpen(app.id),
+                onPress: () => openApp(app.id),
+                onLongPress: () => openTab('home', 'root', 'dock'),
+              })),
+            ]}
+          />
+        </SafeAreaView>
+      }>
     <SafeAreaView style={styles.fill}>
       <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
 
@@ -396,7 +437,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       {/* Área da Tela Ativa: vai até o fim da tela; a barra de baixo flutua por cima
           e o que rola por trás dela aparece deformado no vidro */}
       <View style={styles.screenBody}>
-      <View ref={backdrop.ref} collapsable={false} style={styles.fill} {...backdrop.handlers}>
         {planScreen === 'plans' && <PlansScreen onBack={() => setPlanScreen(null)} />}
         {planScreen === 'keep' && <KeepFilesScreen onBack={() => setPlanScreen(null)} />}
         {planScreen === 'company' && <CompanyScreen onBack={() => setPlanScreen(null)} />}
@@ -444,9 +484,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
         )}
         {/* Locker: dentro do app, no mesmo fundo das outras telas */}
         {currentTab === 'files' && (
-          <LockerFrame>
-            <FilesManagerScreen key={tabVisit} />
-          </LockerFrame>
+          <FilesManagerScreen key={tabVisit} />
         )}
         {currentTab === 'agenda' && !plan.limits.agenda && <PlanLocked feature="agenda" />}
         {currentTab === 'agenda' && plan.limits.agenda && <AgendaScreen key={`${tabVisit}-${scheduleClientId ?? ''}`} presetClientId={scheduleClientId} />}
@@ -467,49 +505,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
           />
         )}
         </View>
-      </View>
-
-      {/* Barra de baixo em liquid glass, por cima das telas: o Início (fixo no começo), os
-          ícones escolhidos pela pessoa e Ajustes (fixo no fim), lado a lado; a bolha de vidro
-          escorre até o item tocado. Segurar um ícone abre "Personalizar a barra". */}
-      <View style={styles.tabBarDock} pointerEvents="box-none">
-      <LiquidTabBar
-        backdrop={backdrop.shot}
-        items={[
-          {
-            key: 'home',
-            testID: 'dock-home',
-            label: t('Início'),
-            icon: 'casa',
-            tint: c => c.primary,
-            active: isOpen('home'),
-            onPress: () => openTab('home'),
-            onLongPress: () => openTab('home', 'root', 'dock'),
-          },
-          ...dockApps.map(app => ({
-            key: app.id,
-            testID: `dock-${app.id}`,
-            label: app.label,
-            icon: app.icon,
-            tint: app.tint,
-            active: isOpen(app.id),
-            onPress: () => openApp(app.id),
-            onLongPress: () => openTab('home', 'root', 'dock'),
-          })),
-          // Ajustes: sempre o último
-          ...[homeApp(DOCK_LAST)].map(app => ({
-            key: app.id,
-            testID: `dock-${app.id}`,
-            label: app.label,
-            icon: app.icon,
-            tint: app.tint,
-            active: isOpen(app.id),
-            onPress: () => openApp(app.id),
-            onLongPress: () => openTab('home', 'root', 'dock'),
-          })),
-        ]}
-      />
-      </View>
       </View>
 
       {/* Primeiro acesso no plano grátis: oferta do teste de 7 dias do Plus (uma vez por conta) */}
@@ -554,10 +549,8 @@ const useStyles = makeStyles(colors => ({
     flex: 1,
   },
   /** A barra flutua no pé da tela, por cima do conteúdo. */
-  tabBarDock: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+  overlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
   },
 }));

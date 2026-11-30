@@ -134,7 +134,8 @@ function paintBackdrop(el: Host, a: GlassAurora, attempt = 0) {
   el.setAttribute('backdrop', auroraImage(el, a, width, height));
 }
 
-export function GlassScene({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+/** `overlay`: peças por cima das telas (a barra de baixo), dentro da cena para virarem vidro. */
+export function GlassScene({ style, children, overlay }: { style?: StyleProp<ViewStyle>; children: ReactNode; overlay?: ReactNode }) {
   const colors = useColors();
   const aurora = glassAurora(colors);
   const auroraKey = aurora.css;
@@ -149,11 +150,17 @@ export function GlassScene({ style, children }: { style?: StyleProp<ViewStyle>; 
     [auroraKey],
   );
 
+  const layer = overlay ? (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {overlay}
+    </View>
+  ) : null;
   if (!colors.glass) {
     return (
       <View style={style}>
         <Aurora />
         {children}
+        {layer}
       </View>
     );
   }
@@ -170,6 +177,7 @@ export function GlassScene({ style, children }: { style?: StyleProp<ViewStyle>; 
         // O conteúdo segue o layout do React Native (flex em coluna)
         display: 'flex',
         flexDirection: 'column',
+        position: 'relative',
         flex: flat.flex ?? 1,
         minHeight: 0,
         background: colors.canvas,
@@ -177,5 +185,6 @@ export function GlassScene({ style, children }: { style?: StyleProp<ViewStyle>; 
       },
     },
     children,
+    layer,
   );
 }

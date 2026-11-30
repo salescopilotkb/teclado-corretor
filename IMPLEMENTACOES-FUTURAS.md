@@ -139,3 +139,20 @@ continua abrindo (`locker-public` trata `link` e `public` igual).
 pastas `public` do dono; escolha do nome da vitrine; a opção "Pública" de volta no app
 (`FilesManagerScreen.tsx`, `VISIBILITY_OPTIONS`) e no Locker web (`ShareDialog.tsx`, `OPTIONS`);
 botão "Copiar link da vitrine".
+
+## 6. Barra de baixo: vidro que deforma o conteúdo no iPhone
+
+**Como está.** No Android 13+ a barra de baixo deforma de verdade o que rola por trás
+dela: a View nativa `KeyconLiquidGlass` (`android/.../glass/LiquidGlassView.kt`) envolve o
+fundo e as telas, e um `RenderEffect` com o shader AGSL (`LiquidGlassShader.kt`) desenha a
+barra e a bolha pela GPU, lendo a tela a cada quadro, sem fotos e sem JavaScript por quadro.
+No Android 12 ou antes e no iPhone, a barra flutua por cima das telas com o vidro do Skia,
+que refrata só a aurora (o conteúdo fica escondido atrás dela).
+
+**Não fazer de novo.** Fotos da tela com o `makeImageFromView` do Skia (1.0.83): no Android
+fechava o app em ~5 s (redesenha a tela na thread principal, pisca preto nos canvas do Skia e
+trava até 5 s com `SurfaceView`).
+
+**Para fazer.** iPhone: o vidro nativo do iOS 26 (`UIGlassEffect`, exige Xcode 26 no CI) numa
+View nativa com o mesmo nome (`KeyconLiquidGlass`) ou, antes do iOS 26, um
+`UIVisualEffectView` desfocando o conteúdo.

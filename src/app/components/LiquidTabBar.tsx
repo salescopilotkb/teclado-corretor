@@ -17,7 +17,6 @@ import { glassBorder, makeStyles, spacing } from '../../keyboard/theme';
 import type { Palette } from '../../keyboard/theme';
 import { GlassPane } from '../glass/GlassPane';
 import type { Frame } from '../glass/GlassScene';
-import type { ContentShot } from '../glass/ContentBackdrop';
 
 export interface TabBarItem {
   key: string;
@@ -113,7 +112,7 @@ function useLiquidEdges(target: Slot | null) {
   return edges;
 }
 
-const LiquidBubble = memo(({ slot, origin, backdrop }: { slot: Slot | null; origin: { x: number; y: number } | null; backdrop?: ContentShot | null }) => {
+const LiquidBubble = memo(({ slot, origin }: { slot: Slot | null; origin: { x: number; y: number } | null }) => {
   const styles = useStyles();
   const edges = useLiquidEdges(slot);
   if (!slot || !edges) return null;
@@ -137,7 +136,8 @@ const LiquidBubble = memo(({ slot, origin, backdrop }: { slot: Slot | null; orig
       shadow={0.45}
       pressed={stretch > 0.02}
       windowBox={windowBox}
-      backdrop={backdrop}
+      floating
+      order={1}
       style={[styles.bubble, { left: edges.left, top, width, height }]}
       fallbackStyle={styles.bubbleFallback}
       sheenStrength={0.7}
@@ -146,10 +146,10 @@ const LiquidBubble = memo(({ slot, origin, backdrop }: { slot: Slot | null; orig
 });
 
 /**
- * `backdrop`: a foto do conteúdo que passa por baixo (useContentBackdrop). A barra
- * flutua por cima das telas e o vidro deforma o que rola por trás dela.
+ * A barra flutua por cima das telas (GlassScene `overlay`). Com o vidro nativo
+ * (Android 13+), a GPU deforma o que rola por trás dela a cada quadro.
  */
-export function LiquidTabBar({ items, backdrop }: { items: TabBarItem[]; backdrop?: ContentShot | null }) {
+export function LiquidTabBar({ items }: { items: TabBarItem[] }) {
   const styles = useStyles();
   const [slots, setSlots] = useState<Record<string, Slot>>({});
   const anchor = useRef<View>(null);
@@ -184,12 +184,12 @@ export function LiquidTabBar({ items, backdrop }: { items: TabBarItem[]; backdro
       tintStrength={0}
       depth={1.2}
       chroma={0.012}
-      backdrop={backdrop}
+      floating
       style={styles.bar}
       fallbackStyle={styles.barFallback}>
       {/* Canto de cima da barra na janela: o vidro da bolha precisa da posição exata */}
       <View ref={anchor} collapsable={false} pointerEvents="none" style={styles.anchor} onLayout={measureAnchor} />
-      <LiquidBubble slot={activeSlot} origin={origin} backdrop={backdrop} />
+      <LiquidBubble slot={activeSlot} origin={origin} />
       {items.map(item => {
         return (
           <Pressable

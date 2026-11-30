@@ -7,15 +7,18 @@
  *
  * Fora de uma GlassScene com Skia, a peça usa o vidro desenhado: `fallbackStyle`
  * (fundo translúcido, borda) + LiquidSheen.
+ *
+ * Peça `floating` (a barra de baixo e a bolha) com o vidro nativo (Android 13+): não
+ * tem canvas. Ela só diz à cena onde está, e a GPU desenha o vidro por cima das telas,
+ * deformando o que passa por baixo (LiquidGlassView.kt).
  */
-import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PixelRatio, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { LiquidSheen } from '../../keyboard/components/Glass';
 import { GlassSceneContext } from './GlassScene';
 import type { Frame } from './GlassScene';
-import type { ContentShot } from './ContentBackdrop';
 import { glassProfile } from './liquidGlassSksl';
 import { glassTint } from './palette';
 
@@ -49,10 +52,12 @@ export interface GlassPaneProps {
    */
   windowBox?: Frame | null;
   /**
-   * Foto do conteúdo que passa por baixo (useContentBackdrop): o vidro deforma a tela
-   * de verdade, e não só a aurora. Na web: desfoque do CSS sobre o que está atrás.
+   * Peça que flutua por cima das telas (barra de baixo, bolha): com o vidro nativo, a GPU
+   * deforma o que passa por baixo dela. Na web: desfoque do CSS sobre o que está atrás.
    */
-  backdrop?: ContentShot | null;
+  floating?: boolean;
+  /** Entre as flutuantes, as de número maior ficam por cima (a bolha sobre a barra). */
+  order?: number;
   children?: ReactNode;
   testID?: string;
 }
@@ -74,11 +79,13 @@ export function GlassPane({
   pressed,
   sheenStrength,
   windowBox,
-  backdrop,
+  floating,
+  order = 0,
   children,
   testID,
 }: GlassPaneProps) {
   const scene = useContext(GlassSceneContext);
+  const id = useId();
   const ref = useRef<View>(null);
   const [measured, setBox] = useState<Frame | null>(null);
   const box = windowBox !== undefined ? windowBox : measured;
@@ -98,9 +105,40 @@ export function GlassPane({
   // mede de novo quando a cena muda e logo depois de montar
   useEffect(() => {
     if (!scene || windowBox !== undefined) return;
-    const id = setTimeout(measure, 120);
-    return () => clearTimeout(id);
+    const timer = setTimeout(measure, 120);
+    return () => clearTimeout(timer);
   }, [scene, measure, windowBox]);
+
+  // Vidro nativo: a peça só diz à cena onde está (em dp, a partir do canto da cena)
+  const native = !!scene?.nativeGlass && !!floating;
+  const setShape = scene?.setShape;
+  const sceneX = scene?.frame.x ?? 0;
+  const sceneY = scene?.frame.y ?? 0;
+  useEffect(() => {
+    if (!native || !setShape || !box) return;
+    const profile = glassProfile(box.width, box.height, { depth, dome });
+    setShape(id, {
+      order,
+      x: box.x - sceneX,
+      y: box.y - sceneY,
+      width: box.width,
+      height: box.height,
+      radius,
+      depth: profile.depth,
+      rounding: profile.rounding,
+      dome: profile.dome,
+      ior: profile.ior,
+      frost,
+      chroma,
+      shadow,
+      tint: glassTint(tint, tintStrength),
+      press: pressed ? 1 : 0,
+    });
+  }, [native, setShape, id, order, box, sceneX, sceneY, radius, depth, dome, frost, chroma, shadow, tint, tintStrength, pressed]);
+  useEffect(() => {
+    if (!native || !setShape) return;
+    return () => setShape(id, null);
+  }, [native, setShape, id]);
 
   if (!scene) {
     return (
@@ -111,9 +149,9 @@ export function GlassPane({
     );
   }
 
-  const { Canvas, Fill, ImageShader, Shader } = scene.gl.skia;
+  const { Canvas, Fill, Shader } = scene.gl.skia;
   let canvas: ReactNode = null;
-  if (box) {
+  if (box && !native) {
     const left = box.x - scene.frame.x;
     const top = box.y - scene.frame.y;
     const profile = glassProfile(box.width, box.height, { depth, dome });
@@ -132,35 +170,13 @@ export function GlassPane({
       uPress: pressed ? 1 : 0,
       uDpr: PixelRatio.get(),
     };
-    // Com a foto do conteúdo: o vidro refrata a tela (cards, fotos, textos) por cima da aurora
-    const content = backdrop && scene.gl.glassContent ? backdrop : null;
-    const contentLeft = content ? content.frame.x - scene.frame.x : 0;
-    const contentTop = content ? content.frame.y - scene.frame.y : 0;
     canvas = (
       <View
         pointerEvents="none"
         style={{ position: 'absolute', left: -MARGIN, top: -MARGIN, width: box.width + MARGIN * 2, height: box.height + MARGIN * 2 }}>
         <Canvas style={{ flex: 1 }}>
           <Fill>
-            {content && scene.gl.glassContent ? (
-              <Shader
-                source={scene.gl.glassContent}
-                uniforms={{ ...uniforms, uContentRect: [contentLeft, contentTop, content.frame.width, content.frame.height] }}>
-                {/* A foto no lugar exato do conteúdo, em coordenadas deste canvas */}
-                <ImageShader
-                  image={content.image}
-                  fit="fill"
-                  rect={{
-                    x: contentLeft - (left - MARGIN),
-                    y: contentTop - (top - MARGIN),
-                    width: content.frame.width,
-                    height: content.frame.height,
-                  }}
-                />
-              </Shader>
-            ) : (
-              <Shader source={scene.gl.glass} uniforms={uniforms} />
-            )}
+            <Shader source={scene.gl.glass} uniforms={uniforms} />
           </Fill>
         </Canvas>
       </View>

@@ -181,6 +181,7 @@ export const ES: Record<string, string> = {
   "Baixando arquivo...": "Descargando archivo...",
   "Baixando {length} arquivos...": "Descargando {length} archivos...",
   "Enviando {name}": "Enviando {name}",
+  "Também no computador, em {host}, com o mesmo login.": "También en la computadora, en {host}, con el mismo inicio de sesión.",
   "Capa": "Portada",
   "Não foi possível salvar a capa. Confira a internet e tente de novo.": "No se pudo guardar la portada. Revisa tu internet e inténtalo de nuevo.",
   "Escolha uma imagem (JPG, PNG ou WebP).": "Elige una imagen (JPG, PNG o WebP).",

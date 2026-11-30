@@ -28,6 +28,7 @@ import {
   lockerSaveFile,
   lockerSaveFolder,
   onLockerChange,
+  LOCKER_WEB_URL,
   setFolderVisibility,
   uploadToLocker,
 } from '../../files/locker';
@@ -56,6 +57,7 @@ type Mode = null | 'add' | 'new-folder' | 'rename-folder' | 'move-folder';
 /** onBack: aberta de dentro de outra tela (sem ele, é a aba Arquivos do menu). */
 export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   const styles = useStyles();
+  const colors = useColors();
   const [data, setData] = useState<FilesData>(() => Repo.getFiles());
   const [folderId, setFolderId] = useState<string | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
@@ -207,7 +209,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
       {!folder && !mode && !readOnly ? <OverLimitBanner /> : null}
       {!folder && !mode && !readOnly ? <LockerUsageCard refreshKey={data} /> : null}
 
-      {/* O Locker no navegador (já logado) abre pela barra de endereço da moldura (LockerFrame) */}
+      {/* Organizar o que aparece no teclado (o aviso do Locker no computador fica no fim da tela) */}
       {!folder && !mode && !readOnly ? (
         <Button
           testID="locker-organize-keyboard"
@@ -336,6 +338,16 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           }
         />
       )}
+
+      {/* Discreto, no fim do Locker: ele também abre no computador, com o mesmo login */}
+      {!folder && !mode && plan.limits.locker ? (
+        <View style={styles.webNote} testID="locker-web-note">
+          <Icon name="globo" size={13} color={colors.textMuted} />
+          <Text style={styles.webNoteText}>
+            {t('Também no computador, em {host}, com o mesmo login.', { host: LOCKER_WEB_URL.replace(/^https?:\/\//, '') })}
+          </Text>
+        </View>
+      ) : null}
     </Page>
   );
 }
@@ -695,6 +707,8 @@ const useStyles = makeStyles(colors => ({
     backgroundColor: colors.surfaceAlt,
   },
   smallDanger: { backgroundColor: colors.dangerBg },
+  webNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: spacing.sm },
+  webNoteText: { flexShrink: 1, fontSize: 12, lineHeight: 16, color: colors.textMuted, textAlign: 'center' },
   smallText: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text },
   smallTextDanger: { color: colors.danger },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },

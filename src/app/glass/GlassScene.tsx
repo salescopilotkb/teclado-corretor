@@ -4,6 +4,12 @@
  * calcular o fundo exato que fica atrás dela. Na web o arquivo GlassScene.web.tsx
  * usa o componente <liquid-glass> original.
  *
+ * Android 13+ (nativeGlass.ts): a aurora e as telas ficam dentro da View nativa
+ * KeyconLiquidGlass, e as peças "flutuantes" (a barra de baixo e a bolha) são
+ * desenhadas pela GPU por cima delas, deformando o que passa por baixo a cada quadro.
+ * O `overlay` (a barra, com os ícones) fica por cima, FORA dessa View: os ícones não
+ * são deformados pelo próprio vidro.
+ *
  * Fora da paleta de vidro, ou sem o Skia, fica a Aurora em SVG de antes e as peças
  * usam o vidro desenhado (LiquidSheen).
  */
@@ -13,6 +19,8 @@ import { StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Aurora } from '../../keyboard/components/Glass';
 import { useColors } from '../../keyboard/theme';
+import { LiquidGlassNativeView } from './nativeGlass';
+import type { NativeGlassShape } from './nativeGlass';
 import { glassAurora } from './palette';
 import { loadGlassSkia } from './skia';
 import type { GlassSkia } from './skia';
@@ -30,6 +38,10 @@ export interface GlassSceneValue {
   /** Uniforms da aurora, iguais para o fundo e para todas as peças. */
   aurora: Record<string, number | number[]>;
   gl: GlassSkia;
+  /** Vidro nativo (Android 13+): as peças flutuantes só dizem onde estão. */
+  nativeGlass: boolean;
+  /** Põe (ou tira, com null) uma peça flutuante no vidro nativo. `order`: as de cima por último. */
+  setShape: (id: string, shape: (NativeGlassShape & { order: number }) | null) => void;
 }
 
 export const GlassSceneContext = createContext<GlassSceneValue | null>(null);
@@ -37,15 +49,33 @@ export const GlassSceneContext = createContext<GlassSceneValue | null>(null);
 const sameFrame = (a: Frame | null, b: Frame) =>
   !!a && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
 
-export function GlassScene({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+type OrderedShape = NativeGlassShape & { order: number };
+
+const sameShape = (a: OrderedShape | undefined, b: OrderedShape) =>
+  !!a && (Object.keys(b) as (keyof OrderedShape)[]).every(k => (k === 'tint' ? a.tint.join() === b.tint.join() : a[k] === b[k]));
+
+export function GlassScene({ style, children, overlay }: { style?: StyleProp<ViewStyle>; children: ReactNode; overlay?: ReactNode }) {
   const colors = useColors();
   const gl = colors.glass ? loadGlassSkia() : null;
   const ref = useRef<View>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  const [shapes, setShapes] = useState<Record<string, OrderedShape>>({});
+  const NativeGlass = gl ? LiquidGlassNativeView : null;
 
   const measure = useCallback(() => {
     ref.current?.measureInWindow((x, y, width, height) => {
       if (width > 0 && height > 0) setFrame(f => (sameFrame(f, { x, y, width, height }) ? f : { x, y, width, height }));
+    });
+  }, []);
+
+  const setShape = useCallback((id: string, shape: OrderedShape | null) => {
+    setShapes(prev => {
+      if (!shape) {
+        if (!(id in prev)) return prev;
+        const { [id]: _gone, ...rest } = prev;
+        return rest;
+      }
+      return sameShape(prev[id], shape) ? prev : { ...prev, [id]: shape };
     });
   }, []);
 
@@ -65,31 +95,70 @@ export function GlassScene({ style, children }: { style?: StyleProp<ViewStyle>; 
     };
   }, [colors, frame]);
 
-  const value = useMemo(() => (gl && frame && aurora ? { frame, aurora, gl } : null), [gl, frame, aurora]);
+  const value = useMemo(
+    () => (gl && frame && aurora ? { frame, aurora, gl, nativeGlass: !!NativeGlass, setShape } : null),
+    [gl, frame, aurora, NativeGlass, setShape],
+  );
+
+  // A barra (peça 0) e a bolha (peça 1), para o shader nativo
+  const nativeShapes = useMemo(
+    () =>
+      Object.values(shapes)
+        .sort((a, b) => a.order - b.order)
+        .map(({ order: _order, ...shape }) => shape),
+    [shapes],
+  );
 
   if (!gl) {
     return (
       <View style={style}>
         <Aurora />
         {children}
+        {overlay ? (
+          <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            {overlay}
+          </View>
+        ) : null}
       </View>
     );
   }
   const { Canvas, Fill, Shader } = gl.skia;
+  const backdrop = (
+    <View ref={ref} collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={measure}>
+      {value ? (
+        <Canvas style={StyleSheet.absoluteFill}>
+          <Fill>
+            <Shader source={gl.backdrop} uniforms={value.aurora} />
+          </Fill>
+        </Canvas>
+      ) : (
+        <Aurora />
+      )}
+    </View>
+  );
   return (
     <View style={style}>
-      <View ref={ref} collapsable={false} style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={measure}>
-        {value ? (
-          <Canvas style={StyleSheet.absoluteFill}>
-            <Fill>
-              <Shader source={gl.backdrop} uniforms={value.aurora} />
-            </Fill>
-          </Canvas>
+      <GlassSceneContext.Provider value={value}>
+        {NativeGlass ? (
+          // Aurora + telas na View nativa: o vidro flutuante é desenhado pela GPU por cima delas
+          <NativeGlass style={styles.fill} shapes={nativeShapes}>
+            {backdrop}
+            {children}
+          </NativeGlass>
         ) : (
-          <Aurora />
+          <>
+            {backdrop}
+            {children}
+          </>
         )}
-      </View>
-      <GlassSceneContext.Provider value={value}>{children}</GlassSceneContext.Provider>
+        {overlay ? (
+          <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            {overlay}
+          </View>
+        ) : null}
+      </GlassSceneContext.Provider>
     </View>
   );
 }
+
+const styles = StyleSheet.create({ fill: { flex: 1 } });
