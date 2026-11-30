@@ -6,7 +6,7 @@
  * TurboModules (basta trocar a implementação deste arquivo).
  */
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
-import type { LocalMedia } from '../services/mediaUpload';
+import type { LocalMedia, PickBatch } from '../services/mediaUpload';
 
 interface KeyboardBridgeNative {
   insertText(text: string): Promise<boolean>;
@@ -48,6 +48,7 @@ interface KeyboardBridgeNative {
   openApp?(): Promise<boolean>;
   openUrl?(url: string): Promise<boolean>;
   pickMedia?(source: KeyboardPickSource): Promise<LocalMedia | null>;
+  pickMediaMany?(source: KeyboardPickSource): Promise<{ files?: LocalMedia[]; problem?: string | null } | null>;
   requestMicPermission?(): Promise<MicPermission>;
   /** Android: o "voltar" do celular volta uma tela no teclado (true) ou fecha o teclado (false). */
   setBackEnabled?(enabled: boolean): void;
@@ -149,6 +150,43 @@ let picking = false;
 let pickingUntil = 0;
 let activeUploads = 0;
 
+/**
+ * Abre a galeria/câmera pelo teclado e espera a resposta.
+ * A galeria/câmera às vezes fecha sem responder (o sistema encerrou a tela invisível
+ * que a abre). Antes o teclado esperava para sempre e os botões de adicionar ficavam
+ * sem resposta. Agora: o teclado voltou e passou LOST_PICK_MS sem resposta = cancelou.
+ */
+function trackPick<T>(open: () => Promise<T | null>): Promise<T | null> {
+  picking = true;
+  pickingUntil = Date.now() + 60000;
+  const native = open();
+  let settled = false;
+  let lostTimer: ReturnType<typeof setTimeout> | null = null;
+  let hidden = false;
+  const offHide = KeyboardBridge.onKeyboardHide(() => {
+    hidden = true;
+    if (lostTimer) clearTimeout(lostTimer);
+    lostTimer = null;
+  });
+  let offShow: () => void = () => {};
+  const lost = new Promise<null>(resolve => {
+    offShow = KeyboardBridge.onKeyboardShow(() => {
+      if (!hidden || settled) return;
+      if (lostTimer) clearTimeout(lostTimer);
+      lostTimer = setTimeout(() => resolve(null), LOST_PICK_MS);
+    });
+  });
+  return Promise.race<T | null>([native, lost]).finally(() => {
+    settled = true;
+    if (lostTimer) clearTimeout(lostTimer);
+    offHide();
+    offShow();
+    picking = false;
+    // Carência de 3 s para o Android fechar a Activity e restaurar a janela do IME
+    pickingUntil = Date.now() + 3000;
+  });
+}
+
 const DEFAULT_HEIGHTS: KeyboardHeights = { normal: 350, max: 700 };
 
 export const KeyboardBridge = {
@@ -242,37 +280,20 @@ export const KeyboardBridge = {
    */
   pickMedia: (source: KeyboardPickSource): Promise<LocalMedia | null> => {
     if (!Native?.pickMedia) return Promise.reject(new Error('No iPhone, adicione fotos, vídeos e áudios pelo app KEYCON.'));
-    picking = true;
-    pickingUntil = Date.now() + 60000;
-    // A galeria/câmera às vezes fecha sem responder (o sistema encerrou a tela invisível
-    // que a abre). Antes o teclado esperava para sempre e os botões de adicionar ficavam
-    // sem resposta. Agora: o teclado voltou e passou LOST_PICK_MS sem resposta = cancelou.
-    const native = Native.pickMedia(source);
-    let settled = false;
-    let lostTimer: ReturnType<typeof setTimeout> | null = null;
-    let hidden = false;
-    const offHide = KeyboardBridge.onKeyboardHide(() => {
-      hidden = true;
-      if (lostTimer) clearTimeout(lostTimer);
-      lostTimer = null;
-    });
-    let offShow: () => void = () => {};
-    const lost = new Promise<null>(resolve => {
-      offShow = KeyboardBridge.onKeyboardShow(() => {
-        if (!hidden || settled) return;
-        if (lostTimer) clearTimeout(lostTimer);
-        lostTimer = setTimeout(() => resolve(null), LOST_PICK_MS);
-      });
-    });
-    return Promise.race([native, lost]).finally(() => {
-      settled = true;
-      if (lostTimer) clearTimeout(lostTimer);
-      offHide();
-      offShow();
-      picking = false;
-      // Carência de 3 s para o Android fechar a Activity e restaurar a janela do IME
-      pickingUntil = Date.now() + 3000;
-    });
+    const native = Native;
+    return trackPick(() => native.pickMedia!(source));
+  },
+  /**
+   * Como o pickMedia, mas a pessoa escolhe VÁRIOS de uma vez (galeria e
+   * "Arquivos" do Locker). `problem` = alguns ficaram de fora.
+   */
+  pickMediaMany: (source: KeyboardPickSource): Promise<PickBatch | null> => {
+    if (!Native?.pickMediaMany) {
+      // App antigo sem a função nova: um de cada vez
+      return KeyboardBridge.pickMedia(source).then(one => (one ? { files: [one] } : null));
+    }
+    const native = Native;
+    return trackPick(() => native.pickMediaMany!(source)).then(batch => (batch ? { files: batch.files ?? [], problem: batch.problem ?? undefined } : null));
   },
   /** A galeria/câmera está aberta ou o teclado ainda está voltando dela ou enviando arquivo? */
   isPickingMedia: () => picking || Date.now() < pickingUntil || activeUploads > 0,

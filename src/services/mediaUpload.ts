@@ -30,6 +30,15 @@ export interface LocalMedia {
   file?: Blob;
 }
 
+/**
+ * Vários arquivos escolhidos de uma vez. `problem` = alguns ficaram de fora
+ * (grande demais, não deu para ler, passou do limite do plano...).
+ */
+export interface PickBatch {
+  files: LocalMedia[];
+  problem?: string;
+}
+
 export interface UploadedMedia {
   url: string;
   storagePath: string;

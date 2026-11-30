@@ -74,6 +74,8 @@ export const MonthCalendar = memo(({ view, onViewChange, selected, onSelect, bus
                 testID={`day-${iso}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
+                // Sem foco do Android: senão ele desenha um quadrado em volta do dia tocado
+                focusable={false}
                 style={[styles.cell, { height: cellHeight }]}
                 onPress={() => onSelect(iso)}>
                 <View style={[styles.day, isSelected && styles.daySelected, !isSelected && isToday && styles.dayToday]}>

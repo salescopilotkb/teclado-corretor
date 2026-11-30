@@ -10,7 +10,7 @@ import { glassBorder, makeStyles, radius, spacing, useColors } from '../../keybo
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { PickError } from '../../native/MediaPicker';
 import { UploadError, uploadMedia } from '../../services/mediaUpload';
-import type { LocalMedia, UploadedMedia } from '../../services/mediaUpload';
+import type { LocalMedia, PickBatch, UploadedMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
 
 export interface SourceOption {
@@ -45,11 +45,25 @@ export function SourceButtons({ options, disabled }: { options: SourceOption[]; 
 interface UploadState {
   name: string;
   progress: number;
+  /** Vários arquivos de uma vez: qual está indo (1 = o primeiro) e quantos são. */
+  index?: number;
+  total?: number;
+}
+
+/** O que o seletor devolve: um arquivo, vários (lote) ou nada (cancelou). */
+export type PickOutcome = LocalMedia | LocalMedia[] | PickBatch | null;
+
+function toBatch(picked: PickOutcome): PickBatch {
+  if (!picked) return { files: [] };
+  if (Array.isArray(picked)) return { files: picked };
+  if ('files' in picked && Array.isArray(picked.files)) return picked;
+  return { files: [picked as LocalMedia] };
 }
 
 /**
  * Envio com andamento. `run(pegar, aoTerminar)` abre o seletor, envia o arquivo
- * e chama aoTerminar com o link; erros viram a mensagem `error`.
+ * (ou os arquivos, um depois do outro) e chama aoTerminar com o link de cada um;
+ * erros viram a mensagem `error`. Um arquivo que falha não impede os outros.
  */
 export function useUploader() {
   const [uploading, setUploading] = useState<UploadState | null>(null);
@@ -66,7 +80,7 @@ export function useUploader() {
 
   const run = useCallback(
     async (
-      pick: () => Promise<LocalMedia | null>,
+      pick: () => Promise<PickOutcome>,
       onDone: (uploaded: UploadedMedia, media: LocalMedia) => void,
       /** Para onde vai (padrão: bucket "media"; Arquivos usa o Locker, no R2). */
       upload: typeof uploadMedia = uploadMedia,
@@ -81,22 +95,36 @@ export function useUploader() {
       setError(null);
       KeyboardBridge.setMediaUploading?.(true);
       try {
-        const media = await pick();
-        if (id !== runId.current || !media) return;
-        setUploading({ name: media.name, progress: 0 });
-        const uploaded = await upload(media, progress => {
-          if (id === runId.current) setUploading({ name: media.name, progress });
-        });
+        const { files, problem } = toBatch(await pick());
         if (id !== runId.current) return;
-        onDone(uploaded, media);
+        const total = files.length;
+        const failed: string[] = [];
+        for (let i = 0; i < total; i++) {
+          const media = files[i];
+          const count = total > 1 ? { index: i + 1, total } : {};
+          setUploading({ name: media.name, progress: 0, ...count });
+          try {
+            const uploaded = await upload(media, progress => {
+              if (id === runId.current) setUploading({ name: media.name, progress, ...count });
+            });
+            if (id !== runId.current) return;
+            onDone(uploaded, media);
+          } catch (e) {
+            if (id !== runId.current) return;
+            failed.push(errorText(e));
+          }
+        }
+        const messages = [...(problem ? [t(problem)] : []), ...failed];
+        if (!messages.length) return;
+        // Um só arquivo: a mensagem dele. Vários: quantos ficaram de fora e o primeiro motivo
+        setError(
+          total > 1 && failed.length
+            ? t('{n} de {total} arquivos não foram enviados. {reason}', { n: failed.length, total, reason: messages[0] })
+            : messages[0],
+        );
       } catch (e) {
         if (id !== runId.current) return;
-        // t(): as mensagens do Android (galeria do teclado) chegam em português
-        setError(
-          e instanceof UploadError || e instanceof PickError || e instanceof Error
-            ? t(e.message)
-            : t('Não foi possível enviar o arquivo.'),
-        );
+        setError(errorText(e));
       } finally {
         if (id === runId.current) release();
       }
@@ -113,6 +141,11 @@ export function useUploader() {
   return { run, uploading, error, cancel, clearError: () => setError(null), fail: (message: string) => setError(message) };
 }
 
+/** t(): as mensagens do Android (galeria do teclado) chegam em português. */
+function errorText(e: unknown): string {
+  return e instanceof UploadError || e instanceof PickError || e instanceof Error ? t(e.message) : t('Não foi possível enviar o arquivo.');
+}
+
 /** Faixa de "Enviando… 45%" e mensagem de erro. */
 export function UploadStatus({ uploading, error, onCancel }: { uploading: UploadState | null; error: string | null; onCancel?: () => void }) {
   const colors = useColors();
@@ -124,7 +157,9 @@ export function UploadStatus({ uploading, error, onCancel }: { uploading: Upload
         <ActivityIndicator size="small" color={colors.primaryText} />
         <View style={styles.flex}>
           <Text style={styles.statusTitle} numberOfLines={1}>
-            {t('Enviando {name}', { name: uploading.name })}
+            {uploading.total
+              ? t('Enviando {index} de {total}: {name}', { index: uploading.index ?? 1, total: uploading.total, name: uploading.name })
+              : t('Enviando {name}', { name: uploading.name })}
           </Text>
           <View style={styles.track}>
             <View style={[styles.fill, { width: `${Math.max(4, pct)}%` }]} />

@@ -43,6 +43,8 @@ export type LockerFolder = {
   updated_at: string;
   visibility: Visibility;
   share_token: string;
+  /** Capa da página do link (supabase/locker-cover.sql). */
+  cover_url?: string | null;
 };
 
 export type LockerFile = {

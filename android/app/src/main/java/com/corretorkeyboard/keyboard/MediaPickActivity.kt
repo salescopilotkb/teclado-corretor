@@ -40,12 +40,16 @@ class MediaPickActivity : Activity() {
     data class Picked(val file: File, val name: String, val mimeType: String, val durationMs: Long?)
 
     sealed class Result {
-        data class Ok(val picked: Picked) : Result()
+        /** Um ou mais arquivos (vários na galeria e em "Arquivos"). `problem` = alguns ficaram de fora. */
+        data class Ok(val files: List<Picked>, val problem: String? = null) : Result()
         object Cancelled : Result()
         data class Error(val message: String) : Result()
         /** Pedido do microfone: "granted", "denied" ou "blocked" (negou com "não perguntar de novo"). */
         data class Permission(val state: String) : Result()
     }
+
+    /** A pessoa pode escolher vários de uma vez (galeria e "Arquivos" do Locker). */
+    private val multiple: Boolean get() = intent.getBooleanExtra(EXTRA_MULTIPLE, false)
 
     /** Arquivo onde a câmera grava (sobrevive à recriação da tela). */
     private var cameraFile: File? = null
@@ -87,7 +91,11 @@ class MediaPickActivity : Activity() {
      */
     private fun openGallery(photosOnly: Boolean) {
         val intent = if (Build.VERSION.SDK_INT >= 33) {
-            Intent(MediaStore.ACTION_PICK_IMAGES).apply { if (photosOnly) type = "image/*" }
+            Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                if (photosOnly) type = "image/*"
+                // Vários: até MAX_ITEMS (ou o máximo que o seletor do sistema aceita)
+                if (multiple) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(MAX_ITEMS, MediaStore.getPickImagesMaxLimit()))
+            }
         } else if (photosOnly) {
             Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
         } else {
@@ -96,6 +104,7 @@ class MediaPickActivity : Activity() {
                 .setType("*/*")
                 .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
         }
+        if (multiple && Build.VERSION.SDK_INT < 33) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         startActivityForResult(intent, REQUEST_GALLERY)
     }
 
@@ -114,12 +123,34 @@ class MediaPickActivity : Activity() {
      * apps de arquivos instalados. Só arquivos que dá para abrir (CATEGORY_OPENABLE).
      */
     private fun openDocuments() {
-        // GET_CONTENT + "escolher com": o Android lista os apps que entregam arquivos
-        // (Arquivos, Google Drive, Dropbox, OneDrive, Fotos...) e a pessoa escolhe qual usar
+        // "Escolher arquivo com": a lista dos apps que entregam arquivos (Arquivos, Google
+        // Drive, Dropbox, OneDrive, Fotos...) para a pessoa escolher qual usar.
+        // Nos Androids novos só o seletor do sistema responde ao pedido comum, e com um
+        // app só o Android pula a lista e abre direto nele. Por isso cada app que entrega
+        // arquivos entra na lista pelo nome (precisa do <queries> do AndroidManifest).
         val pick = Intent(Intent.ACTION_GET_CONTENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+        val handlers = { query: Intent ->
+            if (Build.VERSION.SDK_INT >= 33) {
+                packageManager.queryIntentActivities(query, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.queryIntentActivities(query, PackageManager.MATCH_ALL)
+            }
+        }
+        // Os que atendem ao pedido comum já aparecem na lista sozinhos
+        val seen = handlers(pick).mapNotNull { it.activityInfo?.packageName }.toMutableSet()
+        seen += packageName // o próprio KEYCON fica de fora
+        val plain = Intent(Intent.ACTION_GET_CONTENT).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+        val others = handlers(plain).mapNotNull { info ->
+            val act = info.activityInfo ?: return@mapNotNull null
+            if (!seen.add(act.packageName)) return@mapNotNull null
+            Intent(plain).setClassName(act.packageName, act.name)
+        }
         val chooser = Intent.createChooser(pick, CHOOSER_TITLE)
+        if (others.isNotEmpty()) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, others.toTypedArray())
         startActivityForResult(chooser, REQUEST_DOCUMENT)
     }
 
@@ -160,15 +191,22 @@ class MediaPickActivity : Activity() {
         val appContext = applicationContext
         val camera = cameraFile
         val cameraType = cameraMime
-        val source = data?.data
+        // Vários escolhidos chegam na lista de itens (clipData); um só, em data.
+        // Alguns apps de arquivos (Drive, Dropbox...) devolvem até um só na lista.
+        val sources = buildList {
+            val clip = data?.clipData
+            if (clip != null) for (i in 0 until clip.itemCount) clip.getItemAt(i)?.uri?.let { add(it) }
+            data?.data?.let { if (it !in this) add(0, it) }
+        }.distinct().let { if (multiple) it.take(MAX_ITEMS) else it.take(1) }
+        val documents = requestCode == REQUEST_DOCUMENT
         // Copiar e reduzir a foto pode levar alguns segundos: fora da tela
         worker.execute {
             val result = try {
                 when {
                     requestCode == REQUEST_CAMERA && camera != null && camera.length() > 0 ->
-                        Result.Ok(prepareFile(appContext, camera, cameraType ?: "image/jpeg", camera.name))
+                        Result.Ok(listOf(prepareFile(appContext, camera, cameraType ?: "image/jpeg", camera.name)))
                     // Alguns apps de câmera ignoram o EXTRA_OUTPUT e devolvem o link
-                    source != null -> Result.Ok(copyFromUri(appContext, source, documents = requestCode == REQUEST_DOCUMENT))
+                    sources.isNotEmpty() -> copyAll(appContext, sources, documents)
                     else -> Result.Cancelled
                 }
             } catch (t: MediaFiles.MediaException) {
@@ -196,6 +234,9 @@ class MediaPickActivity : Activity() {
 
     companion object {
         const val EXTRA_SOURCE = "source"
+        const val EXTRA_MULTIPLE = "multiple"
+        /** No máximo quantos arquivos por vez (o envio é um depois do outro). */
+        private const val MAX_ITEMS = 30
         const val SOURCE_GALLERY = "gallery"
         const val SOURCE_GALLERY_PHOTO = "gallery-photo"
         const val SOURCE_CAMERA_PHOTO = "camera-photo"
@@ -235,12 +276,16 @@ class MediaPickActivity : Activity() {
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
         /** Abre o seletor; o resultado chega em [onResult] (na main thread). */
-        fun start(context: Context, source: String, onResult: (Result) -> Unit) {
+        fun start(context: Context, source: String, onResult: (Result) -> Unit) = start(context, source, false, onResult)
+
+        /** `multiple` = deixa escolher vários (galeria e "Arquivos"). */
+        fun start(context: Context, source: String, multiple: Boolean, onResult: (Result) -> Unit) {
             // Um pedido anterior ainda aberto é dado como cancelado
             deliver(Result.Cancelled)
             callback = onResult
             val intent = Intent(context, MediaPickActivity::class.java)
                 .putExtra(EXTRA_SOURCE, source)
+                .putExtra(EXTRA_MULTIPLE, multiple)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             context.startActivity(intent)
         }
@@ -257,6 +302,26 @@ class MediaPickActivity : Activity() {
             val old = System.currentTimeMillis() - 24L * 60 * 60 * 1000
             dir.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
             return File(dir, "${System.currentTimeMillis()}-${(1000..9999).random()}.$ext")
+        }
+
+        /**
+         * Copia cada arquivo escolhido. Um que falha (grande demais, não deu para ler)
+         * fica de fora e vira o aviso; os outros seguem. Todos falharam = erro.
+         */
+        private fun copyAll(context: Context, uris: List<Uri>, documents: Boolean): Result {
+            val files = mutableListOf<Picked>()
+            var problem: String? = null
+            for (uri in uris) {
+                try {
+                    files += copyFromUri(context, uri, documents)
+                } catch (t: MediaFiles.MediaException) {
+                    if (problem == null) problem = t.message ?: "Não foi possível ler o arquivo escolhido."
+                } catch (t: Throwable) {
+                    if (problem == null) problem = "Não foi possível ler o arquivo escolhido."
+                }
+            }
+            if (files.isEmpty()) return Result.Error(problem ?: "Não foi possível ler o arquivo escolhido.")
+            return Result.Ok(files, problem)
         }
 
         /** `documents` = veio do seletor de documentos: aceita qualquer tipo de arquivo. */

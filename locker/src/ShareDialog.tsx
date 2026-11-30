@@ -127,6 +127,53 @@ export function ShareDialog({
     } else onChanged();
   };
 
+  // Capa da página do link (só a pasta de cima, a que vira link): imagem no bucket
+  // público "media", como no app (FolderCoverPicker)
+  const isRoot = target.kind === 'folder' && !target.folder.parent_id;
+  const [cover, setCover] = useState<string | null>(target.kind === 'folder' ? target.folder.cover_url ?? null : null);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const saveCover = async (url: string | null) => {
+    if (target.kind !== 'folder') return false;
+    const { error: err } = await supabase.from('locker_folders').update({ cover_url: url }).eq('id', target.folder.id);
+    if (err) {
+      setError(t('Não foi possível salvar a capa. Confira a internet e tente de novo.'));
+      return false;
+    }
+    setCover(url);
+    onChanged();
+    return true;
+  };
+  const pickCover = (file: File | undefined) => {
+    if (!file || target.kind !== 'folder') return;
+    if (!file.type.startsWith('image/')) return setError(t('Escolha uma imagem (JPG, PNG ou WebP).'));
+    if (file.size > 10 * 1024 * 1024) return setError(t('A imagem passa de 10 MB. Escolha uma menor.'));
+    setCoverBusy(true);
+    setError('');
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+    const path = `${userId}/cover-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    supabase.storage
+      .from('media')
+      .upload(path, file, { contentType: file.type, upsert: false })
+      .then(async ({ error: err }) => {
+        if (err) throw err;
+        const old = cover;
+        if ((await saveCover(supabase.storage.from('media').getPublicUrl(path).data.publicUrl)) && old) removeOldCover(old);
+      })
+      .catch(() => setError(t('Não foi possível enviar a imagem. Confira a internet e tente de novo.')))
+      .finally(() => setCoverBusy(false));
+  };
+  /** A capa antiga sai do armazenamento (só as que estão na pasta da pessoa). */
+  const removeOldCover = (url: string) => {
+    const key = url.split('/storage/v1/object/public/media/')[1];
+    if (key && key.startsWith(`${userId}/`)) supabase.storage.from('media').remove([decodeURIComponent(key)]).catch(() => {});
+  };
+  const dropCover = async () => {
+    const old = cover;
+    setCoverBusy(true);
+    if ((await saveCover(null)) && old) removeOldCover(old);
+    setCoverBusy(false);
+  };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
@@ -247,6 +294,37 @@ export function ShareDialog({
             </span>
           </div>
         )}
+
+        {isRoot && visibility !== 'private' ? (
+          <section className="share-cover" aria-label={t('Capa da página do link')}>
+            <h3>{t('Capa da página do link')}</h3>
+            <div className="share-cover-preview">
+              {cover ? <img src={cover} alt="" /> : <span className="muted">{t('Sem capa. Quem abrir o link vê o topo padrão.')}</span>}
+            </div>
+            <div className="share-cover-actions">
+              <label className={`btn ${coverBusy ? 'disabled' : ''}`}>
+                <Icon name="image" size={18} />
+                {coverBusy ? t('Enviando…') : cover ? t('Trocar capa') : t('Escolher capa')}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  disabled={coverBusy}
+                  onChange={e => {
+                    pickCover(e.currentTarget.files?.[0]);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+              {cover ? (
+                <button className="btn" disabled={coverBusy} onClick={dropCover}>
+                  {t('Tirar capa')}
+                </button>
+              ) : null}
+            </div>
+            <p className="muted share-note">{t('Tamanho ideal: 820 × 312 (como as capas do Facebook). Sua foto de perfil aparece por cima; ela é escolhida no app, em Ajustes.')}</p>
+          </section>
+        ) : null}
 
         {target.kind === 'file' || visibility !== 'private' ? (
           <div className="share-link">

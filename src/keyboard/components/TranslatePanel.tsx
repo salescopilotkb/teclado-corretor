@@ -37,6 +37,7 @@ import { lastGrapheme } from '../typing/typingContext';
 import { caretAfterLines } from '../typing/cursorLines';
 import { FieldText } from './FieldText';
 import type { TextRange } from './FieldText';
+import { claimFieldPopup, releaseFieldPopup } from './fieldPopup';
 
 const PAIR_KEY = 'keyboard.translatePair';
 /** Espera de digitação antes de traduzir (não traduz a cada letra). */
@@ -200,13 +201,30 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
     return true;
   };
 
-  // Popup pequeno acima da caixa: "Colar" (há texto copiado) e "Selecionar tudo"
-  const [popup, setPopup] = useState<{ paste: boolean; selectAll: boolean } | null>(null);
+  // Popup pequeno acima da caixa: "Colar" (há texto copiado) e "Selecionar tudo".
+  // Aparece no 2º toque na caixa e some quando a pessoa toca em qualquer outro lugar
+  // ou começa a digitar (fieldPopup)
+  const [popup, setPopupState] = useState<{ paste: boolean; selectAll: boolean } | null>(null);
+  const closePopup = useRef(() => setPopupState(null)).current;
+  const setPopup = (next: { paste: boolean; selectAll: boolean } | null) => {
+    if (next) claimFieldPopup(closePopup);
+    else releaseFieldPopup(closePopup);
+    setPopupState(next);
+  };
+  useEffect(() => () => releaseFieldPopup(closePopup), [closePopup]);
+  /** Já houve um toque na caixa (o próximo mostra "Colar"). Zera ao digitar na conversa. */
+  const touched = useRef(false);
   useEffect(() => {
-    if (!popup) return;
-    const timer = setTimeout(() => setPopup(null), 4000);
-    return () => clearTimeout(timer);
-  }, [popup]);
+    if (focusTarget === 'device') touched.current = false;
+  }, [focusTarget]);
+  /** Toque na caixa: só a partir do 2º aparece "Colar". */
+  const tapField = () => {
+    const second = touched.current && focusTargetRef.current === 'translator';
+    touched.current = true;
+    if (second) offerPaste();
+  };
+  /** Começo de cada linha como aparece na caixa (o cursor sobe e desce por elas). */
+  const lineStarts = useRef<number[] | undefined>(undefined);
   const offerPaste = (withSelectAll = false) => {
     if (!KeyboardBridge.canUseClipboard) {
       setPopup(withSelectAll ? { paste: false, selectAll: true } : null);
@@ -372,7 +390,7 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
         return true;
       },
       moveCursorLines: async (lines: number) => {
-        setCaret(caretAfterLines(textRef.current, caretRef.current, lines));
+        setCaret(caretAfterLines(textRef.current, caretRef.current, lines, lineStarts.current));
         return true;
       },
       sendEnter: async () => {
@@ -669,7 +687,8 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
                     accessibilityRole="button"
                     hitSlop={6}
                     style={styles.popupItem}
-                    onPress={async () => {
+                    // onPressIn: age no começo do toque (qualquer toque fecha o popup logo em seguida)
+                    onPressIn={async () => {
                       setPopup(null);
                       const clip = await KeyboardBridge.getClipboard().catch(() => null);
                       const copied = clip && clip.kind === 'text' ? clip.text ?? '' : '';
@@ -685,7 +704,7 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
                     accessibilityRole="button"
                     hitSlop={6}
                     style={styles.popupItem}
-                    onPress={() => {
+                    onPressIn={() => {
                       setPopup(null);
                       setSelection({ start: 0, end: textRef.current.length });
                       caretRef.current = textRef.current.length;
@@ -701,9 +720,9 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
               onPress={() => {
                 if (focusTarget === 'device') setFocusTarget('translator');
                 else {
-                  // Toque fora das letras: o cursor vai para o fim e oferece "Colar"
+                  // Toque fora das letras: o cursor vai para o fim (no 2º toque, "Colar")
+                  tapField();
                   setCaret(textRef.current.length);
-                  offerPaste();
                 }
               }}
               testID="kbfield-text"
@@ -733,8 +752,11 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
                       selection={selection}
                       blink={caretVisible}
                       onCaretAt={at => {
+                        tapField();
                         setCaret(at);
-                        offerPaste();
+                      }}
+                      onLines={starts => {
+                        lineStarts.current = starts;
                       }}
                       onSelect={range => {
                         setFocusTarget('translator');

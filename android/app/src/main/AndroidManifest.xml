@@ -16,6 +16,14 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Locker do teclado, "Arquivos": a lista dos apps que entregam arquivos (Drive, Dropbox...) -->
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <!-- Link de conversa da Agenda e do CRM: abrir no WhatsApp normal ou no Business -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
     </queries>
 
     <application

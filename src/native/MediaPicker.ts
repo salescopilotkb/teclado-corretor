@@ -10,13 +10,16 @@ import { t } from '../i18n';
 import DocumentPicker from 'react-native-document-picker';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import type { Asset, ImagePickerResponse } from 'react-native-image-picker';
-import type { LocalMedia } from '../services/mediaUpload';
+import type { LocalMedia, PickBatch } from '../services/mediaUpload';
 import { lockerSizeError, MAX_PICK_BYTES } from '../files/limits';
 import { getPlan } from '../plans/plan';
 
 export type MediaKind = 'image' | 'video';
 
 export class PickError extends Error {}
+
+/** No máximo quantos arquivos por vez no Locker (o envio é um depois do outro). */
+export const MAX_BATCH = 30;
 
 /** Fotos saem em JPEG, no máximo 2048 px: leves para enviar e o WhatsApp aceita direto. */
 const PHOTO_OPTIONS = { mediaType: 'photo', quality: 0.8, maxWidth: 2048, maxHeight: 2048 } as const;
@@ -71,6 +74,39 @@ export async function pickPhotoOrVideo(): Promise<LocalMedia | null> {
   return handle(response, type.startsWith('video/') ? 'video' : 'image');
 }
 
+/** Galeria com fotos e vídeos juntos, VÁRIOS de uma vez (Locker). null = cancelou. */
+export async function pickPhotosOrVideos(): Promise<PickBatch | null> {
+  const response = await launchImageLibrary({
+    ...PHOTO_OPTIONS,
+    mediaType: 'mixed',
+    videoQuality: 'high',
+    formatAsMp4: true,
+    selectionLimit: MAX_BATCH,
+  });
+  if (response.didCancel) return null;
+  if (response.errorCode) return { files: [], problem: handleError(response) };
+  const files: LocalMedia[] = [];
+  let problem: string | undefined;
+  for (const asset of response.assets ?? []) {
+    try {
+      const one = handle({ assets: [asset] }, (asset.type ?? '').startsWith('video/') ? 'video' : 'image');
+      if (one) files.push(one);
+    } catch (e) {
+      problem ??= e instanceof Error ? e.message : t('O arquivo escolhido não pôde ser lido.');
+    }
+  }
+  return files.length || problem ? { files, problem } : null;
+}
+
+function handleError(response: ImagePickerResponse): string {
+  try {
+    handle(response, 'image');
+  } catch (e) {
+    if (e instanceof Error) return e.message;
+  }
+  return t('Não foi possível abrir a câmera ou a galeria.');
+}
+
 /** Câmera do celular: tira a foto ou grava o vídeo. null = cancelou. */
 export async function captureWithCamera(kind: MediaKind): Promise<LocalMedia | null> {
   const response = await launchCamera({ ...(kind === 'image' ? PHOTO_OPTIONS : VIDEO_OPTIONS), saveToPhotos: false });
@@ -119,6 +155,37 @@ export async function pickDocument(): Promise<LocalMedia | null> {
   } catch (e) {
     if (DocumentPicker.isCancel(e)) return null;
     if (e instanceof PickError) throw e;
+    throw new PickError(t('Não foi possível abrir os arquivos do celular.'));
+  }
+}
+
+/** Documentos do celular, VÁRIOS de uma vez (Locker). null = cancelou. */
+export async function pickDocuments(): Promise<PickBatch | null> {
+  try {
+    const picked = await DocumentPicker.pick({
+      type: [DocumentPicker.types.allFiles],
+      allowMultiSelection: true,
+      copyTo: 'cachesDirectory',
+    });
+    const files: LocalMedia[] = [];
+    let problem: string | undefined;
+    for (const file of picked.slice(0, MAX_BATCH)) {
+      const mimeType = file.type || mimeFromName(file.name) || 'application/octet-stream';
+      const tooBig = file.size ? lockerSizeError(mimeType, file.size, getPlan().limits) : null;
+      if (file.copyError || tooBig) {
+        problem ??= tooBig ?? t('Não foi possível ler o arquivo escolhido.');
+        continue;
+      }
+      files.push({
+        uri: file.fileCopyUri ?? file.uri,
+        name: file.name ?? `documento-${Date.now()}`,
+        mimeType,
+        size: file.size ?? undefined,
+      });
+    }
+    return { files, problem };
+  } catch (e) {
+    if (DocumentPicker.isCancel(e)) return null;
     throw new PickError(t('Não foi possível abrir os arquivos do celular.'));
   }
 }

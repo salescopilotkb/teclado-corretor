@@ -44,8 +44,14 @@ function toProfileRow(profile: SellerProfile) {
 /** Colunas novas que um banco antigo pode não ter (schema.sql / locker-cover.sql não rodados). */
 const NEWER_COLUMNS = ['segment', 'language', 'market', 'avatar_url'] as const;
 
-function isMissingNewerColumn(error: { message: string }): boolean {
-  return NEWER_COLUMNS.some(c => new RegExp(c, 'i').test(error.message));
+/**
+ * O banco não tem a coluna `column` ("column ... does not exist" / "Could not find the
+ * '...' column"). Erro de regra da coluna (ex.: profiles_avatar_url_ok) não conta.
+ */
+function isMissingColumn(error: { message: string; code?: string }, column: string): boolean {
+  const msg = error.message ?? '';
+  if (!new RegExp(`\\b${column}\\b`, 'i').test(msg)) return false;
+  return error.code === '42703' || error.code === 'PGRST204' || /does not exist|could not find/i.test(msg);
 }
 
 /** Traduz as mensagens mais comuns do Supabase para o usuário. */
@@ -250,7 +256,13 @@ export async function pullProfile(): Promise<SellerProfile | null> {
     language: isLang(data.language) ? data.language : Repo.getSeller().language,
     market: isMarketId(data.market) ? data.market : Repo.getSeller().market,
     // Foto de perfil (sem a coluna ainda: a que está no aparelho)
-    avatarUrl: typeof data.avatar_url === 'string' && data.avatar_url ? data.avatar_url : Repo.getSeller().avatarUrl,
+    // (a coluna existe: vale o que está na nuvem, inclusive "sem foto")
+    avatarUrl:
+      'avatar_url' in data
+        ? typeof data.avatar_url === 'string' && data.avatar_url
+          ? data.avatar_url
+          : undefined
+        : Repo.getSeller().avatarUrl,
   };
   Repo.setSeller(profile);
   return profile;
@@ -265,11 +277,17 @@ export async function pushProfile(profile: SellerProfile): Promise<void> {
   if (!userId) throw new AuthError(t('Sessão expirada. Entre novamente.'));
 
   const row = { id: userId, ...toProfileRow(profile), updated_at: new Date().toISOString() };
-  let { error } = await supabase.from('profiles').upsert(row);
-  if (error && isMissingNewerColumn(error)) {
-    // Ramo, idioma e mercado ficam só no aparelho até o banco ganhar as colunas (supabase/schema.sql)
-    const { segment: _segment, language: _language, market: _market, avatar_url: _avatar, ...basic } = row as typeof row & { avatar_url?: string };
-    ({ error } = await supabase.from('profiles').upsert(basic));
+  // Banco sem alguma coluna nova (schema.sql / locker-cover.sql não rodados): tira SÓ a
+  // que falta e tenta de novo. Antes tirava todas juntas e, faltando "market", a foto de
+  // perfil (avatar_url) nunca era gravada, e o link das pastas ficava sem a foto.
+  let current: Record<string, unknown> = row;
+  let { error } = await supabase.from('profiles').upsert(current);
+  for (let tries = 0; error && tries < NEWER_COLUMNS.length; tries++) {
+    const missing = NEWER_COLUMNS.find(c => c in current && isMissingColumn(error!, c));
+    if (!missing) break;
+    const { [missing]: _dropped, ...rest } = current;
+    current = rest;
+    ({ error } = await supabase.from('profiles').upsert(current));
   }
   if (error) fail(error);
 }

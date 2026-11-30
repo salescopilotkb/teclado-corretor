@@ -142,6 +142,8 @@ function readSeller(): SellerProfile {
     country: s.country,
     currency: s.currency,
     targetAudience: s.targetAudience,
+    // Foto de perfil (topo do app e página do link das pastas)
+    avatarUrl: typeof s.avatarUrl === 'string' && s.avatarUrl ? s.avatarUrl : undefined,
   };
 }
 

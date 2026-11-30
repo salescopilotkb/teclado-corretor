@@ -35,6 +35,7 @@ import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
 import { SystemMenuBar } from './components/SystemMenuBar';
 import { TranslatePanel } from './components/TranslatePanel';
+import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
 import { ConfirmBox } from './components/KeyboardButtons';
 import { Aurora } from './components/Glass';
@@ -569,6 +570,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     <View
       style={styles.root}
       testID="corretor-keyboard"
+      // Todo toque no teclado (outra caixa, uma tecla, um botão) fecha o popup "Colar";
+      // não pega o toque para si, ele segue para quem foi tocado
+      onStartShouldSetResponderCapture={() => {
+        closeFieldPopup();
+        return false;
+      }}
       onLayout={e => {
         keyboardSize.current.height = e.nativeEvent.layout.height;
         // Celular deitado: menu numa linha só e teclas com a altura que sobra

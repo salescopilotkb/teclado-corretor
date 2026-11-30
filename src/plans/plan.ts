@@ -207,6 +207,18 @@ export function limitError(what: PlanCounted, adding = 1, plan: PlanInfo = getPl
   return limitMessage(what, max);
 }
 
+/**
+ * Vários escolhidos de uma vez: fica com os que cabem no plano. Os de fora
+ * viram o aviso do limite (`problem`).
+ */
+export function fitToLimit<T>(what: PlanCounted, items: T[], plan: PlanInfo = getPlan()): { items: T[]; problem?: string } {
+  const max = maxOf(what, plan.limits);
+  if (max === null) return { items };
+  const room = Math.max(0, max - countOf(what));
+  if (items.length <= room) return { items };
+  return { items: items.slice(0, room), problem: limitMessage(what, max) };
+}
+
 /** "No plano grátis..." (os limites de contagem só existem no plano grátis) */
 export function limitMessage(what: PlanCounted, max: number): string {
   const one = max === 1;

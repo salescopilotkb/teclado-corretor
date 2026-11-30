@@ -6,16 +6,24 @@
  *    mexem quando ele anda;
  *  - passou da altura do campo: rola com o dedo e acompanha o cursor sozinho (digitando
  *    no fim, o campo desce junto: a linha que está sendo escrita fica sempre à vista);
- *  - toques como no celular: 1 toque põe o cursor; 2 toques seguidos selecionam a
- *    palavra; 3, a frase (ou a linha); 4, o texto todo. A seleção fica destacada.
+ *  - toques como no celular: 1 toque põe o cursor EXATAMENTE onde o dedo tocou (entre
+ *    as duas letras mais próximas); 2 toques seguidos selecionam a palavra; 3, a frase
+ *    (ou a linha); 4, o texto todo. A seleção fica destacada.
+ *
+ * Onde o dedo tocou: as linhas do texto (onTextLayout) dizem em que linha e onde ela
+ * começa; a largura de cada letra (medida uma vez num texto invisível) diz entre quais
+ * letras. Antes cada letra era um pedaço tocável do texto, mas o Android junta pedaços
+ * iguais e errava a letra tocada — o cursor ia parar em outro lugar.
  *
  * Onde fica o cursor: um texto invisível igual ao começo do texto (até o cursor) mede a
- * última linha (onTextLayout). No navegador (site de testes) não há essa medida: lá o
- * cursor é um "|" fininho entre as letras.
+ * última linha (onTextLayout). No navegador (site de testes) não há essas medidas: lá o
+ * cursor é um "|" fininho entre as letras e cada letra é tocável.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { NativeSyntheticEvent, StyleProp, TextLayoutEventData, TextStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { indexAtPoint } from '../typing/tapPosition';
+import type { Line } from '../typing/tapPosition';
+import type { GestureResponderEvent, NativeSyntheticEvent, StyleProp, TextLayoutEventData, TextStyle } from 'react-native';
 
 export interface TextRange {
   start: number;
@@ -31,10 +39,12 @@ interface Props {
   selection?: TextRange | null;
   /** Cursor visível agora (pisca). */
   blink?: boolean;
-  /** 1 toque numa letra: o cursor vai para `at`. Sem isto, as letras não são tocáveis. */
+  /** 1 toque no texto: o cursor vai para `at`. Sem isto, o texto não é tocável. */
   onCaretAt?: (at: number) => void;
   /** 2+ toques seguidos: selecionou um trecho (palavra, frase, tudo). */
   onSelect?: (range: TextRange, taps: number) => void;
+  /** Começo de cada linha como aparece no campo (para o cursor subir e descer). */
+  onLines?: (starts: number[]) => void;
   /** Linhas visíveis antes de rolar. */
   maxLines: number;
   lineHeight: number;
@@ -81,6 +91,7 @@ export function FieldText({
   blink = true,
   onCaretAt,
   onSelect,
+  onLines,
   maxLines,
   lineHeight,
   textStyle,
@@ -89,61 +100,80 @@ export function FieldText({
   testID,
 }: Props) {
   const chars = useMemo(() => Array.from(text), [text]);
-  // Índice de string onde começa/termina cada letra (emoji conta como uma)
+  // Índice de string onde termina cada letra (emoji conta como uma)
   const ends = useMemo(() => {
     let at = 0;
     return chars.map(c => (at += c.length));
   }, [chars]);
 
-  // Toques seguidos na mesma região: 1 cursor, 2 palavra, 3 frase, 4 tudo
-  const taps = useRef({ at: 0, count: 0, last: 0 });
   const onCaretRef = useRef(onCaretAt);
   onCaretRef.current = onCaretAt;
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onLinesRef = useRef(onLines);
+  onLinesRef.current = onLines;
   const textRef = useRef(text);
   textRef.current = text;
-  const tap = (i: number) => {
+
+  // Toques seguidos no mesmo lugar: 1 cursor, 2 palavra, 3 frase, 4 tudo.
+  // `at` é a posição no texto (entre duas letras) mais perto do dedo.
+  const taps = useRef({ at: 0, count: 0, last: 0 });
+  const tapIndex = (at: number) => {
     const now = Date.now();
     const t = taps.current;
-    const near = Math.abs(i - t.at) <= MULTI_TAP_NEAR;
+    const near = Math.abs(at - t.at) <= MULTI_TAP_NEAR;
     t.count = now - t.last < MULTI_TAP_MS && near ? t.count + 1 : 1;
     t.last = now;
-    t.at = i;
-    const startOf = i === 0 ? 0 : ends[i - 1];
+    t.at = at;
     if (t.count === 1 || !onSelectRef.current) {
-      onCaretRef.current?.(ends[i]);
+      onCaretRef.current?.(at);
       return;
     }
-    onSelectRef.current(rangeForTaps(textRef.current, startOf, t.count), t.count);
+    onSelectRef.current(rangeForTaps(textRef.current, at, t.count), t.count);
   };
-  const tapRef = useRef(tap);
-  tapRef.current = tap;
+  const tapRef = useRef(tapIndex);
+  tapRef.current = tapIndex;
+
+  // ── As linhas do texto como aparecem no campo ──
+  const lines = useRef<Line[]>([]);
+  const onTextLines = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
+    let at = 0;
+    lines.current = e.nativeEvent.lines.map(l => {
+      const line = { start: at, text: l.text, x: l.x, y: l.y, height: l.height || lineHeight };
+      at += l.text.length;
+      return line;
+    });
+    onLinesRef.current?.(lines.current.map(l => l.start));
+  };
+
+  // ── Largura de cada letra (medida uma vez, num texto invisível) ──
+  const widths = useRef(new Map<string, number>());
+  const [measured, setMeasured] = useState(0);
+  const missing = useMemo(
+    () => (WEB ? [] : [...new Set(chars)].filter(c => c !== '\n' && !widths.current.has(c))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chars, measured],
+  );
+  const missingRef = useRef(missing);
+  missingRef.current = missing;
+  const onWidths = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
+    const list = missingRef.current;
+    const ls = e.nativeEvent.lines;
+    if (!list.length || ls.length !== list.length + 1) return;
+    // Cada letra entre dois "x": a largura dela é a linha menos a de "xx"
+    const base = ls[0].width;
+    list.forEach((c, i) => widths.current.set(c, Math.max(0, ls[i + 1].width - base)));
+    setMeasured(m => m + 1);
+  };
+  const fontSize = (StyleSheet.flatten(textStyle)?.fontSize as number | undefined) ?? 15;
+  const widthOf = (c: string) => widths.current.get(c) ?? fontSize * 0.55;
+
+  const onTextPress = (e: GestureResponderEvent) => {
+    const { locationX, locationY } = e.nativeEvent;
+    tapRef.current(indexAtPoint(lines.current, locationX, locationY, widthOf, textRef.current.length));
+  };
 
   const sel = selection && selection.end > selection.start ? selection : null;
-  const selKey = sel ? `${sel.start}-${sel.end}` : '';
-  // As letras só mudam quando o texto (ou a seleção) muda: o cursor piscando não refaz nada
-  const letters = useMemo(
-    () =>
-      onCaretAt
-        ? chars.map((c, i) => {
-            const from = i === 0 ? 0 : ends[i - 1];
-            const picked = !!sel && from >= sel.start && from < sel.end;
-            return (
-              <Text
-                key={i}
-                onPress={() => tapRef.current(i)}
-                suppressHighlighting
-                style={picked ? { backgroundColor: selectionColor } : undefined}>
-                {c}
-              </Text>
-            );
-          })
-        : text,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chars, ends, !!onCaretAt, selKey, selectionColor],
-  );
-
   const hasCaret = caret !== undefined && !sel;
   const at = caret !== undefined ? Math.max(0, Math.min(caret, text.length)) : 0;
   const atEnd = at >= text.length;
@@ -151,8 +181,8 @@ export function FieldText({
   // ── Onde desenhar a barrinha (medido pelo texto invisível) ──
   const [spot, setSpot] = useState<{ x: number; y: number; h: number } | null>(null);
   const onMeasure = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
-    const lines = e.nativeEvent.lines;
-    const last = lines[lines.length - 1];
+    const ls = e.nativeEvent.lines;
+    const last = ls[ls.length - 1];
     if (!last) return setSpot({ x: 0, y: 0, h: lineHeight });
     setSpot({ x: Math.max(0, last.x + last.width), y: last.y, h: last.height || lineHeight });
   };
@@ -185,9 +215,19 @@ export function FieldText({
     onContentSizeChange: followEnd,
   };
 
-  // Site de testes: sem medida de linhas, o cursor é um "|" fino entre as letras
+  // Site de testes: sem medida de linhas, cada letra é tocável e o cursor é um "|" fino
   if (WEB) {
-    const webLetters = Array.isArray(letters) ? letters : chars;
+    const webLetters = onCaretAt
+      ? chars.map((c, i) => {
+          const from = i === 0 ? 0 : ends[i - 1];
+          const picked = !!sel && from >= sel.start && from < sel.end;
+          return (
+            <Text key={i} onPress={() => tapRef.current(ends[i])} style={picked ? { backgroundColor: selectionColor } : undefined}>
+              {c}
+            </Text>
+          );
+        })
+      : chars;
     const cut = hasCaret ? ends.filter(e => e <= at).length : -1;
     return (
       <ScrollView {...scrollProps}>
@@ -206,12 +246,33 @@ export function FieldText({
     );
   }
 
+  // O texto num bloco só; o trecho selecionado, destacado
+  const body = (
+    <Text testID={testID} style={[textStyle, { lineHeight }]} onTextLayout={onTextLines}>
+      {sel ? (
+        <>
+          {text.slice(0, sel.start)}
+          <Text style={{ backgroundColor: selectionColor }}>{text.slice(sel.start, sel.end)}</Text>
+          {text.slice(sel.end)}
+        </>
+      ) : (
+        text
+      )}
+    </Text>
+  );
+
   return (
     <ScrollView {...scrollProps}>
       <View>
-        <Text testID={testID} style={[textStyle, { lineHeight }]}>
-          {letters}
-        </Text>
+        {onCaretAt ? <Pressable onPress={onTextPress}>{body}</Pressable> : body}
+        {missing.length ? (
+          // Mede a largura das letras novas (uma vez cada)
+          <View style={styles.measureWide} pointerEvents="none">
+            <Text style={[textStyle, { lineHeight }]} onTextLayout={onWidths}>
+              {['xx', ...missing.map(c => `x${c}x`)].join('\n')}
+            </Text>
+          </View>
+        ) : null}
         {hasCaret ? (
           <>
             {/* Mede onde termina o texto até o cursor. O "​" do fim faz a medida
@@ -237,5 +298,7 @@ export function FieldText({
 const styles = StyleSheet.create({
   // Mesmo lugar e largura do texto de verdade, mas invisível (só para medir)
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  // Largura das letras: uma por linha, sem quebrar
+  measureWide: { position: 'absolute', left: 0, top: 0, width: 4000, opacity: 0 },
   bar: { position: 'absolute', width: 2, borderRadius: 1, marginLeft: -1 },
 });

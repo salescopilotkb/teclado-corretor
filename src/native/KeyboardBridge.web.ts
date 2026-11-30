@@ -5,8 +5,8 @@
  * a página de testes registra aqui um "host" (o campo de mensagem da conversa
  * simulada) e o teclado escreve nele. Mesma API do KeyboardBridge.ts.
  */
-import type { LocalMedia } from '../services/mediaUpload';
-import { captureWithCamera, pickAudioFile, pickDocument, pickFromGallery, pickPhotoOrVideo } from './MediaPicker';
+import type { LocalMedia, PickBatch } from '../services/mediaUpload';
+import { captureWithCamera, pickAudioFile, pickDocument, pickDocuments, pickFromGallery, pickPhotoOrVideo, pickPhotosOrVideos } from './MediaPicker';
 import { IOS_SIMULATION } from './platformSim';
 import { t } from '../i18n';
 
@@ -242,6 +242,19 @@ export const KeyboardBridge = {
               ? pickDocument()
               : captureWithCamera(source === 'camera-video' ? 'video' : 'image');
     return pick.finally(() => {
+      picking = false;
+      pickingUntil = Date.now() + 3000;
+    });
+  },
+  /** Vários de uma vez (galeria e "Arquivos" do Locker). */
+  pickMediaMany: (source: KeyboardPickSource): Promise<PickBatch | null> => {
+    if (IOS_SIMULATION) return Promise.reject(new Error('No iPhone, adicione fotos, vídeos e áudios pelo app KEYCON.'));
+    if (source !== 'gallery' && source !== 'document') {
+      return KeyboardBridge.pickMedia(source).then(one => (one ? { files: [one] } : null));
+    }
+    picking = true;
+    pickingUntil = Date.now() + 60000;
+    return (source === 'gallery' ? pickPhotosOrVideos() : pickDocuments()).finally(() => {
       picking = false;
       pickingUntil = Date.now() + 3000;
     });

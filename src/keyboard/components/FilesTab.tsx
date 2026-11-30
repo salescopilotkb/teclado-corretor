@@ -34,7 +34,7 @@ import { deleteUploadedMedia } from '../../services/mediaUpload';
 import { Repo } from '../../storage/storage';
 import type { FilesData, SavedFile } from '../../types';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
-import { daysUntil, limitError, overLimitDeadline } from '../../plans/plan';
+import { daysUntil, fitToLimit, limitError, overLimitDeadline } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, useColors } from '../theme';
 import { CoralSheen } from './Glass';
@@ -126,11 +126,17 @@ export function FilesTab({ files, onSendImage, onShare, onInsert, onExpandedChan
     const target = folderId;
     browse();
     uploader.run(
-      () => {
+      async () => {
         // Plano grátis: até 3 arquivos (avisa antes de abrir a galeria)
         const tooMany = limitError('files');
         if (tooMany) throw new Error(tooMany);
-        return KeyboardBridge.pickMedia(source);
+        // Galeria e "Arquivos": vários de uma vez (a câmera é um por vez)
+        if (source !== 'gallery' && source !== 'document') return KeyboardBridge.pickMedia(source);
+        const batch = await KeyboardBridge.pickMediaMany(source);
+        if (!batch) return null;
+        // Os que passam do limite do plano ficam de fora, com o aviso
+        const fit = fitToLimit('files', batch.files);
+        return { files: fit.items, problem: fit.problem ?? batch.problem };
       },
       (uploaded, media) => {
         lockerSaveFile(savedFileFrom(media, uploaded, target));

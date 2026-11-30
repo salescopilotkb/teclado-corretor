@@ -618,6 +618,8 @@ class CustomKeyboardService : InputMethodService() {
     fun moveCursor(offset: Int): Boolean {
         val ic = currentInputConnection ?: return false
         if (offset == 0) return true
+        // Sem campo de texto em foco, nada anda (as setas mexeriam na tela do celular)
+        if (!hasTextField()) return false
         val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
         val text = et?.text
         if (et != null && text != null && et.selectionEnd >= 0) {
@@ -633,8 +635,31 @@ class CustomKeyboardService : InputMethodService() {
             return ic.setSelection(abs, abs)
         }
         val code = if (offset < 0) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-        repeat(kotlin.math.abs(offset)) { sendDownUpKeyEvents(code) }
-        return true
+        return arrowsInsideText(code, offset < 0, kotlin.math.abs(offset))
+    }
+
+    /** Há um campo de texto de verdade em foco (não um botão ou uma tela sem campo). */
+    private fun hasTextField(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        return (info.inputType and android.text.InputType.TYPE_MASK_CLASS) != android.text.InputType.TYPE_NULL
+    }
+
+    /**
+     * Manda as setas uma a uma, mas só enquanto há texto naquela direção. No começo
+     * (ou no fim) do texto a seta "sobraria", e o Android passaria o foco para outro
+     * botão da tela — o cursor sairia da mensagem. Os pedidos ao campo seguem na
+     * mesma fila das setas, então cada conferência já vê o cursor depois da anterior.
+     */
+    private fun arrowsInsideText(code: Int, backward: Boolean, times: Int): Boolean {
+        val ic = currentInputConnection ?: return false
+        var moved = false
+        repeat(times) {
+            val near = if (backward) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0)
+            if (near.isNullOrEmpty()) return moved
+            sendDownUpKeyEvents(code)
+            moved = true
+        }
+        return moved
     }
 
     /**
@@ -645,9 +670,11 @@ class CustomKeyboardService : InputMethodService() {
     fun moveCursorLines(lines: Int): Boolean {
         currentInputConnection ?: return false
         if (lines == 0) return true
+        if (!hasTextField()) return false
+        // Na 1ª linha a seta para cima leva o cursor ao começo; já no começo, ela
+        // sairia do campo — por isso só vai enquanto há texto naquela direção.
         val code = if (lines < 0) android.view.KeyEvent.KEYCODE_DPAD_UP else android.view.KeyEvent.KEYCODE_DPAD_DOWN
-        repeat(kotlin.math.abs(lines)) { sendDownUpKeyEvents(code) }
-        return true
+        return arrowsInsideText(code, lines < 0, kotlin.math.abs(lines))
     }
 
     /** O cursor mudou (digitação, toque no texto, colar...): o JS confere o contexto. */

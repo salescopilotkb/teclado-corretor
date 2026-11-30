@@ -35,15 +35,15 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { fileIcon, Icon } from '../../keyboard/components/Icon';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
-import { canUseCamera, captureWithCamera, pickDocument, pickPhotoOrVideo } from '../../native/MediaPicker';
+import { canUseCamera, captureWithCamera, pickDocuments, pickPhotoOrVideo, pickPhotosOrVideos } from '../../native/MediaPicker';
 import { deleteUploadedMedia } from '../../services/mediaUpload';
-import type { LocalMedia } from '../../services/mediaUpload';
+import type { LocalMedia, PickBatch } from '../../services/mediaUpload';
 import { Repo } from '../../storage/storage';
 import type { FileFolder, FilesData, FolderVisibility, SavedFile } from '../../types';
 import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpload';
 import { LockerUsageCard } from '../components/LockerUsageCard';
 import { OverLimitBanner } from '../components/OverLimitBanner';
-import { limitError } from '../../plans/plan';
+import { fitToLimit, limitError } from '../../plans/plan';
 import { alertPlanLimit } from '../components/planAlert';
 import { usePlan } from '../../plans/usePlan';
 import { LockerKeyboardPreview } from './LockerKeyboardPreview';
@@ -140,11 +140,17 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
     reload();
   };
 
-  const add = (pick: () => Promise<LocalMedia | null>) => {
+  const add = (pick: () => Promise<LocalMedia | PickBatch | null>) => {
     const target = folderId;
     setMode(null);
     uploader.run(
-      pick,
+      async () => {
+        const picked = await pick();
+        if (!picked || !('files' in picked)) return picked;
+        // Vários de uma vez: os que passam do limite do plano ficam de fora, com o aviso
+        const fit = fitToLimit('files', picked.files);
+        return { files: fit.items, problem: fit.problem ?? picked.problem };
+      },
       (uploaded, media) => {
         lockerSaveFile(savedFileFrom(media, uploaded, target));
         reload();
@@ -214,7 +220,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
 
       {mode === 'new-folder' || mode === 'rename-folder' ? (
         <Card>
-          <CardTitle>{mode === 'rename-folder' ? t('Renomear pasta') : folder ? t('Nova subpasta') : t('Nova pasta')}</CardTitle>
+          <CardTitle>{mode === 'rename-folder' ? (folder && !folder.parentId ? t('Editar pasta') : t('Renomear pasta')) : folder ? t('Nova subpasta') : t('Nova pasta')}</CardTitle>
           <NameInput value={name} onChange={setName} onSubmit={saveName} placeholder={t('Ex: Fotos de clientes, Vídeos de obra')} />
           {/* Capa da página do link: só nas pastas de cima (as que a pessoa compartilha) */}
           {(mode === 'new-folder' && !folder) || (mode === 'rename-folder' && folder && !folder.parentId) ? (
@@ -234,14 +240,14 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           <CardTitle>{t('Adicionar arquivo')}</CardTitle>
           <SourceButtons
             options={[
-              { key: 'gallery', icon: 'galeria', label: t('Galeria'), onPress: () => add(pickPhotoOrVideo) },
+              { key: 'gallery', icon: 'galeria', label: t('Galeria'), onPress: () => add(pickPhotosOrVideos) },
               ...(canUseCamera
                 ? [
                     { key: 'camera-photo', icon: 'foto' as const, label: t('Tirar foto'), onPress: () => add(() => captureWithCamera('image')) },
                     { key: 'camera-video', icon: 'video' as const, label: t('Gravar vídeo'), onPress: () => add(() => captureWithCamera('video')) },
                   ]
                 : []),
-              { key: 'document', icon: 'arquivos', label: t('Arquivos'), onPress: () => add(pickDocument) },
+              { key: 'document', icon: 'arquivos', label: t('Arquivos'), onPress: () => add(pickDocuments) },
             ]}
           />
           <Button label={t('Cancelar')} variant="secondary" onPress={() => setMode(null)} />
@@ -276,6 +282,8 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           </View>
           {folder && (
             <View style={styles.row}>
+              {/* Pasta de cima (a que vira link): capa da página do link */}
+              {!folder.parentId ? <SmallAction icon="galeria" label={t('Capa do link')} onPress={() => startName('rename-folder')} /> : null}
               <SmallAction icon="editar" label={t('Renomear')} onPress={() => startName('rename-folder')} />
               <SmallAction icon="mover" label={t('Mover')} onPress={() => setMode('move-folder')} />
               <SmallAction icon="lixeira" label={t('Excluir')} danger onPress={deleteFolder} />

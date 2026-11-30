@@ -246,12 +246,46 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
             try {
                 val context = CustomKeyboardService.instance ?: reactApplicationContext
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
+                context.startActivity(whatsappIntent(context, url, intent) ?: intent)
                 promise.resolve(true)
             } catch (_: ActivityNotFoundException) {
                 promise.reject("E_OPEN_URL", "Nenhum app encontrado para abrir o link.")
             } catch (t: Throwable) {
                 promise.reject("E_OPEN_URL", t.message ?: "Não foi possível abrir o link.", t)
+            }
+        }
+    }
+
+    /**
+     * Link de conversa do WhatsApp (wa.me): abre direto no WhatsApp em que a pessoa está
+     * usando o teclado (o normal ou o Business). Fora deles, com os dois instalados, o
+     * celular pergunta em qual abrir; com só um, abre nele. null = não é link do WhatsApp.
+     */
+    private fun whatsappIntent(context: android.content.Context, url: String, base: Intent): Intent? {
+        val host = Uri.parse(url).host?.lowercase() ?: return null
+        if (host != "wa.me" && host != "api.whatsapp.com") return null
+        val inUse = CustomKeyboardService.instance?.currentInputEditorInfo?.packageName
+        if (inUse == WHATSAPP || inUse == WHATSAPP_BUSINESS) return Intent(base).setPackage(inUse)
+        val installed = listOf(WHATSAPP, WHATSAPP_BUSINESS).filter { pkg ->
+            try {
+                context.packageManager.getPackageInfo(pkg, 0)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return when (installed.size) {
+            0 -> null
+            1 -> Intent(base).setPackage(installed[0])
+            else -> {
+                val title = when (java.util.Locale.getDefault().language) {
+                    "pt" -> "Abrir conversa com"
+                    "es" -> "Abrir chat con"
+                    else -> "Open chat with"
+                }
+                Intent.createChooser(Intent(base).setPackage(WHATSAPP), title)
+                    .putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(Intent(base).setPackage(WHATSAPP_BUSINESS)))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
     }
@@ -523,24 +557,33 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
      * pessoa cancelar.
      */
     @ReactMethod
-    fun pickMedia(source: String, promise: Promise) {
+    fun pickMedia(source: String, promise: Promise) = pickFiles(source, false, promise)
+
+    /**
+     * Como o pickMedia, mas deixa escolher VÁRIOS (galeria e "Arquivos" do Locker).
+     * Resolve { files: [{ uri, name, mimeType, size, durationMs }], problem } ou null.
+     */
+    @ReactMethod
+    fun pickMediaMany(source: String, promise: Promise) = pickFiles(source, true, promise)
+
+    private fun pickFiles(source: String, multiple: Boolean, promise: Promise) {
         UiThreadUtil.runOnUiThread {
             try {
                 // Pelo contexto do teclado visível: o Android deixa abrir a tela mesmo com o app em segundo plano
                 val context = CustomKeyboardService.instance ?: reactApplicationContext
-                MediaPickActivity.start(context, source) { result ->
+                MediaPickActivity.start(context, source, multiple) { result ->
                     // A galeria/câmera fechou: o teclado volta sozinho (sem precisar tocar no campo)
                     CustomKeyboardService.instance?.showAgainSoon()
                     when (result) {
                         is MediaPickActivity.Result.Ok -> {
-                            val p = result.picked
-                            promise.resolve(Arguments.createMap().apply {
-                                putString("uri", "file://${p.file.absolutePath}")
-                                putString("name", p.name)
-                                putString("mimeType", p.mimeType)
-                                putDouble("size", p.file.length().toDouble())
-                                p.durationMs?.let { putDouble("durationMs", it.toDouble()) }
-                            })
+                            if (!multiple) {
+                                promise.resolve(pickedMap(result.files.first()))
+                            } else {
+                                promise.resolve(Arguments.createMap().apply {
+                                    putArray("files", Arguments.createArray().apply { result.files.forEach { pushMap(pickedMap(it)) } })
+                                    result.problem?.let { putString("problem", it) }
+                                })
+                            }
                         }
                         is MediaPickActivity.Result.Cancelled -> promise.resolve(null)
                         is MediaPickActivity.Result.Error -> promise.reject("E_PICK", result.message)
@@ -551,6 +594,14 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
                 promise.reject("E_PICK", t.message ?: "Não foi possível abrir a galeria.", t)
             }
         }
+    }
+
+    private fun pickedMap(p: MediaPickActivity.Picked) = Arguments.createMap().apply {
+        putString("uri", "file://${p.file.absolutePath}")
+        putString("name", p.name)
+        putString("mimeType", p.mimeType)
+        putDouble("size", p.file.length().toDouble())
+        p.durationMs?.let { putDouble("durationMs", it.toDouble()) }
     }
 
     /**
@@ -582,6 +633,8 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
     @ReactMethod fun removeListeners(count: Double) { /* no-op */ }
 
     companion object {
+        private const val WHATSAPP = "com.whatsapp"
+        private const val WHATSAPP_BUSINESS = "com.whatsapp.w4b"
         /** Arquivos pré-baixados por vez (o cache guarda até 150 MB). */
         private const val MAX_PREFETCH = 40
         /** Espera o teclado religar ao campo da conversa: até 4 x 300 ms. */
