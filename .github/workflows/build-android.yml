@@ -10,6 +10,9 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    # Publicar o APK numa Release do GitHub (instalar direto no celular, ver o último passo)
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout Código
@@ -164,3 +167,16 @@ jobs:
         with:
           name: KEYCON-v${{ env.KEYCON_VERSION_NAME }}-apk
           path: android/app/build/outputs/apk/release/KEYCON-v${{ env.KEYCON_VERSION_NAME }}.apk
+
+      # APK solto numa Release do GitHub (sem zip): baixa e instala direto no celular, ou
+      # pelo app Obtainium, que avisa quando sai versão nova. Só nos commits da main.
+      - name: Publicar APK na Release do GitHub
+        if: success() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.KEYCON_VERSION_NAME }}
+          name: KEYCON v${{ env.KEYCON_VERSION_NAME }}
+          body: ${{ github.event.head_commit.message }}
+          target_commitish: ${{ github.sha }}
+          files: android/app/build/outputs/apk/release/KEYCON-v${{ env.KEYCON_VERSION_NAME }}.apk
+          make_latest: true
