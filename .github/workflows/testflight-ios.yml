@@ -1,0 +1,149 @@
+name: KEYCON iOS → TestFlight
+
+# Compila o app do iPhone (com o teclado), assina com a conta Apple Developer da
+# 7Studio (Team RGBLUKT3Z3) e envia para o App Store Connect / TestFlight.
+# Roda quando alguém pede (Actions → "KEYCON iOS → TestFlight" → Run workflow).
+#
+# Segredos do repositório (chave da API do App Store Connect, papel Gerente de apps):
+#   ASC_KEY_ID      — ID da chave
+#   ASC_ISSUER_ID   — ID do emissor
+#   ASC_KEY_P8      — conteúdo do arquivo AuthKey_<ID>.p8
+# A assinatura é automática: o Xcode cria/usa os certificados e perfis pela chave
+# (-allowProvisioningUpdates). Nada de certificado guardado no repositório.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  testflight:
+    # Mac Intel: nas máquinas arm64 o GitHub ficava sem máquina livre (ver build-ios.yml)
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout Código
+        uses: actions/checkout@v4
+        with:
+          # Histórico completo: a versão do app é o número de commits
+          fetch-depth: 0
+
+      - name: Configurar Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'npm'
+
+      - name: Instalar Dependências NPM
+        run: npm ci
+
+      - name: Versão do app (a cada commit)
+        run: node scripts/write_build_info.js --github-env
+
+      # Desde abril de 2026 a Apple só aceita envios compilados com o SDK do iOS 26
+      # (Xcode 26). O RN 0.77 compila com a fmt em C++17 (ver ios/Podfile).
+      - name: Selecionar Xcode 26
+        run: |
+          for v in 26.2 26.1.1 26.1 26.0.1 26.0; do
+            if [ -d "/Applications/Xcode_$v.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_$v.app"
+              break
+            fi
+          done
+          xcodebuild -version
+          if ! xcodebuild -version | grep -q "Xcode 26"; then
+            echo "::error::Esta máquina não tem o Xcode 26 (exigido pela Apple para enviar). Disponíveis: $(ls /Applications | grep Xcode | tr '\n' ' ')"
+            exit 1
+          fi
+
+      - name: Gerar projeto Xcode (XcodeGen)
+        working-directory: ios
+        run: |
+          curl -sSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.41.0/xcodegen.zip
+          unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen
+          BIN=$(dirname "$(find /tmp/xcodegen -type f -name xcodegen -perm -u+x | head -n 1)")
+          export PATH="$BIN:$PATH"
+          mkdir -p Fonts && cp ../android/app/src/main/assets/fonts/*.otf Fonts/
+          xcodegen generate
+
+      - name: Instalar Pods
+        working-directory: ios
+        run: pod install
+
+      - name: Chave da API do App Store Connect
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ]; then echo "::error::Falta o segredo ASC_KEY_P8"; exit 1; fi
+          KEY="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          chmod 600 "$KEY"
+          echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+
+      - name: Arquivar (assinado)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace ios/CorretorKeyboard.xcworkspace \
+            -scheme CorretorKeyboard \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/KEYCON.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM=RGBLUKT3Z3 \
+            CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$KEYCON_VERSION_NAME" \
+            CURRENT_PROJECT_VERSION="$KEYCON_VERSION_CODE" \
+            archive 2>&1 | tee archive.log | grep -E "error:|warning: .*[Ss]ign|\*\* ARCHIVE" || true
+          test -d "$RUNNER_TEMP/KEYCON.xcarchive" || { echo "::error::O arquivo do app não foi gerado"; grep -E "error:" archive.log | sort -u | head -30 | while IFS= read -r l; do echo "::error::${l:0:800}"; done; exit 1; }
+          echo "::notice::KEYCON $KEYCON_VERSION_NAME ($KEYCON_VERSION_CODE) arquivado"
+
+      - name: Enviar para o App Store Connect (TestFlight)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>RGBLUKT3Z3</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/KEYCON.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee export.log
+          echo "::notice::KEYCON $KEYCON_VERSION_NAME ($KEYCON_VERSION_CODE) enviado ao App Store Connect. Em ~15 min aparece no TestFlight."
+
+      - name: Mostrar erros se falhar
+        if: failure()
+        run: |
+          for f in archive.log export.log; do
+            [ -f "$f" ] || continue
+            echo "===== $f ====="
+            grep -E "error:|Error|rror Domain|No profiles|No signing|provisioning|certificate" "$f" | sort -u | head -n 60 || true
+            grep -E "error:|No profiles|No signing|requires a provisioning|certificate" "$f" | sort -u | head -n 20 | while IFS= read -r l; do echo "::error::${l:0:900}"; done || true
+            tail -n 80 "$f"
+          done
+
+      - name: Apagar a chave da máquina
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
