@@ -4,7 +4,7 @@ name: KEYCON iOS → TestFlight
 # 7Studio (Team RGBLUKT3Z3) e envia para o App Store Connect / TestFlight.
 # Roda quando alguém pede (Actions → "KEYCON iOS → TestFlight" → Run workflow).
 #
-# Segredos do repositório (chave da API do App Store Connect, papel Gerente de apps):
+# Segredos do repositório (chave da API do App Store Connect, papel Administrador):
 #   ASC_KEY_ID      — ID da chave
 #   ASC_ISSUER_ID   — ID do emissor
 #   ASC_KEY_P8      — conteúdo do arquivo AuthKey_<ID>.p8
@@ -79,59 +79,12 @@ jobs:
           chmod 600 "$KEY"
           echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
 
-      - name: Arquivar (assinado)
+      # Certificado temporário, arquivo e envio ficam no script (mudanças sem mexer no workflow)
+      - name: Assinar, arquivar e enviar ao TestFlight
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -workspace ios/CorretorKeyboard.xcworkspace \
-            -scheme CorretorKeyboard \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/KEYCON.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM=RGBLUKT3Z3 \
-            CODE_SIGN_STYLE=Automatic \
-            MARKETING_VERSION="$KEYCON_VERSION_NAME" \
-            CURRENT_PROJECT_VERSION="$KEYCON_VERSION_CODE" \
-            archive 2>&1 | tee archive.log | grep -E "error:|warning: .*[Ss]ign|\*\* ARCHIVE" || true
-          test -d "$RUNNER_TEMP/KEYCON.xcarchive" || { echo "::error::O arquivo do app não foi gerado"; grep -E "error:" archive.log | sort -u | head -30 | while IFS= read -r l; do echo "::error::${l:0:800}"; done; exit 1; }
-          echo "::notice::KEYCON $KEYCON_VERSION_NAME ($KEYCON_VERSION_CODE) arquivado"
-
-      - name: Enviar para o App Store Connect (TestFlight)
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: |
-          set -o pipefail
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
-            <key>teamID</key><string>RGBLUKT3Z3</string>
-            <key>signingStyle</key><string>automatic</string>
-            <key>uploadSymbols</key><true/>
-            <key>manageAppVersionAndBuildNumber</key><false/>
-          </dict>
-          </plist>
-          PLIST
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/KEYCON.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee export.log
-          echo "::notice::KEYCON $KEYCON_VERSION_NAME ($KEYCON_VERSION_CODE) enviado ao App Store Connect. Em ~15 min aparece no TestFlight."
+        run: bash scripts/ci/ios-testflight.sh
 
       - name: Mostrar erros se falhar
         if: failure()
@@ -143,6 +96,13 @@ jobs:
             grep -E "error:|No profiles|No signing|requires a provisioning|certificate" "$f" | sort -u | head -n 20 | while IFS= read -r l; do echo "::error::${l:0:900}"; done || true
             tail -n 80 "$f"
           done
+
+      - name: Revogar o certificado temporário
+        if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bash scripts/ci/ios-testflight.sh cleanup || true
 
       - name: Apagar a chave da máquina
         if: always()
