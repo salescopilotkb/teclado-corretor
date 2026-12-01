@@ -71,6 +71,9 @@ targets:
       base:
         PRODUCT_NAME: CorretorKeyboard
         PRODUCT_BUNDLE_IDENTIFIER: com.keycon.app
+        # Só iPhone: o XcodeGen põe "1,2" (iPhone + iPad) em cada alvo e isso vence o do projeto.
+        # Com iPad, a Apple exige todas as orientações (multitarefa) e prints de iPad.
+        TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: CorretorKeyboard/Info.plist
         CODE_SIGN_ENTITLEMENTS: CorretorKeyboard/CorretorKeyboard.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -105,6 +108,7 @@ targets:
       base:
         PRODUCT_NAME: CorretorKeyboardExtension
         PRODUCT_BUNDLE_IDENTIFIER: com.keycon.app.keyboard
+        TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: CorretorKeyboardExtension/Info.plist
         CODE_SIGN_ENTITLEMENTS: CorretorKeyboardExtension/CorretorKeyboardExtension.entitlements
         SWIFT_VERSION: "5.0"
