@@ -24,6 +24,9 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- Só a criptografia padrão do sistema (HTTPS): sem a pergunta de exportação a cada envio -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<!-- Esquemas de URL para retorno de login OAuth (Google Sign-In) -->
 	<key>CFBundleURLTypes</key>
 	<array>

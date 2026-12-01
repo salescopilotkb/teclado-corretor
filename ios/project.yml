@@ -47,8 +47,8 @@ settings:
       - "$(inherited)"
       - "-ObjC"
       - "-lc++"
-    # Preencha com o Team ID da conta Apple Developer para instalar no iPhone
-    DEVELOPMENT_TEAM: ""
+    # Team ID da conta Apple Developer (7Studio Digital Marketing Corp.)
+    DEVELOPMENT_TEAM: RGBLUKT3Z3
     CODE_SIGN_STYLE: Automatic
 
 targets:
