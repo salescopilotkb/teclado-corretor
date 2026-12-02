@@ -1,6 +1,7 @@
 /**
- * Abrir o app numa aba: o teclado pede (botão da nuvem → aba Locker) e o app vai
- * direto para a aba. Sem login, o pedido fica guardado até a pessoa entrar.
+ * Abrir o app numa tela: o teclado pede (botão da nuvem → aba Locker, "+ Novo produto"
+ * no iPhone → cadastro no app, enviar áudio/foto no iPhone → o app entrega ao WhatsApp)
+ * e o app vai direto para lá. Sem login, o pedido fica guardado até a pessoa entrar.
  *
  * O pedido fica gravado no armazenamento que o app e o teclado dividem, e o app o
  * consome ao abrir e ao voltar para a frente. Assim ele chega mesmo quando o app
@@ -12,10 +13,31 @@
 import { AppState, Linking } from 'react-native';
 import { storage } from '../storage/storage';
 
-export type AppLinkTab = 'files';
+/** Abas do app que o teclado pode abrir. 'shortcuts' = Atalhos (submenu do Início). */
+export type AppLinkTab = 'files' | 'products' | 'agenda' | 'clients' | 'shortcuts';
 
-const LINKS: Record<string, AppLinkTab> = { locker: 'files' };
-const TABS: readonly AppLinkTab[] = ['files'];
+/** O que fazer ao chegar na tela. */
+export type AppLinkAction =
+  /** Abre o cadastro de um produto novo (opcional: já na pasta). */
+  | { type: 'new-product'; folderId?: string }
+  /** Abre os Atalhos para gravar ou escolher um áudio. */
+  | { type: 'audio-shortcut' }
+  /** iPhone: envia arquivos (e o texto junto) pelo compartilhamento, com o WhatsApp à mão. */
+  | { type: 'share'; urls: string[]; caption?: string };
+
+export interface AppLinkRequest {
+  tab?: AppLinkTab;
+  action?: AppLinkAction;
+}
+
+const LINKS: Record<string, AppLinkTab> = {
+  locker: 'files',
+  products: 'products',
+  agenda: 'agenda',
+  clients: 'clients',
+  shortcuts: 'shortcuts',
+};
+const TABS: readonly AppLinkTab[] = ['files', 'products', 'agenda', 'clients', 'shortcuts'];
 
 /** O link que abre o app na aba Locker. */
 export const LOCKER_APP_LINK = 'keycon://locker';
@@ -24,16 +46,19 @@ const PENDING_KEY = 'app.pendingTab';
 /** Pedido antigo (ex.: o app não abriu) não vale mais: não muda de aba do nada depois. */
 const PENDING_TTL_MS = 2 * 60 * 1000;
 
-const listeners = new Set<(tab: AppLinkTab) => void>();
+const listeners = new Set<(request: AppLinkRequest) => void>();
 
 /** Lê e apaga o pedido guardado (se ainda valer). */
-function takePending(): AppLinkTab | null {
+function takePending(): AppLinkRequest | null {
   const raw = storage.getString(PENDING_KEY);
   if (!raw) return null;
   storage.delete(PENDING_KEY);
   try {
-    const { tab, at } = JSON.parse(raw) as { tab?: AppLinkTab; at?: number };
-    if (tab && TABS.includes(tab) && typeof at === 'number' && Date.now() - at < PENDING_TTL_MS) return tab;
+    const { tab, action, at } = JSON.parse(raw) as AppLinkRequest & { at?: number };
+    if (typeof at !== 'number' || Date.now() - at >= PENDING_TTL_MS) return null;
+    const okTab = tab && TABS.includes(tab) ? tab : undefined;
+    if (!okTab && !action) return null;
+    return { tab: okTab, action };
   } catch {
     // pedido estragado: ignora
   }
@@ -43,18 +68,23 @@ function takePending(): AppLinkTab | null {
 /** Entrega o pedido guardado a quem está ouvindo (o app, logado e já depois do tutorial). */
 function deliver() {
   if (!listeners.size) return;
-  const tab = takePending();
-  if (tab) listeners.forEach(fn => fn(tab));
+  const request = takePending();
+  if (request) listeners.forEach(fn => fn(request));
+}
+
+/** Pede para o app abrir a tela e/ou fazer a ação (agora, se o app estiver ouvindo; senão, quando abrir). */
+export function requestApp(request: AppLinkRequest): void {
+  storage.set(PENDING_KEY, JSON.stringify({ ...request, at: Date.now() }));
+  deliver();
 }
 
 /** Pede para o app abrir a aba (agora, se o app estiver ouvindo; senão, quando abrir). */
 export function requestAppTab(tab: AppLinkTab): void {
-  storage.set(PENDING_KEY, JSON.stringify({ tab, at: Date.now() }));
-  deliver();
+  requestApp({ tab });
 }
 
 /** O app ouve os pedidos; recebe na hora o que ficou guardado. */
-export function onAppTab(fn: (tab: AppLinkTab) => void): () => void {
+export function onAppLink(fn: (request: AppLinkRequest) => void): () => void {
   listeners.add(fn);
   deliver();
   return () => {
@@ -62,7 +92,17 @@ export function onAppTab(fn: (tab: AppLinkTab) => void): () => void {
   };
 }
 
+/** Só a aba (quem não precisa da ação). */
+export function onAppTab(fn: (tab: AppLinkTab) => void): () => void {
+  return onAppLink(request => request.tab && fn(request.tab));
+}
+
 function handleUrl(url: string | null) {
+  // O pedido do teclado já está guardado (com a ação): entrega esse
+  if (storage.getString(PENDING_KEY)) {
+    deliver();
+    return;
+  }
   const m = url?.match(/^(?:keycon|com\.keycon\.app):\/\/([a-z-]+)/i);
   const tab = m ? LINKS[m[1].toLowerCase()] : undefined;
   if (tab) requestAppTab(tab);
@@ -79,4 +119,10 @@ export function startAppLinks(): () => void {
     sub.remove();
     appState.remove();
   };
+}
+
+/** O link que abre o app (keycon://products, keycon://share...). */
+export function appLinkUrl(request: AppLinkRequest): string {
+  const name = request.tab === 'files' ? 'locker' : request.tab ?? request.action?.type ?? 'open';
+  return `keycon://${name}`;
 }

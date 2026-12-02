@@ -96,10 +96,15 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
     fun hapticLongPress(promise: Promise) =
         withService(promise) { it.hapticLongPress() }
 
-    /** Modo cursor ligado (espaço arrastado): vibração dupla, diferente das outras. */
+    /** Modo cursor ligado (espaço arrastado): vibração firme, mesmo com a vibração das teclas desligada. */
     @ReactMethod
     fun hapticCursorMode(promise: Promise) =
         withService(promise) { it.hapticCursorMode() }
+
+    /** Tique leve a cada passo do cursor no modo cursor (também ignora a vibração das teclas). */
+    @ReactMethod
+    fun hapticTick(promise: Promise) =
+        withService(promise) { it.hapticTick() }
 
     /**
      * Economia de bateria ligada e celular fraco (o sistema diz que tem pouca memória,

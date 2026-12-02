@@ -1102,16 +1102,67 @@ class CustomKeyboardService : InputMethodService() {
     }
 
     /**
-     * Modo cursor ligado (espaço arrastado): um toque DUPLO ("tá-tum"), diferente da
-     * vibração das teclas e do segurar, para a pessoa sentir que pode arrastar.
+     * Vibração do modo cursor: NÃO segue a vibração das teclas (Configurações do teclado,
+     * que pode estar desligada) nem o ajuste da própria tela. O ajuste global do sistema
+     * só é ignorado até o Android 12 (depois disso o Android não deixa).
+     */
+    @Suppress("DEPRECATION")
+    private val hapticIgnoreSettings =
+        HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+
+    /**
+     * Vibrador direto, quando o app tem a permissão VIBRATE (aí vale mesmo com o
+     * "retorno tátil" do sistema desligado). Sem ela: null, e usa o retorno tátil da tela.
+     */
+    private fun cursorVibrator(): android.os.Vibrator? {
+        if (checkSelfPermission(android.Manifest.permission.VIBRATE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        }
+        return vibrator?.takeIf { it.hasVibrator() }
+    }
+
+    /**
+     * Modo cursor ligado (espaço segurado e arrastado): uma vibração FIRME, como no
+     * iPhone, para a pessoa sentir que pode arrastar. Sempre, mesmo com a vibração das
+     * teclas desligada.
      */
     fun hapticCursorMode(): Boolean {
+        val vibrator = cursorVibrator()
+        if (vibrator != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            vibrator.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK))
+            return true
+        }
         val view = rootContainer ?: return false
-        val flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-        val first = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
-        view.performHapticFeedback(first, flags)
-        mainHandler.postDelayed({ view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, flags) }, 90)
-        return true
+        return view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, hapticIgnoreSettings)
+    }
+
+    /**
+     * Tique leve a cada passo do cursor no modo cursor (como o teclado da Apple). O JS
+     * já limita a um tique por passo e no máximo um a cada ~25 ms. Sempre, mesmo com a
+     * vibração das teclas desligada.
+     */
+    @Suppress("DEPRECATION")
+    fun hapticTick(): Boolean {
+        val vibrator = cursorVibrator()
+        if (vibrator != null) {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                    vibrator.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK))
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(8, 40))
+                else -> vibrator.vibrate(8)
+            }
+            return true
+        }
+        val view = rootContainer ?: return false
+        // "Alça do texto andou": o retorno tátil que o próprio Android usa ao mover o cursor
+        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
+        return view.performHapticFeedback(constant, hapticIgnoreSettings) ||
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, hapticIgnoreSettings)
     }
 
     fun setExpanded(value: Boolean): Boolean {

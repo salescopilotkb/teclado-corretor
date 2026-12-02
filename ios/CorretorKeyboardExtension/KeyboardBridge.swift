@@ -11,8 +11,9 @@ import UIKit
  *   • Fotos, vídeos e áudios não entram direto na conversa: commitImage,
  *     shareMedia e shareWithCaption COPIAM o arquivo e respondem "copied";
  *     o JS pede para a pessoa tocar e segurar no campo e escolher Colar.
- *   • Não há galeria, câmera, microfone nem abrir outro app (pickMedia,
- *     requestMicPermission, openUrl e openApp não existem aqui).
+ *   • Não há galeria, câmera nem microfone (pickMedia e requestMicPermission
+ *     não existem aqui). openUrl e openApp abrem o WhatsApp e o app KEYCON
+ *     enquanto KeyboardViewController.opensApps for true (ver o aviso lá).
  *   • hasFullAccess: sem o Acesso Total não há internet, dados do app
  *     (App Group), área de transferência nem vibração.
  */
@@ -28,7 +29,7 @@ final class KeyboardBridge: RCTEventEmitter {
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed"] }
+    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed", "onClipboard"] }
     override func startObserving() { hasListeners = true }
     override func stopObserving() { hasListeners = false }
 
@@ -120,6 +121,11 @@ final class KeyboardBridge: RCTEventEmitter {
     @objc func hapticCursorMode(_ resolve: @escaping RCTPromiseResolveBlock,
                                 rejecter reject: @escaping RCTPromiseRejectBlock) {
         onMain(resolve, reject) { $0.hapticCursorMode(); return true }
+    }
+
+    @objc func hapticTick(_ resolve: @escaping RCTPromiseResolveBlock,
+                          rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.hapticTick(); return true }
     }
 
     /// Modo pouca energia ligado e iPhone com pouca memória (menos de 3 GB): o
@@ -215,6 +221,51 @@ final class KeyboardBridge: RCTEventEmitter {
                                 resolver resolve: @escaping RCTPromiseResolveBlock,
                                 rejecter reject: @escaping RCTPromiseRejectBlock) {
         copyMedia(urls, caption: caption, resolve, reject)
+    }
+
+    /// O JS sabe se o teclado abre apps (KeyboardViewController.opensApps).
+    override func constantsToExport() -> [AnyHashable: Any]! {
+        ["opensApps": KeyboardViewController.opensApps]
+    }
+
+    /// Abre um link: a conversa do cliente no WhatsApp, o app KEYCON numa tela (keycon://...).
+    @objc func openUrl(_ url: String,
+                       resolver resolve: @escaping RCTPromiseResolveBlock,
+                       rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let parsed = URL(string: url) else {
+            reject("E_URL", "Link inválido.", nil)
+            return
+        }
+        DispatchQueue.main.async {
+            guard let vc = KeyboardViewController.shared, vc.openExternal(parsed) else {
+                reject("E_OPEN", "Não foi possível abrir o link.", nil)
+                return
+            }
+            resolve(true)
+        }
+    }
+
+    @objc func openApp(_ resolve: @escaping RCTPromiseResolveBlock,
+                       rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.openExternal(URL(string: "keycon://")!) }
+    }
+
+    @objc func setTopAdjust(_ dp: NSNumber,
+                            resolver resolve: @escaping RCTPromiseResolveBlock,
+                            rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.setTopAdjust(CGFloat(truncating: dp)); return true }
+    }
+
+    /// Há texto copiado? (sem ler o texto; null = nada copiado ou sem Acesso Total)
+    @objc func getClipboard(_ resolve: @escaping RCTPromiseResolveBlock,
+                            rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.clipboardInfo() ?? NSNull() }
+    }
+
+    /// Botão Colar do teclado: põe no campo o texto copiado (o iPhone pode perguntar "Permitir colar?").
+    @objc func pasteClipboard(_ resolve: @escaping RCTPromiseResolveBlock,
+                              rejecter reject: @escaping RCTPromiseRejectBlock) {
+        onMain(resolve, reject) { $0.pasteText() }
     }
 
     @objc func switchKeyboard(_ resolve: @escaping RCTPromiseResolveBlock,

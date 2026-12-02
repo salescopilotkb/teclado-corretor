@@ -53,6 +53,22 @@ interface Props {
   autofill?: boolean;
 }
 
+/** As duas listas mostram o mesmo (texto e jeito de cada casa)? */
+function sameItems(a: SuggestionItem[], b: SuggestionItem[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.text !== y.text || x.literal !== y.literal || !!x.correct !== !!y.correct || !!x.best !== !!y.best ||
+      !!x.signature !== !!y.signature || !!x.email !== !!y.email || !!x.revert !== !!y.revert
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Na web o Pressable espera 50 ms antes do toque; aqui não precisa. */
 const WEB_NO_PRESS_DELAY = Platform.OS === 'web' ? ({ delayPressIn: 0 } as object) : {};
 
@@ -63,7 +79,8 @@ export const SuggestionBar = memo(
     const compact = useCompactKeyboard();
     const [items, setItems] = useState<SuggestionItem[]>([]);
 
-    useImperativeHandle(ref, () => ({ show: setItems }), []);
+    // Mesmas sugestões de antes (a barra é pedida a cada tecla): não redesenha
+    useImperativeHandle(ref, () => ({ show: next => setItems(prev => (sameItems(prev, next) ? prev : next)) }), []);
 
     // Preenchimento automático do Android (e-mails, endereços): as sugestões aparecem
     // por cima desta faixa, como no Gboard, e não numa caixinha sobre a tela

@@ -2,6 +2,7 @@ package com.corretorkeyboard
 
 import android.app.Application
 import com.corretorkeyboard.keyboard.KeyboardBridgePackage
+import com.corretorkeyboard.reminders.RemindersPackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -21,6 +22,8 @@ class MainApplication : Application(), ReactApplication {
             PackageList(this).packages.apply {
               // Registra a ponte do teclado customizado
               add(KeyboardBridgePackage())
+              // Avisos (notificações) da agenda
+              add(RemindersPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

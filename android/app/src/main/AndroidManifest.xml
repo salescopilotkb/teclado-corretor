@@ -7,6 +7,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Gravar atalhos de áudio no app (pedida só na hora de gravar) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Avisos da agenda: mostrar a notificação (Android 13+ pede na hora), tocar na hora
+         exata quando a pessoa permite "Alarmes e lembretes" (senão, alarme aproximado) e
+         marcar de novo depois de reiniciar o celular -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Espaço arrastado (modo cursor): vibração e tiques mesmo com o retorno tátil do sistema desligado -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- O KEYCON não usa ID de publicidade (Play Console: "Seu app usa um ID de publicidade? Não").
          Se alguma biblioteca tentar incluir a permissão, ela é retirada aqui. -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
@@ -107,6 +115,21 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/keyboard_file_paths" />
         </provider>
+
+        <!-- 5) Avisos da agenda: o alarme mostra a notificação (sem precisar do JS) e,
+             depois de reiniciar / atualizar o app, os alarmes são marcados de novo -->
+        <receiver
+            android:name=".reminders.ReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".reminders.ReminderRescheduleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

@@ -60,6 +60,8 @@ export interface UserWordsStore {
 }
 
 let store: UserWordsStore | null = null;
+/** "anterior" → seguintes com os usos, por dicionário carregado (montado só quando alguém pergunta). */
+const pairIndex = new WeakMap<LangData, Map<string, Array<[string, number]>>>();
 const data: Partial<Record<Lang, LangData>> = {};
 const dirty = new Set<Lang>();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -71,7 +73,7 @@ export function setUserWordsStore(next: UserWordsStore) {
   store = next;
   for (const lang of Object.keys(data) as Lang[]) {
     delete data[lang];
-    delete learnedCache[lang];
+    invalidate(lang);
   }
 }
 
@@ -133,6 +135,7 @@ function applyRemovals(d: LangData) {
 }
 
 function removeKey(d: LangData, key: string) {
+  pairIndex.delete(d);
   delete d.words[key];
   for (const pair of Object.keys(d.pairs)) {
     const [a, b] = pair.split(' ');
@@ -182,7 +185,7 @@ export function flushUserWords() {
     const d = data[lang];
     if (!d) continue;
     mergeStored(lang, d);
-    delete learnedCache[lang];
+    invalidate(lang);
     store.save(lang, JSON.stringify(d));
   }
   dirty.clear();
@@ -201,6 +204,7 @@ function prune(d: LangData) {
   if (pairs.length > MAX_PAIRS) {
     pairs.sort((a, b) => b[1] - a[1]);
     d.pairs = Object.fromEntries(pairs.slice(0, Math.floor(MAX_PAIRS * 0.8)));
+    pairIndex.delete(d);
   }
 }
 
@@ -224,8 +228,16 @@ function count(d: LangData, word: string, prev: string | undefined, explicit: bo
   };
   if (explicit) delete d.removed[key];
   if (prev && prev !== '^' && WORD.test(prev)) {
-    const pair = `${prev.toLowerCase()} ${key}`;
-    d.pairs[pair] = (d.pairs[pair] ?? 0) + 1;
+    const a = prev.toLowerCase();
+    const pair = `${a} ${key}`;
+    const c = (d.pairs[pair] ?? 0) + 1;
+    d.pairs[pair] = c;
+    // Índice das seguintes (se já montado): atualiza só este par
+    const list = pairIndex.get(d)?.get(a);
+    const item = list?.find(x => x[0] === key);
+    if (item) item[1] = c;
+    else if (list) list.push([key, c]);
+    else pairIndex.get(d)?.set(a, [[key, c]]);
   }
 }
 
@@ -245,10 +257,15 @@ export function learnWord(lang: Lang, word: string, prev: string | undefined, kn
   // Mantida mais de 5 vezes: é uma palavra dela (marca como aceita, como se tocasse nas aspas)
   // (tirada do Meu dicionário: a contagem recomeçou do zero, precisa de mais 6 usos)
   if (!known && !s.e && s.c >= UNKNOWN_LEARN) s.e = s.u;
-  prune(d);
-  delete learnedCache[lang];
+  // Conferir o tamanho é percorrer tudo (3 mil palavras, 6 mil pares): não a cada palavra
+  if (++learnTick % PRUNE_EVERY === 0) prune(d);
+  invalidate(lang);
   scheduleSave(lang);
 }
+
+/** De quantas em quantas palavras o limite é conferido (pode passar um pouco, nunca muito). */
+const PRUNE_EVERY = 32;
+let learnTick = 0;
 
 /**
  * A pessoa tocou na palavra "entre aspas" (ou acrescentou em Meu dicionário): ela é
@@ -260,7 +277,7 @@ export function acceptWord(lang: Lang, word: string, prev?: string): boolean {
   const d = langData(lang);
   count(d, word, prev, true);
   prune(d);
-  delete learnedCache[lang];
+  invalidate(lang);
   scheduleSave(lang);
   return true;
 }
@@ -280,9 +297,27 @@ export function learnedForm(lang: Lang, word: string): string | undefined {
   return langData(lang).words[word.toLowerCase()]?.f;
 }
 
-type Learned = Array<{ key: string; form: string; count: number }>;
+/** `k`: a chave sem acento (para comparar com o digitado sem refazer a conta a cada tecla). */
+type Learned = Array<{ key: string; k: string; form: string; count: number }>;
 /** Lista pronta por idioma (consultada a cada tecla): refeita só quando muda. */
 const learnedCache: Partial<Record<Lang, Learned>> = {};
+/** Muda a cada alteração: quem guarda sugestões prontas sabe quando refazer. */
+let version = 0;
+
+/** Algo mudou nas palavras do idioma: refaz as listas prontas. */
+function invalidate(lang: Lang) {
+  delete learnedCache[lang];
+  version++;
+}
+
+/** Versão das palavras da pessoa (muda a cada uso aprendido, aceito ou tirado). */
+export const userWordsVersion = () => version;
+
+const PLAIN: Record<string, string> = {
+  á: 'a', à: 'a', â: 'a', ã: 'a', ä: 'a', é: 'e', è: 'e', ê: 'e', ë: 'e', í: 'i', ì: 'i', î: 'i', ï: 'i',
+  ó: 'o', ò: 'o', ô: 'o', õ: 'o', ö: 'o', ú: 'u', ù: 'u', û: 'u', ü: 'u', ç: 'c', ñ: 'n',
+};
+const plainKey = (w: string) => w.toLowerCase().replace(/[à-ÿ]/g, c => PLAIN[c] ?? c);
 
 /** Palavras aceitas pela pessoa, com os usos: para completar e corrigir. */
 export function learnedWords(lang: Lang): Learned {
@@ -290,7 +325,7 @@ export function learnedWords(lang: Lang): Learned {
   if (cached) return cached;
   const out: Learned = [];
   for (const [key, s] of Object.entries(langData(lang).words)) {
-    if (s.e) out.push({ key, form: s.f, count: s.c });
+    if (s.e) out.push({ key, k: plainKey(key), form: s.f, count: s.c });
   }
   learnedCache[lang] = out;
   return out;
@@ -309,7 +344,7 @@ export function forgetWord(lang: Lang, word: string) {
   const at = Math.max(Date.now(), (old?.e ?? 0) + 1, (old?.u ?? 0) + 1);
   removeKey(d, key);
   d.removed[key] = at;
-  delete learnedCache[lang];
+  invalidate(lang);
   dirty.add(lang);
   flushUserWords();
 }
@@ -331,7 +366,7 @@ export function reloadUserWords() {
     const d = data[lang];
     if (dirty.has(lang) && d) mergeStored(lang, d);
     else delete data[lang];
-    delete learnedCache[lang];
+    invalidate(lang);
   }
 }
 
@@ -344,7 +379,7 @@ export function resetUserWords() {
   saveTimer = null;
   dirty.clear();
   for (const lang of Object.keys(data) as Lang[]) delete data[lang];
-  for (const lang of Object.keys(learnedCache) as Lang[]) delete learnedCache[lang];
+  for (const lang of Object.keys(learnedCache) as Lang[]) invalidate(lang);
 }
 
 /** Apaga tudo o que o teclado aprendeu nestes idiomas (palavras e sequências). */
@@ -354,7 +389,7 @@ export function clearUserWords(langs: readonly Lang[]) {
     const removed: Record<string, number> = {};
     for (const key of Object.keys(langData(lang).words)) removed[key] = now;
     data[lang] = { v: FORMAT, words: {}, pairs: {}, removed };
-    delete learnedCache[lang];
+    invalidate(lang);
     dirty.add(lang);
   }
   flushUserWords();
@@ -406,7 +441,7 @@ export function importLearned(langs: readonly Lang[], list: SharedWord[]) {
       }
     }
     if (changed) {
-      delete learnedCache[lang];
+      invalidate(lang);
       dirty.add(lang);
     }
   }
@@ -422,12 +457,22 @@ export function pairCount(lang: Lang, prev: string | undefined, word: string): n
 /** O que a pessoa costuma escrever depois de `prev` (mais usado primeiro). */
 export function nextFromPairs(lang: Lang, prev: string, minCount = LEARN_THRESHOLD): string[] {
   const d = langData(lang);
-  const head = `${prev.toLowerCase()} `;
-  return Object.entries(d.pairs)
-    .filter(([pair, c]) => c >= minCount && pair.startsWith(head))
-    .sort((a, b) => b[1] - a[1])
-    .map(([pair]) => {
-      const key = pair.slice(head.length);
-      return d.words[key]?.f ?? key;
-    });
+  // Índice por palavra anterior: antes cada espaço percorria os até 6 mil pares
+  let index = pairIndex.get(d);
+  if (!index) {
+    index = new Map();
+    for (const [pair, c] of Object.entries(d.pairs)) {
+      const space = pair.indexOf(' ');
+      if (space <= 0) continue;
+      const a = pair.slice(0, space);
+      let list = index.get(a);
+      if (!list) index.set(a, (list = []));
+      list.push([pair.slice(space + 1), c]);
+    }
+    pairIndex.set(d, index);
+  }
+  return (index.get(prev.toLowerCase()) ?? [])
+    .filter(([, c]) => c >= minCount)
+    .sort((x, y) => y[1] - x[1])
+    .map(([key]) => d.words[key]?.f ?? key);
 }

@@ -132,13 +132,31 @@ export function UseButton({
  * No iPhone a Apple não deixa o teclado abrir a galeria, a câmera nem o
  * microfone: no lugar dos botões, diz para fazer pelo app (aparece aqui na hora).
  */
-export function AppOnlyNote({ text, testID }: { text: string; testID?: string }) {
+export function AppOnlyNote({
+  text,
+  testID,
+  actionLabel,
+  onAction,
+}: {
+  text: string;
+  testID?: string;
+  /** Botão que leva direto para a tela do app que faz isso (ex.: "Gravar no app"). */
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
   const colors = useColors();
   const styles = useStyles();
   return (
-    <View style={styles.appOnly} testID={testID ?? 'app-only-note'}>
-      <Icon name="info" size={16} color={colors.textMuted} />
-      <Text style={styles.appOnlyText}>{text}</Text>
+    <View style={styles.appOnlyBox} testID={testID ?? 'app-only-note'}>
+      <View style={styles.appOnlyRow}>
+        <Icon name="info" size={16} color={colors.textMuted} />
+        <Text style={styles.appOnlyText}>{text}</Text>
+      </View>
+      {actionLabel && onAction ? (
+        <View style={styles.row}>
+          <UseButton testID={testID ? `${testID}-open` : 'app-only-open'} label={actionLabel} onPress={onAction} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -222,14 +240,17 @@ const useStyles = makeStyles(colors => ({
   useText: { fontSize: 13, fontWeight: '700', color: colors.onPrimary },
   confirm: { gap: spacing.sm, padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surface, ...glassBorder(colors) },
   confirmText: { fontSize: 13, lineHeight: 18, color: colors.text },
-  appOnly: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+  appOnlyBox: {
     gap: spacing.sm,
     padding: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     ...glassBorder(colors),
+  },
+  appOnlyRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
   },
   appOnlyText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.textMuted },
 }));

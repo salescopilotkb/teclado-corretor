@@ -31,6 +31,7 @@ import { Header } from './KeyboardCRM';
 import { MAX_RESULTS, NoResults, ResultsSection, SearchLauncher, SearchPanel, matches } from './KeyboardSearch';
 import { ChoiceRow, KeyboardFormField, KeyboardFormKeys, useKeyboardForm } from './KeyboardForm';
 import type { FormFieldSpec } from './KeyboardForm';
+import { canOpenInApp, openInApp } from '../utils/openInApp';
 
 interface Props {
   folders: ProductFolder[];
@@ -260,7 +261,15 @@ export function ProductsTab({ folders, segment, onInsert, onSendImage, onShareWi
       onOpenFolder={setFolderId}
       onBack={() => setFolderId(null)}
       onOpenProduct={id => setScreen({ name: 'product', id })}
-      onNewProduct={() => setScreen({ name: 'product-form', id: null })}
+      onNewProduct={() => {
+        // iPhone: a foto só pode ser escolhida no app, então o cadastro inteiro vai para
+        // lá (já na pasta aberta), em vez de começar aqui e terminar no app
+        if (KeyboardBridge.isIosKeyboard && canOpenInApp) {
+          openInApp({ tab: 'products', action: { type: 'new-product', folderId: folder?.id } }).catch(() => {});
+          return;
+        }
+        setScreen({ name: 'product-form', id: null });
+      }}
       onNewFolder={() => setScreen({ name: 'folder-form', id: null })}
       onEditFolder={() => folder && setScreen({ name: 'folder-form', id: folder.id })}
       onSearch={() => setScreen({ name: 'search' })}

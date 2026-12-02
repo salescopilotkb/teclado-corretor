@@ -1130,7 +1130,8 @@ function nextPredictionsPt(contextWords: string[]): string[] {
   if (last === 'tudo') return ['bem', 'certo', 'bom'];
   if (last === 'com') return ['certeza', 'você', 'Deus'];
   if (last === 'qual' && contextWords.includes('o')) return ['valor', 'preço', 'prazo'];
-  if (last === 'cartão' && contextWords.includes('de')) return ['crédito', 'débito'];
+  // "cartão de" → crédito/débito (a última palavra é o "de")
+  if (last2 === 'cartão de' || last2 === 'cartao de') return ['crédito', 'débito'];
 
   return [];
 }

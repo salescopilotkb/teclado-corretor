@@ -15,6 +15,8 @@
  *    frequência viram corretos e passam a ser sugeridos ("Lindeusa");
  *  - Acento pelo contexto em palavras que existem com e sem acento ("o pao" → "pão",
  *    "onde esta" → "está");
+ *  - Flexões do português geradas por regra (morphPt): verbos conjugados, plural,
+ *    feminino, diminutivo ("comprassemos" → "comprássemos"), sem lista gravada;
  *  - Palavras coladas: as frases conhecidas são corrigidas sozinhas ("bomdia" →
  *    "bom dia"); as outras separações ("parada" → "para da") só aparecem como
  *    opção, sem trocar a palavra;
@@ -23,17 +25,21 @@
  *  - Palavras coladas e expressões comuns também em inglês e espanhol;
  *  - Capitalização estrita da palavra "Deus" sempre com 'D' maiúsculo.
  *
- * Tudo roda no próprio aparelho, sem internet. O índice é montado fora do
- * caminho do primeiro toque. Segue o idioma de digitação.
+ * Memória (o teclado do iPhone tem ~60–70 MB para tudo): só o idioma em uso fica
+ * montado; as listas dos outros nem são carregadas (lexiconData). Os bigramas não
+ * viram tabelas: ficam no texto original e cada linha é lida na hora (busca binária).
+ *
+ * Velocidade: nada aqui percorre o dicionário inteiro por tecla. Completar usa a
+ * faixa ordenada (com cache por começo), a busca ampla usa um índice por letra
+ * inicial e tamanho, e a distância usa uma tabela de custos pronta.
+ *
+ * Tudo roda no próprio aparelho, sem internet. Segue o idioma de digitação.
  */
 import { getTypingLanguage, onTypingLanguageChange } from '../../i18n';
 import type { Lang } from '../../i18n';
-import { BIGRAMS_EN } from './bigramsEn';
-import { BIGRAMS_ES } from './bigramsEs';
-import { BIGRAMS_PT } from './bigramsPt';
-import { WORDS_EN } from './wordsEn';
-import { WORDS_ES } from './wordsEs';
-import { WORDS_PT } from './wordsPt';
+import { loadBigramText, loadWords } from './lexiconData';
+import { analyzePt, resetMorphPt, verbCompletionsPt } from './morphPt';
+import type { MorphLexicon } from './morphPt';
 import {
   getProperDisplayForm, own,
   getCollocationBoost,
@@ -41,7 +47,8 @@ import {
   properEntriesFor,
   splitPhrasesFor,
 } from './properNouns';
-import { isElongated, isLearned, learnedForm, learnedWords, nextFromPairs, pairCount, userCount } from './userWords';
+import { SUPPLEMENT_BY_LANG } from './supplementWords';
+import { isElongated, isLearned, learnedForm, learnedWords, nextFromPairs, pairCount, userCount, userWordsVersion } from './userWords';
 
 const ACCENT_MAP: Record<string, string> = {
   á: 'a', à: 'a', â: 'a', ã: 'a', ä: 'a',
@@ -54,6 +61,16 @@ const ACCENT_MAP: Record<string, string> = {
 
 /** Minúsculas e sem acento: "Você" → "voce" (chave de busca). */
 export function toKey(word: string): string {
+  // Já está na forma de chave (a maioria das palavras): devolve a mesma string, sem copiar
+  let plain = true;
+  for (let i = 0; i < word.length; i++) {
+    const c = word.charCodeAt(i);
+    if ((c >= 65 && c <= 90) || c > 127) {
+      plain = false;
+      break;
+    }
+  }
+  if (plain) return word;
   const lower = word.toLowerCase();
   let out = '';
   for (let i = 0; i < lower.length; i++) {
@@ -115,9 +132,9 @@ const KEY_POS: Record<string, [number, number]> = (() => {
  * escorregar para o lado na mesma fileira (r↔t) é o erro mais comum;
  * trocas fonéticas (c↔s, z↔s, j↔g) têm custo bem reduzido (0.4).
  */
-function substitutionCost(a: string, b: string): number {
+function substitutionCostIn(lang: Lang, a: string, b: string): number {
   if (a === b) return 0;
-  if (currentLexiconLang === 'pt' && PHONETIC_EQUIVALENTS[a]?.includes(b)) {
+  if (lang === 'pt' && PHONETIC_EQUIVALENTS[a]?.includes(b)) {
     return 0.4;
   }
   const pa = KEY_POS[a];
@@ -127,6 +144,27 @@ function substitutionCost(a: string, b: string): number {
   if (pa[1] === pb[1] && d <= 1.01) return 0.5;
   return d <= 1.2 ? 0.7 : d <= 2.3 ? 1.2 : 1.6;
 }
+
+/**
+ * Tabela pronta dos custos (27 × 27: a–z e "outro"), por idioma. A conta de
+ * distância roda milhares de vezes por palavra: consultar a tabela é bem mais
+ * rápido que refazer a geometria das teclas a cada letra.
+ */
+const OTHER = 26;
+const costTables: Partial<Record<Lang, Float32Array>> = {};
+function costTable(lang: Lang): Float32Array {
+  let t = costTables[lang];
+  if (t) return t;
+  t = new Float32Array(27 * 27);
+  for (let i = 0; i < 27; i++) {
+    for (let j = 0; j < 27; j++) {
+      t[i * 27 + j] = i === j ? 0 : i === OTHER || j === OTHER ? 1.6 : substitutionCostIn(lang, ALPHABET[i], ALPHABET[j]);
+    }
+  }
+  costTables[lang] = t;
+  return t;
+}
+const codeIndex = (c: number) => (c >= 97 && c <= 122 ? c - 97 : OTHER);
 
 /** Até esta posição na lista, a palavra entra na busca ampla (as mais usadas). */
 const FUZZY_RANK = 22000;
@@ -144,10 +182,11 @@ const FUZZY_MARGIN = 1.4;
 let rowA = new Float32Array(32);
 let rowB = new Float32Array(32);
 let rowC = new Float32Array(32);
+let typedIdx = new Uint8Array(32);
 
 /**
  * Distância entre o que foi digitado e a palavra, pelo teclado (Damerau-
- * Levenshtein com pesos): tecla vizinha 0,5–0,7 (ver substitutionCost); letra
+ * Levenshtein com pesos): tecla vizinha 0,5–0,7 (ver substitutionCostIn); letra
  * a mais 1,0 (0,8 se for vizinha da anterior); letra faltando 0,9;
  * duas letras invertidas 0,7.
  */
@@ -159,26 +198,34 @@ function keyboardDistance(typed: string, word: string, limit: number): number {
     rowB = new Float32Array(m + 8);
     rowC = new Float32Array(m + 8);
   }
+  if (n > typedIdx.length) typedIdx = new Uint8Array(n + 8);
+  for (let i = 0; i < n; i++) typedIdx[i] = codeIndex(typed.charCodeAt(i));
+  const cost = costTable(currentLexiconLang);
   let prev2 = rowA;
   let prev = rowB;
   let cur = rowC;
   for (let j = 0; j <= m; j++) prev[j] = j * 0.9;
   for (let i = 1; i <= n; i++) {
-    const t = typed[i - 1];
-    const extra = i > 1 && substitutionCost(t, typed[i - 2]) <= 0.7 ? 0.8 : 1.0;
+    const t = typedIdx[i - 1];
+    const tPrev = i > 1 ? typedIdx[i - 2] : -1;
+    const extra = tPrev >= 0 && cost[t * 27 + tPrev] <= 0.7 ? 0.8 : 1.0;
+    const row = t * 27;
     cur[0] = i * 0.9;
     let rowMin = cur[0];
+    let wPrev = -1;
     for (let j = 1; j <= m; j++) {
-      const w = word[j - 1];
-      const missing = w === 'u' && j > 1 && word[j - 2] === 'q' ? 0.4 : 0.9;
+      const w = codeIndex(word.charCodeAt(j - 1));
+      // "qu": o "u" esquecido custa pouco
+      const missing = w === 20 && wPrev === 16 ? 0.4 : 0.9;
       let v = prev[j] + extra;
       const ins = cur[j - 1] + missing;
       if (ins < v) v = ins;
-      const sub = prev[j - 1] + substitutionCost(t, w);
+      const sub = prev[j - 1] + cost[row + w];
       if (sub < v) v = sub;
-      if (i > 1 && j > 1 && t === word[j - 2] && typed[i - 2] === w && prev2[j - 2] + 0.7 < v) v = prev2[j - 2] + 0.7;
+      if (i > 1 && j > 1 && t === wPrev && tPrev === w && prev2[j - 2] + 0.7 < v) v = prev2[j - 2] + 0.7;
       cur[j] = v;
       if (v < rowMin) rowMin = v;
+      wPrev = w;
     }
     if (rowMin > limit) return Infinity;
     const spare = prev2;
@@ -192,20 +239,19 @@ function keyboardDistance(typed: string, word: string, limit: number): number {
 /** Erro aceito na busca ampla: ampliado para capturar palavras muito erradas. */
 const fuzzyLimit = (length: number) => Math.min(4.2, 1.2 + length * 0.35);
 
-/** Palavras da busca ampla por letra inicial (montado uma vez por idioma). */
-const fuzzyIndexCache: Partial<Record<Lang, Map<string, Entry[]>>> = {};
+/** Palavras da busca ampla por letra inicial e tamanho da chave (montado uma vez, na 1ª busca). */
+let fuzzyIndexCache: Map<string, Entry[][]> | null = null;
 
-function fuzzyIndex(lex: Lexicon): Map<string, Entry[]> {
-  const cached = fuzzyIndexCache[currentLexiconLang];
-  if (cached) return cached;
-  const index = new Map<string, Entry[]>();
+function fuzzyIndex(lex: Lexicon): Map<string, Entry[][]> {
+  if (fuzzyIndexCache) return fuzzyIndexCache;
+  const index = new Map<string, Entry[][]>();
   for (const e of lex.sorted) {
     if (e.rank > FUZZY_RANK || !e.key) continue;
-    const list = index.get(e.key[0]);
-    if (list) list.push(e);
-    else index.set(e.key[0], [e]);
+    let byLength = index.get(e.key[0]);
+    if (!byLength) index.set(e.key[0], (byLength = []));
+    (byLength[e.key.length] ??= []).push(e);
   }
-  fuzzyIndexCache[currentLexiconLang] = index;
+  fuzzyIndexCache = index;
   return index;
 }
 
@@ -228,14 +274,23 @@ function fuzzyMatches(lex: Lexicon, key: string): Array<{ e: Entry; distance: nu
   ];
 
   const maxLenDiff = key.length >= 6 ? 3 : 2;
+  // Cada letra/tecla a menos ou a mais custa ≥ 0,4: tamanhos longe demais nem entram
+  const minLen = Math.max(1, key.length - maxLenDiff);
+  const maxLen = key.length + maxLenDiff;
 
   for (const first of candidatesFirst) {
     if (!first || triedFirst.has(first)) continue;
     triedFirst.add(first);
-    for (const e of index.get(first) ?? []) {
-      if (Math.abs(e.key.length - key.length) > maxLenDiff) continue;
-      const distance = keyboardDistance(key, e.key, limit);
-      if (distance <= limit) hits.push({ e, distance });
+    const byLength = index.get(first);
+    if (!byLength) continue;
+    for (let len = minLen; len <= maxLen && len < byLength.length; len++) {
+      const bucket = byLength[len];
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i++) {
+        const e = bucket[i];
+        const distance = keyboardDistance(key, e.key, limit);
+        if (distance <= limit) hits.push({ e, distance });
+      }
     }
   }
   fuzzyCache = { lang: currentLexiconLang, key, hits };
@@ -311,104 +366,119 @@ const displayForm = (word: string): string => {
 /** Chave da tabela de seguintes: "don't" está lá como "dont". */
 const bigramKey = (word: string) => (currentLexiconLang === 'en' ? word.replace(/['’]/g, '') : word);
 
-const WORDS_BY_LANG: Record<Lang, string> = {
-  pt: WORDS_PT,
-  en: WORDS_EN,
-  es: WORDS_ES,
-};
-
-const BIGRAMS_BY_LANG: Record<Lang, string> = {
-  pt: BIGRAMS_PT,
-  en: BIGRAMS_EN,
-  es: BIGRAMS_ES,
-};
-
 interface Entry {
   word: string;
   key: string;
   rank: number;
+  /** Outra forma com a mesma chave ("e" → "é" → "e"), menos usada. Lista ligada: sem um array por chave. */
+  next?: Entry;
 }
 
 interface Lexicon {
+  lang: Lang;
   /** Entradas em ordem alfabética da chave. */
   sorted: Entry[];
   /** Soma acumulada dos pesos na ordem de `sorted` (para somar faixas em O(1)). */
   cumulative: Float64Array;
-  /** Chave → formas reais (mais usada primeiro). Ex.: "e" → ["é", "e"]. */
-  byKey: Map<string, Entry[]>;
-  /** Palavras reais conhecidas, em minúsculas e originais. */
-  words: Set<string>;
+  /** Chave → forma mais usada (as outras seguem em `next`). Ex.: "e" → "é" → "e". */
+  byKey: Map<string, Entry>;
 }
 
 const weightOf = (rank: number) => 1 / (rank + 50);
 
 let currentLexiconLang: Lang = 'pt';
 let lexicon: Lexicon | null = null;
-let bigrams: Map<string, Map<string, number>> | null = null;
-let seenInSentences: Set<string> | null = null;
 
-const lexiconCache: Partial<Record<Lang, Lexicon>> = {};
-const bigramsCache: Partial<Record<Lang, { bigrams: Map<string, Map<string, number>>; seen: Set<string> }>> = {};
+/** Formas reais com a chave (mais usada primeiro), ou undefined. Só cria o array quando acha. */
+function formsOf(lex: Lexicon, key: string): Entry[] | undefined {
+  let e = lex.byKey.get(key);
+  if (!e) return undefined;
+  const out: Entry[] = [];
+  while (e) {
+    out.push(e);
+    e = e.next;
+  }
+  return out;
+}
+
+/** Posição da palavra exata (minúsculas ou como está na lista). */
+function rankIn(lex: Lexicon, word: string): number | undefined {
+  const lower = word.toLowerCase();
+  for (let e = lex.byKey.get(toKey(word)); e; e = e.next) {
+    if (e.word === word || e.word === lower || e.word.toLowerCase() === lower) return e.rank;
+  }
+  return undefined;
+}
+
+/** O que as regras de flexão (morphPt) consultam. */
+const morphLexicon: MorphLexicon = {
+  rankOf: word => (lexicon ? rankIn(lexicon, word) : undefined),
+  formsOf: key => (lexicon ? formsOf(lexicon, key) : undefined),
+};
+
+/** Posição das palavras de venda (supplementWords): comuns, mas não tanto quanto "que". */
+const SUPPLEMENT_RANK = 6000;
+
+function createLexicon(target: Lang): Lexicon {
+  const list = loadWords(target).split(' ');
+  const byKey = new Map<string, Entry>();
+  const entries: Entry[] = [];
+  /** Acrescenta a forma no fim da lista da chave (as formas chegam da mais para a menos usada). */
+  const addForm = (word: string, rank: number, maxRatio: number | null): void => {
+    const key = toKey(word);
+    const head = byKey.get(key);
+    const entry: Entry = { word, key, rank };
+    if (!head) {
+      byKey.set(key, entry);
+      entries.push(entry);
+      return;
+    }
+    if (maxRatio !== null && rank > maxRatio * (head.rank + 20)) return;
+    const lower = word.toLowerCase();
+    let last = head;
+    for (let e: Entry | undefined = head; e; e = e.next) {
+      if (e.word.toLowerCase() === lower) return;
+      last = e;
+    }
+    last.next = entry;
+    entries.push(entry);
+  };
+  for (let rank = 0; rank < list.length; rank++) addForm(list[rank], rank, 15);
+
+  // Injeta marcas famosas, nomes populares e termos sagrados com alta relevância (nos 3 idiomas)
+  const properEntries: string[] = properEntriesFor(target);
+  for (let i = 0; i < properEntries.length; i++) addForm(properEntries[i], 600 + (i % 800), null);
+
+  // Palavras de venda que as listas de frequência não têm (boleto, parcelamento...)
+  for (const word of SUPPLEMENT_BY_LANG[target].split(' ')) if (word) addForm(word, SUPPLEMENT_RANK, null);
+
+  const sorted = entries.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.rank - b.rank));
+  const cumulative = new Float64Array(sorted.length + 1);
+  for (let i = 0; i < sorted.length; i++) cumulative[i + 1] = cumulative[i] + weightOf(sorted[i].rank);
+  return { lang: target, sorted, cumulative, byKey };
+}
+
+/** Esquece os índices montados para o dicionário anterior. */
+function resetIndexes() {
+  fuzzyIndexCache = null;
+  fuzzyCache = null;
+  topCache.clear();
+  letterCache = null;
+  suggestMemo = null;
+  knownCache.clear();
+  resetMorphPt();
+}
 
 /** Monta o índice para o idioma pedido (padrão: o de digitação, que é o idioma do app). */
 export function buildLexicon(targetLang?: Lang): void {
   const target = targetLang ?? getTypingLanguage();
-  if (lexicon && currentLexiconLang === target) return;
-
   currentLexiconLang = target;
-
-  if (lexiconCache[target]) {
-    lexicon = lexiconCache[target]!;
-  } else {
-    const list = WORDS_BY_LANG[target].split(' ');
-    const byKey = new Map<string, Entry[]>();
-    for (let rank = 0; rank < list.length; rank++) {
-      const word = list[rank];
-      const key = toKey(word);
-      const forms = byKey.get(key);
-      if (forms && rank > 15 * (forms[0].rank + 20)) continue;
-      const entry = { word, key, rank };
-      if (forms) forms.push(entry);
-      else byKey.set(key, [entry]);
-    }
-
-    // Injeta marcas famosas, nomes populares e termos sagrados com alta relevância (nos 3 idiomas)
-    {
-      const properEntries: string[] = properEntriesFor(target);
-      for (let i = 0; i < properEntries.length; i++) {
-        const word = properEntries[i];
-        const key = toKey(word);
-        const forms = byKey.get(key);
-        const rank = 600 + (i % 800);
-        const entry = { word, key, rank };
-        if (!forms) {
-          byKey.set(key, [entry]);
-        } else if (!forms.some(f => f.word.toLowerCase() === word.toLowerCase())) {
-          forms.push(entry);
-        }
-      }
-    }
-
-    const entries = [...byKey.values()].flat();
-    const sorted = entries.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.rank - b.rank));
-    const cumulative = new Float64Array(sorted.length + 1);
-    for (let i = 0; i < sorted.length; i++) cumulative[i + 1] = cumulative[i] + weightOf(sorted[i].rank);
-    lexicon = {
-      sorted,
-      cumulative,
-      byKey,
-      words: new Set(entries.map(e => e.word.toLowerCase()).concat(entries.map(e => e.word))),
-    };
-    lexiconCache[target] = lexicon;
-  }
-
-  if (bigramsCache[target]) {
-    bigrams = bigramsCache[target]!.bigrams;
-    seenInSentences = bigramsCache[target]!.seen;
-  } else {
-    bigrams = null;
-    seenInSentences = null;
-  }
+  if (lexicon && lexicon.lang === target) return;
+  // Só o idioma em uso fica na memória: o anterior sai junto com os índices dele
+  lexicon = null;
+  resetIndexes();
+  if (bigramIndex && bigramIndex.lang !== target) bigramIndex = null;
+  lexicon = createLexicon(target);
 }
 
 // Troca o dicionário junto com o idioma de digitação (mercado novo ou espaço segurado)
@@ -418,7 +488,7 @@ onTypingLanguageChange(lang => {
 
 function ensureLexicon(): Lexicon | null {
   const desired = getTypingLanguage();
-  if (!lexicon || currentLexiconLang !== desired) {
+  if (!lexicon || lexicon.lang !== desired) {
     buildLexicon(desired);
   }
   return lexicon;
@@ -449,15 +519,24 @@ function rangeWeight(lex: Lexicon, [start, end]: [number, number]): number {
   return lex.cumulative[end] - lex.cumulative[start];
 }
 
+/** Último prefixo consultado pela "tecla invisível" (cada toque pergunta por várias letras). */
+let letterCache: { prefix: string; total: number } | null = null;
+
 /**
  * log P(próxima letra = `letter` | palavra começa com `prefix`), suavizado.
  * Devolve null quando o dicionário não sabe nada sobre o prefixo.
+ * Roda no toque: nunca monta o dicionário aqui (se ainda não está pronto, só a geometria vale).
  */
 export function nextLetterLogProb(prefix: string, letter: string): number | null {
-  const lex = ensureLexicon();
+  const lex = lexicon;
   if (!lex) return null;
   const p = toKey(prefix);
-  const total = rangeWeight(lex, prefixRange(lex, p));
+  let total: number;
+  if (letterCache && letterCache.prefix === p) total = letterCache.total;
+  else {
+    total = rangeWeight(lex, prefixRange(lex, p));
+    letterCache = { prefix: p, total };
+  }
   if (total <= 0) return null;
   const hit = rangeWeight(lex, prefixRange(lex, p + toKey(letter)));
   const smoothing = 0.003;
@@ -478,18 +557,36 @@ const dictionarySets: Partial<Record<Lang, Set<string>>> = {};
  * Não mexe no idioma que o teclado está usando.
  */
 export function isDictionaryWord(lang: Lang, word: string): boolean {
+  if (lexicon && lexicon.lang === lang) return rankIn(lexicon, word) !== undefined;
   let set = dictionarySets[lang];
   if (!set) {
-    set = new Set(WORDS_BY_LANG[lang].split(' ').map(w => w.toLowerCase()));
+    set = new Set(loadWords(lang).split(' ').map(w => w.toLowerCase()));
     dictionarySets[lang] = set;
   }
   return set.has(word.toLowerCase());
 }
 
-/** No dicionário, ou uma palavra que a pessoa já usou o bastante (gíria, apelido, nome de produto). */
+/** Resultado de isKnown por palavra (as regras de flexão custam algumas dezenas de comparações). */
+const knownCache = new Map<string, boolean>();
+
+/**
+ * No dicionário, uma flexão dele escrita certa ("comprássemos", "vendedoras"), ou uma
+ * palavra que a pessoa já usou o bastante (gíria, apelido, nome de produto).
+ */
 function isKnown(lex: Lexicon, word: string): boolean {
+  if (rankIn(lex, word) !== undefined) return true;
   const lower = word.toLowerCase();
-  return lex.words.has(lower) || lex.words.has(word) || isLearned(currentLexiconLang, lower);
+  if (isLearned(lex.lang, lower)) return true;
+  if (lex.lang !== 'pt') return false;
+  let known = knownCache.get(lower);
+  if (known === undefined) {
+    // Flexão certa, desde que o dicionário não tenha a mesma palavra com acento
+    // ("ferias" é de "ferir", mas quem digita quer "férias")
+    known = !lex.byKey.has(toKey(lower)) && analyzePt(morphLexicon, lower)?.form === lower;
+    if (knownCache.size > 2000) knownCache.clear();
+    knownCache.set(lower, known);
+  }
+  return known;
 }
 
 /** Mantém o jeito que a pessoa escreveu, preservando marcas e nomes próprios. */
@@ -546,6 +643,11 @@ export interface Suggestions {
    * frases conhecidas, como "bomdia", que vêm em `autocorrect`).
    */
   split: string | null;
+  /**
+   * Resultado rápido (sem a busca ampla) que a busca ampla ainda pode mudar: quem
+   * mostra a barra pede a versão completa depois, sem segurar a próxima tecla.
+   */
+  partial?: boolean;
 }
 
 type Kind = 'abbr' | 'accent' | 'complete' | 'fix' | 'fuzzy';
@@ -556,6 +658,8 @@ interface Candidate {
   kind: Kind;
   /** Quanto a palavra anterior "pede" esta (0 = nada). */
   context: number;
+  /** Posição na lista de frequência das formas geradas por regra (morphPt), que não estão na lista. */
+  morphRank?: number;
 }
 
 /** Peso da frase: cada ponto de força (1–9) da palavra anterior vale isto no placar. */
@@ -568,49 +672,108 @@ const ONLY_LETTERS = /^[a-zà-öø-ÿ]+(?:-[a-zà-öø-ÿ]+)*$/i;
 /** Até esta posição na lista de frequência, a palavra é comum o bastante para corrigir sozinha. */
 const COMMON_RANK = 3500;
 
-function loadBigrams(): Map<string, Map<string, number>> {
-  if (bigrams) return bigrams;
-  if (bigramsCache[currentLexiconLang]) {
-    bigrams = bigramsCache[currentLexiconLang]!.bigrams;
-    seenInSentences = bigramsCache[currentLexiconLang]!.seen;
-    return bigrams;
+// ── Bigramas: lidos direto do texto, linha a linha ─────────────────────────
+
+interface BigramIndex {
+  lang: Lang;
+  text: string;
+  /** Onde começa cada linha (as linhas estão em ordem alfabética da 1ª palavra). */
+  starts: Int32Array;
+  /** Linhas já lidas (as palavras da frase se repetem muito). */
+  parsed: Map<string, Map<string, number> | null>;
+}
+
+let bigramIndex: BigramIndex | null = null;
+const PARSED_MAX = 600;
+
+function loadBigramIndex(): BigramIndex {
+  if (bigramIndex && bigramIndex.lang === currentLexiconLang) return bigramIndex;
+  const text = loadBigramText(currentLexiconLang);
+  let count = 1;
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) count++;
+  const starts = new Int32Array(count);
+  let n = 0;
+  starts[n++] = 0;
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts[n++] = i + 1;
+  bigramIndex = { lang: currentLexiconLang, text, starts, parsed: new Map() };
+  return bigramIndex;
+}
+
+/** Compara `word` com a 1ª palavra da linha que começa em `at` (sem copiar texto). */
+function compareLineKey(text: string, at: number, word: string): number {
+  for (let i = 0; ; i++) {
+    const c = text.charCodeAt(at + i);
+    const lineEnded = c === 9 || c === 10 || c === 13 || Number.isNaN(c);
+    if (i === word.length) return lineEnded ? 0 : -1;
+    if (lineEnded) return 1;
+    const w = word.charCodeAt(i);
+    if (w !== c) return w < c ? -1 : 1;
   }
-  const map = new Map<string, Map<string, number>>();
-  const raw = BIGRAMS_BY_LANG[currentLexiconLang];
-  for (const line of raw.split('\n')) {
-    const tab = line.indexOf('\t');
-    if (tab < 0) continue;
-    const next = new Map<string, number>();
-    for (const pair of line.slice(tab + 1).split(' ')) {
+}
+
+/** Posição do texto onde começam as seguintes de `word` (depois do TAB), ou -1. */
+function bigramLine(idx: BigramIndex, word: string): number {
+  let lo = 0;
+  let hi = idx.starts.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const cmp = compareLineKey(idx.text, idx.starts[mid], word);
+    if (cmp === 0) return idx.starts[mid] + word.length + 1;
+    if (cmp < 0) hi = mid - 1;
+    else lo = mid + 1;
+  }
+  return -1;
+}
+
+/** As palavras que costumam vir depois de `word`, com a força (1–9). */
+function nextWordsOf(word: string | undefined): Map<string, number> | null {
+  if (!word) return null;
+  const idx = loadBigramIndex();
+  const cached = idx.parsed.get(word);
+  if (cached !== undefined) return cached;
+  const at = bigramLine(idx, word);
+  let next: Map<string, number> | null = null;
+  if (at >= 0) {
+    let end = idx.text.indexOf('\n', at);
+    if (end < 0) end = idx.text.length;
+    next = new Map();
+    for (const pair of idx.text.slice(at, end).replace(/\r$/, '').split(' ')) {
       const colon = pair.lastIndexOf(':');
       if (colon > 0) next.set(pair.slice(0, colon), Number(pair.slice(colon + 1)) || 1);
     }
-    map.set(line.slice(0, tab), next);
   }
-  bigrams = map;
-  const seen = new Set<string>(map.keys());
-  for (const next of map.values()) for (const w of next.keys()) seen.add(w);
-  seenInSentences = seen;
-  bigramsCache[currentLexiconLang] = { bigrams: map, seen };
-  return map;
+  if (idx.parsed.size > PARSED_MAX) idx.parsed.clear();
+  idx.parsed.set(word, next);
+  return next;
+}
+
+/** A palavra aparece nas frases de exemplo do idioma (é uma palavra "de verdade", não ruído da lista). */
+function seenInSentences(word: string): boolean {
+  return bigramLine(loadBigramIndex(), word) >= 0;
 }
 
 /** Força com que `prev` pede `word` (0 quando não há registro). */
 function contextStrength(prev: string | undefined, word: string): number {
   if (!prev) return 0;
-  return loadBigrams().get(prev)?.get(word) ?? 0;
+  return nextWordsOf(prev)?.get(word) ?? 0;
 }
 
-/** Peso da palavra de duas posições atrás ("vou *ao* mercado": "vou" também pede "mercado"). */
-const SKIP_CONTEXT_WEIGHT = 0.25;
+/**
+ * Peso das palavras mais para trás na mensagem ("vou *ao* mercado": "vou" também
+ * pede "mercado"): 2 posições atrás, 3 e 4. É o "trigrama" possível sem guardar
+ * tabelas de três palavras (o que custaria muita memória no iPhone).
+ */
+const DISTANT_CONTEXT_WEIGHTS = [0.25, 0.12, 0.06];
 /** Cada uso da pessoa vale isto (em log): as palavras dela sobem nas sugestões. */
 const USER_FREQ_WEIGHT = 0.6;
 /** A palavra já apareceu na conversa (nome do cliente, produto): sobe um pouco. */
 const RECENT_BOOST = 1.0;
+/** A pessoa já escreveu esta sequência (palavra de 2 posições atrás → esta): vale como meio par. */
+const USER_SKIP_WEIGHT = 0.5;
 
 /**
  * Contexto da frase para uma candidata: a palavra anterior (dicionário + o jeito
- * da pessoa escrever), a de duas posições atrás e o que já foi escrito na conversa.
+ * da pessoa escrever), as de 2 a 4 posições atrás e o que já foi escrito na conversa.
  */
 function phraseContext(
   word: string,
@@ -622,8 +785,11 @@ function phraseContext(
   const userPairs = Math.min(9, pairCount(lang, prev, word) * 2);
   const context = contextStrength(prev, word) + userPairs;
   const n = contextWords?.length ?? 0;
-  const prev2 = n >= 2 ? bigramKey(contextWords![n - 2]) : undefined;
-  let bonus = SKIP_CONTEXT_WEIGHT * contextStrength(prev2, word);
+  let bonus = 0;
+  for (let k = 0; k < DISTANT_CONTEXT_WEIGHTS.length && n - 2 - k >= 0; k++) {
+    bonus += DISTANT_CONTEXT_WEIGHTS[k] * contextStrength(bigramKey(contextWords![n - 2 - k]), word);
+  }
+  if (n >= 2) bonus += USER_SKIP_WEIGHT * Math.min(4, pairCount(lang, contextWords![n - 2], word));
   bonus += USER_FREQ_WEIGHT * Math.log1p(userCount(lang, word));
   if (recent?.has(word)) bonus += RECENT_BOOST;
   return { context, bonus };
@@ -655,9 +821,6 @@ function findSplitWordCandidate(
   let bestCandidate: { text: string; score: number } | null = null;
   const n = key.length;
 
-  const VALID_2_LETTER = new Set(['de', 'em', 'se', 'me', 'te', 'eu', 'tu', 'na', 'no', 'um', 'ja', 'so', 'la', 'da', 'do', 'ou', 'ir', 'vi', 'va']);
-  const bigramMap = loadBigrams();
-
   for (let i = 2; i <= n - 2; i++) {
     const p1Key = key.slice(0, i);
     const p2Key = key.slice(i);
@@ -666,42 +829,39 @@ function findSplitWordCandidate(
     if (p2Key.length === 2 && !VALID_2_LETTER.has(p2Key)) continue;
 
     // Busca correspondência para a primeira palavra
-    let w1Entries = lex.byKey.get(p1Key);
+    let e1 = lex.byKey.get(p1Key);
     let p1Cost = 0;
-    if (!w1Entries && !exact && p1Key.length >= 3) {
+    if (!e1 && !exact && p1Key.length >= 3) {
       for (const [cand, cost] of editsOf(p1Key)) {
         const e = lex.byKey.get(cand);
-        if (e && e[0].rank <= 3000) {
-          w1Entries = e;
+        if (e && e.rank <= 3000) {
+          e1 = e;
           p1Cost = cost;
           break;
         }
       }
     }
-    if (!w1Entries || w1Entries.length === 0) continue;
+    if (!e1) continue;
 
     // Busca correspondência para a segunda palavra
-    let w2Entries = lex.byKey.get(p2Key);
+    let e2 = lex.byKey.get(p2Key);
     let p2Cost = 0;
-    if (!w2Entries && !exact && p2Key.length >= 3) {
+    if (!e2 && !exact && p2Key.length >= 3) {
       for (const [cand, cost] of editsOf(p2Key)) {
         const e = lex.byKey.get(cand);
-        if (e && e[0].rank <= 3000) {
-          w2Entries = e;
+        if (e && e.rank <= 3000) {
+          e2 = e;
           p2Cost = cost;
           break;
         }
       }
     }
-    if (!w2Entries || w2Entries.length === 0) continue;
-
-    const e1 = w1Entries[0];
-    const e2 = w2Entries[0];
+    if (!e2) continue;
 
     if (e1.rank > 14000 || e2.rank > 14000) continue;
 
-    const bigramStrength = bigramMap.get(e1.word)?.get(e2.word) ?? 0;
-    const contextStrengthW1 = prev ? (bigramMap.get(prev)?.get(e1.word) ?? 0) : 0;
+    const bigramStrength = contextStrength(e1.word, e2.word);
+    const contextStrengthW1 = prev ? contextStrength(prev, e1.word) : 0;
     const collocBoost = contextWords ? getCollocationBoost(currentLexiconLang, contextWords, e1.word) : 0;
 
     let score = 22 - Math.log(e1.rank + 10) - Math.log(e2.rank + 10);
@@ -725,6 +885,8 @@ function findSplitWordCandidate(
   }
   return null;
 }
+
+const VALID_2_LETTER = new Set(['de', 'em', 'se', 'me', 'te', 'eu', 'tu', 'na', 'no', 'um', 'ja', 'so', 'la', 'da', 'do', 'ou', 'ir', 'vi', 'va']);
 
 /** Palavra aprendida vale como uma do dicionário: mais usada = mais comum. */
 const learnedFreq = (count: number) => Math.log(weightOf(Math.max(30, 4000 / count)));
@@ -754,6 +916,46 @@ function splitSuggestion(
 /** Placar mínimo para sugerir separar uma palavra que já existe. */
 const KNOWN_SPLIT_MIN_SCORE = 9;
 
+/** As mais usadas que começam com cada prefixo (muitos começos se repetem a cada palavra). */
+const topCache = new Map<string, Entry[]>();
+const TOP_CACHE_MAX = 3000;
+const TOP_N = 8;
+
+/** As TOP_N palavras mais usadas que começam com `key` (sem a própria `key`). */
+function topCompletions(lex: Lexicon, key: string): Entry[] {
+  const cached = topCache.get(key);
+  if (cached) return cached;
+  const [start, end] = prefixRange(lex, key);
+  const best: Entry[] = [];
+  for (let i = start; i < end; i++) {
+    const e = lex.sorted[i];
+    if (e.key.length === key.length) continue;
+    if (best.length < TOP_N) {
+      best.push(e);
+      if (best.length === TOP_N) best.sort((a, b) => a.rank - b.rank);
+    } else if (e.rank < best[TOP_N - 1].rank) {
+      // Insere no lugar certo (a lista já está em ordem)
+      let j = TOP_N - 1;
+      while (j > 0 && best[j - 1].rank > e.rank) {
+        best[j] = best[j - 1];
+        j--;
+      }
+      best[j] = e;
+    }
+  }
+  if (best.length < TOP_N) best.sort((a, b) => a.rank - b.rank);
+  if (topCache.size >= TOP_CACHE_MAX) topCache.clear();
+  topCache.set(key, best);
+  return best;
+}
+
+/** Correção por flexão (morphPt) com no máximo este custo de erro (tecla vizinha, inversão). */
+const MORPH_FIX_MAX_COST = 1.2;
+/** Posição equivalente de uma forma gerada: mais rara que a palavra-base ("comprar" → "comprássemos"). */
+const morphRank = (baseRank: number) => baseRank * 2 + 1000;
+/** Só flexões de palavras até esta posição recebem o acento sozinhas. */
+const MORPH_AUTO_BASE_RANK = 20000;
+
 /** Todas as candidatas para `typed`, com placar, origem e contexto expandido. */
 function candidatesFor(
   lex: Lexicon,
@@ -762,24 +964,25 @@ function candidatesFor(
   fuzzy = true,
   contextWords?: string[],
   recent?: Set<string>,
-): Candidate[] {
+): { list: Candidate[]; hasFix: boolean } {
   const lowerTyped = typed.toLowerCase();
   const key = toKey(typed);
   const known = isKnown(lex, typed);
   const found = new Map<string, Candidate>();
-  const neverSuggest = NEVER_SUGGEST_BY_LANG[currentLexiconLang] ?? NEVER_SUGGEST_BY_LANG.pt;
-  const abbreviations = ABBREVIATIONS_BY_LANG[currentLexiconLang] ?? ABBREVIATIONS_BY_LANG.pt;
+  const lang = currentLexiconLang;
+  const neverSuggest = NEVER_SUGGEST_BY_LANG[lang] ?? NEVER_SUGGEST_BY_LANG.pt;
+  const abbreviations = ABBREVIATIONS_BY_LANG[lang] ?? ABBREVIATIONS_BY_LANG.pt;
 
-  const offer = (word: string, base: number, kind: Kind) => {
+  const offer = (word: string, base: number, kind: Kind, morphRank?: number) => {
     if (word === lowerTyped || neverSuggest.has(word)) return;
     const { context, bonus } = phraseContext(word, prev, contextWords, recent);
-    const colloc = contextWords ? getCollocationBoost(currentLexiconLang, contextWords, word) : 0;
+    const colloc = contextWords ? getCollocationBoost(lang, contextWords, word) : 0;
     const score = base + CONTEXT_WEIGHT * context + colloc + bonus;
     const old = found.get(word);
-    if (!old || score > old.score) found.set(word, { word, score, kind, context });
+    if (!old || score > old.score) found.set(word, { word, score, kind, context, morphRank });
   };
-  const learned = learnedWords(currentLexiconLang);
-  const freq = (e: Entry) => Math.log(weightOf(e.rank));
+  const learned = learnedWords(lang);
+  const freq = (rank: number) => Math.log(weightOf(rank));
 
   // 0) Abreviação de conversa (só na barra, nunca sozinha)
   const expanded = own(abbreviations, lowerTyped);
@@ -788,7 +991,7 @@ function candidatesFor(
   // 0.5) Expressões coladas conhecidas ("bomdia" → "bom dia", "thankyou" → "thank you"): a lista é
   // escolhida a dedo, então vale mesmo quando a forma colada aparece no dicionário
   {
-    const commonSplit = own(splitPhrasesFor(currentLexiconLang), key);
+    const commonSplit = own(splitPhrasesFor(lang), key);
     if (commonSplit) {
       found.set(commonSplit, {
         word: commonSplit,
@@ -800,49 +1003,68 @@ function candidatesFor(
   }
 
   // 1) Mesma palavra com acento: "voce" → "você", "nao" → "não"
-  for (const e of lex.byKey.get(key) ?? []) offer(e.word, freq(e) + (known ? 0.5 : 4), 'accent');
+  for (let e = lex.byKey.get(key); e; e = e.next) offer(e.word, freq(e.rank) + (known ? 0.5 : 4), 'accent');
+
+  // 1.5) Flexão escrita sem acento: "comprassemos" → "comprássemos", "voces" → "vocês"
+  if (lang === 'pt' && !known) {
+    const m = analyzePt(morphLexicon, lowerTyped);
+    if (m && m.form !== lowerTyped) {
+      // Uma flexão é mais rara que a palavra-base: vale como uma posição mais para trás na lista
+      const rank = morphRank(m.rank);
+      offer(m.form, freq(rank) + 4, 'accent', rank);
+    }
+  }
 
   // 2) Completar a palavra (as mais usadas que começam assim)
-  const [start, end] = prefixRange(lex, key);
-  const best: Entry[] = [];
-  for (let i = start; i < end; i++) {
-    const e = lex.sorted[i];
-    if (e.key.length === key.length) continue;
-    if (best.length < 8) {
-      best.push(e);
-      best.sort((a, b) => a.rank - b.rank);
-    } else if (e.rank < best[7].rank) {
-      best[7] = e;
-      best.sort((a, b) => a.rank - b.rank);
-    }
-  }
+  const best = topCompletions(lex, key).slice();
   // A frase anterior também ajuda a completar
-  if (prev) {
-    for (const [word] of loadBigrams().get(prev) ?? []) {
-      const forms = lex.byKey.get(toKey(word));
-      const e = forms?.find(f => f.word === word);
-      if (e && e.key.startsWith(key) && e.key.length > key.length && !best.includes(e)) best.push(e);
+  const following = nextWordsOf(prev);
+  if (following) {
+    for (const word of following.keys()) {
+      const wk = toKey(word);
+      if (wk.length <= key.length || !wk.startsWith(key)) continue;
+      for (let e = lex.byKey.get(wk); e; e = e.next) {
+        if (e.word === word && !best.includes(e)) best.push(e);
+      }
     }
   }
-  for (const e of best) offer(e.word, freq(e) - 0.15 * (e.key.length - key.length), 'complete');
+  for (const e of best) offer(e.word, freq(e.rank) - 0.15 * (e.key.length - key.length), 'complete');
 
   // 2.5) Palavras da pessoa (gírias, apelidos, produtos) que começam assim
   for (const l of learned) {
-    const lk = toKey(l.key);
+    const lk = l.k;
     if (lk.length > key.length && lk.startsWith(key)) offer(l.key, learnedFreq(l.count) - 0.15 * (lk.length - key.length), 'complete');
+  }
+
+  // 2.6) Verbo conjugado que a lista não tem ("compraría" → "compraríamos"), quando o
+  // dicionário quase não tem como completar
+  if (lang === 'pt' && !known && key.length >= 5 && best.length < 3) {
+    for (const v of verbCompletionsPt(morphLexicon, key, 3)) {
+      const rank = morphRank(v.rank) * 2;
+      offer(v.form, freq(rank) - 0.15 * (v.form.length - key.length), 'complete', rank);
+    }
   }
 
   // 3) Corrigir erro de digitação (só se a palavra não existe)
   if (!known && key.length >= 2) {
-    for (const [candidate, cost] of editsOf(key)) {
-      const forms = lex.byKey.get(candidate);
-      if (forms) for (const e of forms) offer(e.word, freq(e) - cost + 1, 'fix');
+    const edits = editsOf(key);
+    for (const [candidate, cost] of edits) {
+      for (let e = lex.byKey.get(candidate); e; e = e.next) offer(e.word, freq(e.rank) - cost + 1, 'fix');
+    }
+    // Erro de uma tecla numa flexão ("comprsrmos" não; "comprsmos" → "compramos" já está na lista;
+    // "vendedorss" → "vendedoras"): só na busca completa, com as trocas baratas
+    if (fuzzy && lang === 'pt' && key.length >= 5 && !hasFixIn(found)) {
+      for (const [candidate, cost] of edits) {
+        if (cost > MORPH_FIX_MAX_COST || lex.byKey.has(candidate)) continue;
+        const m = analyzePt(morphLexicon, candidate);
+        if (m) offer(m.form, freq(morphRank(m.rank)) - cost + 1, 'fix', morphRank(m.rank));
+      }
     }
     // Também perto de uma palavra da pessoa ("Lindeisa" → "Lindeusa")
     if (key.length >= 3) {
       const limit = fuzzyLimit(key.length);
       for (const l of learned) {
-        const lk = toKey(l.key);
+        const lk = l.k;
         if (lk === key || Math.abs(lk.length - key.length) > 2) continue;
         const distance = keyboardDistance(key, lk, limit);
         if (distance <= limit) offer(l.key, learnedFreq(l.count) - FUZZY_DISTANCE_WEIGHT * distance + 4, 'fuzzy');
@@ -852,20 +1074,33 @@ function candidatesFor(
 
   // 4) Erro de várias letras ou muito errada ("wetrndo" → "querendo", "geito" → "jeito"):
   // busca ampla pelo teclado e fonética
-  const hasFix = [...found.values()].some(c => (c.kind === 'fix' && !c.word.includes(' ')) || c.kind === 'accent');
+  const hasFix = hasFixIn(found);
   if (fuzzy && !known && !hasFix && key.length >= FUZZY_MIN_LENGTH) {
     for (const { e, distance } of fuzzyMatches(lex, key)) {
-      offer(e.word, FUZZY_FREQ_WEIGHT * freq(e) - FUZZY_DISTANCE_WEIGHT * distance + 4, 'fuzzy');
+      offer(e.word, FUZZY_FREQ_WEIGHT * freq(e.rank) - FUZZY_DISTANCE_WEIGHT * distance + 4, 'fuzzy');
     }
   }
-  return [...found.values()].sort((a, b) => b.score - a.score);
+  return { list: [...found.values()].sort((a, b) => b.score - a.score), hasFix };
 }
+
+/** Já há uma correção de verdade (erro simples ou acento) entre as candidatas? */
+function hasFixIn(found: Map<string, Candidate>): boolean {
+  for (const c of found.values()) if ((c.kind === 'fix' && !c.word.includes(' ')) || c.kind === 'accent') return true;
+  return false;
+}
+
+/**
+ * Última consulta (a barra e o espaço perguntam pela mesma palavra, com o mesmo
+ * contexto): o espaço reaproveita o que a barra já calculou e não trava.
+ */
+let suggestMemo: { sig: string; fast: boolean; result: Suggestions } | null = null;
 
 /**
  * Sugestões para a palavra que está sendo digitada.
  * `prevWord`: palavra anterior da frase ("^" no começo da frase).
  * `contextWords`: as últimas palavras da oração (até 12), para concordância e contexto.
  * `recentWords`: palavras já escritas na conversa (nomes, produtos), que sobem um pouco.
+ * `fast`: sem a busca ampla (erros de várias letras); veja `partial` no resultado.
  */
 export function suggest(
   typed: string,
@@ -876,9 +1111,30 @@ export function suggest(
   recentWords?: string[],
 ): Suggestions {
   const lex = ensureLexicon();
-  const prev = prevWord && bigramKey(prevWord);
   if (!lex || !typed) return { unknown: false, words: [], autocorrect: null, split: null };
+  const sig = [
+    lex.lang, typed, limit, prevWord ?? '', userWordsVersion(),
+    contextWords?.join(' ') ?? '', recentWords?.join(' ') ?? '',
+  ].join('\u0001');
+  // A rápida sem nada pendente é igual à completa
+  if (suggestMemo && suggestMemo.sig === sig && (suggestMemo.fast === fast || (suggestMemo.fast && !suggestMemo.result.partial) || !suggestMemo.fast)) {
+    return suggestMemo.result;
+  }
+  const result = computeSuggestions(lex, typed, limit, prevWord, fast, contextWords, recentWords);
+  suggestMemo = { sig, fast, result };
+  return result;
+}
 
+function computeSuggestions(
+  lex: Lexicon,
+  typed: string,
+  limit: number,
+  prevWord: string | undefined,
+  fast: boolean,
+  contextWords?: string[],
+  recentWords?: string[],
+): Suggestions {
+  const prev = prevWord && bigramKey(prevWord);
   const lowerTyped = typed.toLowerCase();
 
   // Regra absoluta para "deus" em português: SEMPRE "Deus" com D maiúsculo
@@ -898,7 +1154,8 @@ export function suggest(
 
   const recent = recentWords?.length ? new Set(recentWords) : undefined;
   const known = isKnown(lex, typed);
-  const all = candidatesFor(lex, typed, prev, !fast, contextWords, recent);
+  const { list: all, hasFix } = candidatesFor(lex, typed, prev, !fast, contextWords, recent);
+  const partial = fast && !known && !hasFix && toKey(typed).length >= FUZZY_MIN_LENGTH;
   const fix = pickAutocorrect(lex, typed, known, all, prev, contextWords);
 
   // A correção automática vai na frente (é a que aparece em destaque)
@@ -929,6 +1186,7 @@ export function suggest(
     words,
     autocorrect,
     split,
+    partial,
   };
 }
 
@@ -947,7 +1205,7 @@ function contextualAccent(lex: Lexicon, typed: string, prev?: string, contextWor
   const lower = typed.toLowerCase();
   const key = toKey(typed);
   if (key !== lower) return null; // já tem acento
-  const forms = lex.byKey.get(key);
+  const forms = formsOf(lex, key);
   if (!forms || forms.length < 2) return null;
   const typedRank = forms.find(f => f.word === lower)?.rank ?? Infinity;
   const lang = currentLexiconLang;
@@ -1001,15 +1259,17 @@ function pickAutocorrect(
   const abbreviations = ABBREVIATIONS_BY_LANG[currentLexiconLang] ?? ABBREVIATIONS_BY_LANG.pt;
   if (own(abbreviations, typed.toLowerCase())) return null;
   const typedLength = toKey(typed).length;
-  loadBigrams();
   const curatedSplit = own(splitPhrasesFor(currentLexiconLang), toKey(typed));
   const fixes = all.filter(c => {
     // Só as frases coladas conhecidas ("bom dia") entram sozinhas
     if (c.word.includes(' ')) return c.word === curatedSplit;
     // Palavra da pessoa bem perto do digitado ("Lindeisa" → "Lindeusa")
     if (isLearned(currentLexiconLang, c.word)) return c.kind === 'fuzzy' || c.kind === 'fix';
-    const rank = lex.byKey.get(toKey(c.word))?.find(e => e.word === c.word)?.rank ?? Infinity;
-    if (rank > COMMON_RANK && !seenInSentences?.has(c.word)) return false;
+    // Flexão que só precisava do acento ("comprassemos" → "comprássemos") de uma palavra
+    // nada rara: é certeira ("tecas" não vira "teças": "tecer" é raro demais)
+    if (c.kind === 'accent' && c.morphRank !== undefined && c.morphRank <= morphRank(MORPH_AUTO_BASE_RANK)) return true;
+    const rank = c.morphRank ?? rankIn(lex, c.word) ?? Infinity;
+    if (rank > COMMON_RANK && !seenInSentences(c.word)) return false;
     if (c.kind === 'accent' || c.kind === 'fix' || c.kind === 'fuzzy') return true;
     // Faltou só a última letra: "obrigad" → "obrigado"
     return c.kind === 'complete' && toKey(c.word).length === typedLength + 1;
@@ -1031,18 +1291,14 @@ function pickAutocorrect(
  * A busca ampla pode mudar as sugestões desta palavra?
  */
 export function needsFullSuggest(typed: string, prevWord?: string, contextWords?: string[]): boolean {
-  const lex = ensureLexicon();
-  if (!lex || typed.length < FUZZY_MIN_LENGTH || isKnown(lex, typed)) return false;
-  const prev = prevWord && bigramKey(prevWord);
-  return !candidatesFor(lex, typed, prev, false, contextWords).some(
-    c => (c.kind === 'fix' && !c.word.includes(' ')) || c.kind === 'accent',
-  );
+  if (typed.length < FUZZY_MIN_LENGTH) return false;
+  return !!suggest(typed, 3, prevWord, true, contextWords).partial;
 }
 
 /**
  * Próximas palavras prováveis depois de `prev` (após o espaço): o jeito da
  * pessoa escrever primeiro, depois as frases conhecidas e as combinações da
- * língua, pesando também a palavra de duas posições atrás e a conversa.
+ * língua, pesando também as palavras mais para trás na mensagem e a conversa.
  */
 export function predictNext(prev: string, limit = 3, contextWords?: string[], recentWords?: string[]): string[] {
   const lex = ensureLexicon();
@@ -1066,18 +1322,26 @@ export function predictNext(prev: string, limit = 3, contextWords?: string[], re
     for (const w of getContextualNextPredictions(currentLexiconLang, contextWords)) push(w);
   }
 
-  // 3. Combinações da língua, com a palavra de duas posições atrás e a conversa
-  const next = loadBigrams().get(bigramKey(prev));
-  if (next && results.length < limit) {
+  // 3. Combinações da língua: as seguintes de `prev`, pesando as palavras mais para trás
+  // na mensagem ("trigrama") e a conversa; sem seguintes conhecidas, as da palavra anterior a ela
+  if (results.length < limit) {
     const recent = recentWords?.length ? new Set(recentWords) : undefined;
-    const scored = [...next.entries()].map(([w, strength]) => {
+    const pool = new Map<string, number>();
+    const next = nextWordsOf(bigramKey(prev));
+    if (next) for (const [w, strength] of next) pool.set(w, strength);
+    const n = contextWords?.length ?? 0;
+    if (n >= 2 && pool.size < limit) {
+      const back = nextWordsOf(bigramKey(contextWords![n - 2]));
+      if (back) for (const [w, strength] of back) if (!pool.has(w)) pool.set(w, strength * 0.3);
+    }
+    const scored = [...pool.entries()].map(([w, strength]) => {
       const { bonus } = phraseContext(w, undefined, contextWords, recent);
       return [w, strength + bonus] as const;
     });
     scored.sort((a, b) => b[1] - a[1]);
     for (const [w] of scored) {
-      push(w);
       if (results.length >= limit) break;
+      push(w);
     }
   }
 

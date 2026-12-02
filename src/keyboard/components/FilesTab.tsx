@@ -676,6 +676,10 @@ function AddSheet({ inFolder, onPick, onCancel }: { inFolder?: string; onPick: (
           <AppOnlyNote
             testID="files-app-only"
             text={t('No iPhone, a Apple não deixa o teclado abrir a galeria nem a câmera. Adicione fotos e vídeos pelo app KEYCON: eles aparecem aqui na hora.')}
+            actionLabel={KeyboardBridge.canOpenApp ? t('Adicionar no app') : undefined}
+            onAction={() => {
+              openLockerInApp().catch(() => {});
+            }}
           />
         ) : (
         <>

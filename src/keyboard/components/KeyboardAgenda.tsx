@@ -4,8 +4,8 @@ import { t } from '../../i18n';
  * Tarefas. "Mês" mostra tudo do mês; Reuniões e Tarefas mostram as do dia tocado (ou
  * do mês, sem dia escolhido). Cadastro de reunião ou tarefa: cliente no topo (com
  * "Novo", que abre o cadastro do CRM e volta com o cliente escolhido), título,
- * WhatsApp (só com cliente), assunto, a mensagem para o cliente, dia e horário. Grava
- * no mesmo lugar que a Agenda do app.
+ * WhatsApp (só com cliente), assunto, a mensagem para o cliente, dia, horário e o
+ * aviso (notificação). Grava no mesmo lugar que a Agenda do app.
  */
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
@@ -21,10 +21,11 @@ import {
   newAgendaId,
   todayISO,
 } from '../../agenda/agenda';
+import { DEFAULT_REMINDER, syncReminders } from '../../agenda/reminders';
 import { whatsappLink } from '../../crm/crm';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { Repo } from '../../storage/storage';
-import type { AgendaKind, CRMLead, ScheduleItem } from '../../types';
+import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../types';
 import { glassBorder, makeStyles, radius, spacing, touchTarget, useColors } from '../theme';
 import { Icon } from './Icon';
 import { Header } from './KeyboardCRM';
@@ -32,6 +33,7 @@ import { ChoiceRow, KeyboardFormField, KeyboardFormKeys, useKeyboardForm } from 
 import type { FormFieldSpec } from './KeyboardForm';
 import { MonthCalendar, monthOf } from './MonthCalendar';
 import type { CalendarMonth } from './MonthCalendar';
+import { ReminderPicker } from './ReminderPicker';
 import { ResizeHandle } from './ResizeHandle';
 
 interface Props {
@@ -58,6 +60,8 @@ interface AgendaDraft {
   date: string;
   time: string;
   clientId: string;
+  reminder: ReminderOption;
+  reminderAt: string | undefined;
   values: Record<string, string>;
 }
 let agendaDraft: AgendaDraft | null = null;
@@ -94,11 +98,14 @@ export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onC
         onNewClient={onNewClient}
         onCancel={() => setForm(null)}
         onDeleted={() => {
+          // Avisos (notificações): desmarca o do compromisso apagado
+          syncReminders();
           onChanged();
           setForm(null);
         }}
         onSaved={item => {
           Repo.saveAgendaItem(item);
+          syncReminders();
           onChanged();
           if (day) setDay(item.date);
           setView(monthOf(item.date));
@@ -129,6 +136,7 @@ export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onC
         onEdit={item => setForm({ item })}
         onToggle={item => {
           Repo.saveAgendaItem({ ...item, done: !item.done });
+          syncReminders();
           onChanged();
         }}
         onInsert={onInsert}
@@ -361,6 +369,9 @@ function AgendaForm({
   // Voltou do CRM com o cliente novo: ele já vem escolhido
   const [clientId, setClientId] = useState<string>(presetClient?.id ?? draft?.clientId ?? item?.clientId ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Compromisso antigo sem o campo: sem aviso; novo: o padrão (30 min antes)
+  const [reminder, setReminder] = useState<ReminderOption>(draft?.reminder ?? (item ? item.reminder ?? 'none' : DEFAULT_REMINDER));
+  const [reminderAt, setReminderAt] = useState<string | undefined>(draft ? draft.reminderAt : item?.reminderAt);
   const client = leads.find(l => l.id === clientId) ?? (presetClient && presetClient.id === clientId ? presetClient : undefined);
   // WhatsApp só com cliente escolhido (ou num compromisso antigo que já tinha número)
   const showPhone = !!client || !!item?.clientPhone || !!draft?.values.clientPhone;
@@ -387,7 +398,7 @@ function AgendaForm({
 
   const newClient = () => {
     // Guarda o cadastro como está: volta do CRM com o cliente novo já escolhido
-    agendaDraft = { item, kind, date, time, clientId, values: { ...form.values } };
+    agendaDraft = { item, kind, date, time, clientId, reminder, reminderAt, values: { ...form.values } };
     onNewClient?.();
   };
 
@@ -406,6 +417,8 @@ function AgendaForm({
       meetUrl: item?.meetUrl,
       notes: form.values.notes.trim() || undefined,
       message: form.values.message?.trim() || undefined,
+      reminder,
+      reminderAt: reminder === 'custom' ? reminderAt : undefined,
       done: item?.done ?? false,
     });
   };
@@ -500,6 +513,18 @@ function AgendaForm({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always">
           <ChoiceRow options={[{ value: '', label: t('Dia todo') }, ...TIME_SLOTS.map(s => ({ value: s, label: s }))]} value={time} onChange={setTime} />
         </ScrollView>
+
+        {/* Aviso (notificação) antes do compromisso */}
+        <Text style={styles.section}>{t('Avisar')}</Text>
+        <ReminderPicker
+          value={reminder}
+          at={reminderAt}
+          date={date}
+          onChange={(v, at) => {
+            setReminder(v);
+            setReminderAt(at);
+          }}
+        />
 
         {item && (
           <Pressable

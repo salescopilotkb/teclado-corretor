@@ -87,6 +87,11 @@ export function formatDayShort(iso: string): string {
   return currentMarketInfo().id.startsWith('US_') ? `${month}/${day}` : `${day}/${month}`;
 }
 
+/** "quinta, 24/10" / "Thursday, 10/24": não depende de hoje (vale para avisos marcados antes). */
+export function formatDayMedium(iso: string, lang: Lang = getLanguage()): string {
+  return `${WEEKDAY_NAMES[lang][parseISODate(iso).getDay()]}, ${formatDayShort(iso)}`;
+}
+
 /** Horários sugeridos: 07:00 a 21:30, de meia em meia hora. */
 export const TIME_SLOTS: string[] = Array.from({ length: 30 }, (_, i) => `${pad(7 + Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`);
 

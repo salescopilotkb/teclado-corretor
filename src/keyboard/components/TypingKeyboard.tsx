@@ -4,7 +4,7 @@ import type { GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent } from 
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { ClipInfo, InputContext } from '../../native/KeyboardBridge';
 import { makeStyles, onCoralText, radius, useColors } from '../theme';
-import { buildLexicon, isKnownWord, needsFullSuggest, predictNext, suggest } from '../typing/lexicon';
+import { buildLexicon, isKnownWord, predictNext, suggest } from '../typing/lexicon';
 import type { Suggestions } from '../typing/lexicon';
 import { acceptWord, flushUserWords, isElongated, learnWord, reloadUserWords } from '../typing/userWords';
 import { autocorrectOn, suggestionsOn, syncUserWordsOwner } from '../typing/userWordsStore';
@@ -140,6 +140,8 @@ const REPEAT_INTERVAL_MS = 60;
 const MAX_REPEAT_MS = 30_000;
 /** Pontuação que "puxa" o espaço automático da sugestão ("palavra ." → "palavra. "). */
 const SNAP_PUNCTUATION = '.,!?;:';
+/** Fim de palavra (letra, número, fecha aspas/parênteses): dois espaços depois dele viram ". ". */
+const WORD_END = /[A-Za-zÀ-ÖØ-öø-ÿ0-9)"'”’]/;
 
 /** Dedos que mudaram; no mouse (versão web no computador) o próprio evento. */
 function pointsOf(e: GestureResponderEvent): NativeTouchEvent[] {
@@ -160,6 +162,17 @@ const CURSOR_START = 14;
 const CURSOR_STEP = 9;
 const CURSOR_START_V = 20;
 const CURSOR_LINE_STEP = 26;
+
+/** Teclas com menos que isto entre elas são uma "rajada": a barra espera a última. */
+const BURST_MS = 120;
+/** Espera da barra numa rajada (imperceptível, e poupa as contas das letras do meio). */
+const BAR_DELAY_BURST_MS = 40;
+/** Pausa antes da busca ampla (erros de várias letras): é a conta mais pesada. */
+const FULL_SUGGEST_DELAY_MS = 140;
+/** Modo cursor: no máximo um "tique" de vibração a cada tanto (deslizar rápido não inunda a ponte). */
+const CURSOR_TICK_MS = 25;
+/** Um pedido de mover o cursor que não respondeu em tanto tempo não segura os próximos. */
+const CURSOR_STUCK_MS = 120;
 
 /** Palavras da frase que o corretor lê para entender o contexto (antes eram 5). */
 const CONTEXT_WORDS = 12;
@@ -311,19 +324,28 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const shiftRef = useRef<ShiftState>('off');
   const lastShiftTap = useRef(0);
   const lastSpaceAt = useRef(0);
-  /** A sugestão escolhida acabou de inserir um espaço automático. */
-  const autoSpace = useRef(false);
+  /**
+   * O espaço antes do cursor é "automático": entrou com a sugestão escolhida ('pick')
+   * ou com a correção automática ('fix'). A pontuação logo depois gruda na palavra
+   * ("palavra ." → "palavra. "), e depois da sugestão um espaço a mais é engolido
+   * (como no iPhone: nada de espaço duplo).
+   */
+  const autoSpace = useRef<null | 'pick' | 'fix'>(null);
   const lastFix = useRef<LastFix | null>(null);
   /** Palavras que a pessoa desfez a correção: não corrige de novo (nesta sessão). */
   const keepAsTyped = useRef(new Set<string>());
   /** Depois de ⌫ apagar o espaço de uma correção: a palavra digitada, para oferecer "entre aspas". */
   const revertOffer = useRef<{ original: string; fixed: string } | null>(null);
 
+  // Só redesenha quando muda: a cada letra o shift é conferido, e um setState à toa
+  // redesenhava o teclado inteiro
   const setMode = useCallback((m: Mode) => {
+    if (modeRef.current === m) return;
     modeRef.current = m;
     setModeState(m);
   }, []);
   const setShift = useCallback((s: ShiftState) => {
+    if (shiftRef.current === s) return;
     shiftRef.current = s;
     setShiftState(s);
   }, []);
@@ -344,11 +366,18 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const feedback = useRef<PressFeedbackHandle>(null);
   const accentPopup = useRef<AccentPopupHandle>(null);
 
-  /** Depois de cada edição: maiúscula automática + sugestões da palavra atual. */
+  /** Depois de cada edição: maiúscula automática na hora; as sugestões logo depois (updateBar). */
   const refresh = useRef(() => {});
-  /** Sugestões completas (com a busca ampla) pedidas para depois da tecla. */
+  /** Barra de sugestões da palavra atual (roda fora do toque: ver scheduleBar). */
+  const updateBar = useRef(() => {});
+  /** Barra pedida para depois da tecla (cancelada se outra tecla chegar antes). */
+  const barTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Sugestões completas (com a busca ampla) pedidas para depois de uma pausa. */
   const fullTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Quando foi a última edição (rajada de letras: a barra espera a rajada). */
+  const lastEditAt = useRef(0);
   useEffect(() => () => {
+    if (barTimer.current) clearTimeout(barTimer.current);
     if (fullTimer.current) clearTimeout(fullTimer.current);
   }, []);
   const [context] = useState(
@@ -406,6 +435,13 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       .finally(() => setTimeout(() => context.resync(), 150));
   }, [context, dismissClip]);
 
+  /**
+   * Depois de cada edição. Só o que é barato e muda a próxima tecla (maiúscula
+   * automática, voltar às letras) roda aqui; as sugestões vão para depois do toque.
+   * Antes a barra era calculada aqui, no meio do toque: a letra só ia para o campo
+   * quando a conta terminava, e o teclado "engasgava" a cada tecla (pior no iPhone,
+   * onde o JS roda sem JIT).
+   */
   refresh.current = () => {
     // A pessoa digitou depois que a prévia apareceu: ela some e o corretor volta
     if (clipRef.current && context.edits !== clipEdits.current) dismissClip();
@@ -415,6 +451,29 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     if (modeRef.current === 'symbols' && context.lastChar() === '' && !context.currentWord()) {
       setMode('alpha');
     }
+    scheduleBar();
+  };
+
+  /**
+   * Pede a barra para logo depois do toque (a letra já foi para o campo). Digitando
+   * rápido, espera a rajada: só a última letra calcula sugestões. Uma tecla nova
+   * cancela a conta que ainda não rodou (e a busca ampla pendente).
+   */
+  const scheduleBar = () => {
+    if (barTimer.current) clearTimeout(barTimer.current);
+    if (fullTimer.current) clearTimeout(fullTimer.current);
+    fullTimer.current = null;
+    const now = Date.now();
+    const burst = now - lastEditAt.current < BURST_MS;
+    lastEditAt.current = now;
+    barTimer.current = setTimeout(() => {
+      barTimer.current = null;
+      updateBar.current();
+    }, burst ? BAR_DELAY_BURST_MS : 0);
+  };
+
+  updateBar.current = () => {
+    const sentenceStart = context.atSentenceStart();
     // E-mail já digitado antes: sugere sempre, mesmo com o corretor e as sugestões
     // desligados e em campo de e-mail (só não em senha)
     const token = context.currentToken();
@@ -456,15 +515,15 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       suggestionBar.current?.show(
         [...emailItem, ...revertItem, ...barItems(word, isKnownWord(word), r).filter(i => !(revertItem.length && i.literal))].slice(0, 3),
       );
-    // Barra na hora (erros simples); a busca ampla (erros de várias letras)
-    // completa logo depois, sem segurar a próxima tecla
-    show(suggest(word, 3, prev, true, contextWords, recent));
-    if (fullTimer.current) clearTimeout(fullTimer.current);
-    if (needsFullSuggest(word, prev, contextWords)) {
+    // Barra rápida (erros simples); a busca ampla (erros de várias letras) só depois
+    // de uma pausa, para nunca segurar a próxima tecla. O espaço reaproveita a conta
+    const quick = suggest(word, 3, prev, true, contextWords, recent);
+    show(quick);
+    if (quick.partial) {
       fullTimer.current = setTimeout(() => {
         fullTimer.current = null;
         if (context.currentWord() + context.wordTail() === word) show(suggest(word, 3, prev, false, contextWords, recent));
-      }, 0);
+      }, FULL_SUGGEST_DELAY_MS);
     }
   };
 
@@ -484,10 +543,13 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   /**
    * Correção automática antes do espaço ou da pontuação (`trail`). Não mexe em
-   * palavras que a pessoa já desfez nem fora do modo de letras.
+   * palavras que a pessoa já desfez. Vale também para "?" e "!" (que ficam nos
+   * números): a palavra antes deles foi digitada nas letras. A palavra corrigida
+   * e o `trail` entram numa só edição, com o cursor logo depois (nunca espaço a
+   * menos ou a mais).
    */
   const applyAutocorrect = (trail: string): boolean => {
-    if (!context.allowsAutoCorrect() || modeRef.current !== 'alpha') return false;
+    if (!context.allowsAutoCorrect()) return false;
     // E-mail (com @, ou o começo de um e-mail guardado): fica como a pessoa escreveu
     const token = context.currentToken();
     if (token.includes('@') || suggestEmail(token, false)) return false;
@@ -604,11 +666,11 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   const typeText = useCallback(
     (v: string) => {
-      const lastIsAutoSpace = autoSpace.current && context.lastChar() === ' ';
-      autoSpace.current = false;
+      const lastIsAutoSpace = autoSpace.current !== null && context.lastChar() === ' ';
+      autoSpace.current = null;
       lastFix.current = null;
       if (lastIsAutoSpace && SNAP_PUNCTUATION.includes(v)) {
-        // "palavra ." → "palavra. "
+        // "palavra ." → "palavra. " (depois da sugestão escolhida ou da correção automática)
         out.current.replaceTextBeforeCursor(1, `${v} `);
         context.replace(1, `${v} `);
       } else if (!(SNAP_PUNCTUATION.includes(v) && applyAutocorrect(v))) {
@@ -630,17 +692,25 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     rememberEmails(true);
     const now = Date.now();
     const before = context.lastChar();
-    autoSpace.current = false;
-    if (now - lastSpaceAt.current < DOUBLE_SPACE_MS && before === ' ' && doubleSpaceOn()) {
+    const auto = autoSpace.current;
+    autoSpace.current = null;
+    // Só vira ponto depois de uma palavra ("oi  " → "oi. "), nunca depois de "," ou "." ("oi,  " ficava "oi,. ")
+    const afterWord = WORD_END.test(context.textBefore().slice(-2, -1));
+    if (now - lastSpaceAt.current < DOUBLE_SPACE_MS && before === ' ' && afterWord && doubleSpaceOn()) {
       // Dois espaços seguidos: ponto final (como no iPhone)
       lastFix.current = null;
       out.current.replaceTextBeforeCursor(1, '. ');
       context.replace(1, '. ');
       lastSpaceAt.current = 0;
+    } else if (auto === 'pick' && before === ' ') {
+      // A sugestão escolhida já pôs o espaço: este não entra (nada de espaço duplo).
+      // Um 2º espaço logo em seguida ainda vira ponto final
+      lastSpaceAt.current = now;
     } else {
       lastFix.current = null;
-      // Palavra errada + espaço: corrige sozinho
-      if (!applyAutocorrect(' ')) {
+      // Palavra errada + espaço: corrige sozinho (palavra + 1 espaço, numa edição só)
+      if (applyAutocorrect(' ')) autoSpace.current = 'fix';
+      else {
         out.current.insertText(' ');
         context.insert(' ');
       }
@@ -671,7 +741,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   /** Um ⌫ (desfaz a correção automática logo depois dela). */
   const deleteOnceRef = useRef(() => Promise.resolve(false));
   deleteOnceRef.current = () => {
-    autoSpace.current = false;
+    autoSpace.current = null;
     if (undoAutocorrect()) {
       refresh.current();
       return Promise.resolve(true);
@@ -715,7 +785,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
           break;
         case 'enter':
           rememberEmails(true);
-          autoSpace.current = false;
+          autoSpace.current = null;
           lastFix.current = null;
           out.current.sendEnter();
           // No formulário, o campo decide: texto longo (descrição) pula linha; os outros
@@ -797,7 +867,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const insertEmoji = useCallback(
     (emoji: string) => {
-      autoSpace.current = false;
+      autoSpace.current = null;
       lastFix.current = null;
       out.current.insertText(emoji);
       context.insert(emoji);
@@ -814,7 +884,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       if (item.email) {
         // Troca o começo digitado pelo e-mail inteiro (sem espaço: pode vir mais coisa)
         const typed = emailPrefix(context.currentToken());
-        autoSpace.current = false;
+        autoSpace.current = null;
         out.current.replaceTextBeforeCursor(typed.length, item.text);
         context.replace(typed.length, item.text);
         rememberEmailsIn(item.text, true);
@@ -824,24 +894,26 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       }
       if (item.signature) {
         // Assinatura: entra como está (não é palavra para aprender nem corrigir)
-        autoSpace.current = false;
+        autoSpace.current = null;
         out.current.insertText(item.text);
         context.insert(item.text);
         refresh.current();
         return;
       }
+      // Já há um espaço logo depois do cursor (editando no meio do texto): não põe outro
+      const space = context.nextChar() === ' ' ? '' : ' ';
       if (!word && !item.literal) {
         // Próxima palavra prevista
         learn(item.text, prev);
-        out.current.insertText(`${item.text} `);
-        context.insert(`${item.text} `);
+        out.current.insertText(`${item.text}${space}`);
+        context.insert(`${item.text}${space}`);
       } else if (item.revert && word) {
         // A palavra de antes da correção: volta a ela e ela entra no dicionário
         revertOffer.current = null;
         keepAsTyped.current.add(item.text.toLowerCase());
         accept(item.text, prev);
-        out.current.replaceTextBeforeCursor(word.length, `${item.text} `);
-        context.replace(word.length, `${item.text} `);
+        out.current.replaceTextBeforeCursor(word.length, `${item.text}${space}`);
+        context.replace(word.length, `${item.text}${space}`);
       } else if (item.literal || !word) {
         // Manter o que foi digitado (e não corrigir mais essa palavra). Tocar na
         // palavra "entre aspas" é o único jeito de uma palavra nova entrar no dicionário
@@ -854,7 +926,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         if (tail && out.current.moveCursor) {
           // Cursor no meio da palavra: só vai para o fim dela (não parte a palavra com um espaço)
           out.current.moveCursor(Array.from(tail).length).catch(() => {});
-        } else {
+        } else if (space) {
           out.current.insertText(' ');
           context.insert(' ');
         }
@@ -872,11 +944,11 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
           context.dropTail(tail.length);
           context.replace(word.length, item.text);
         } else {
-          out.current.replaceTextBeforeCursor(word.length, `${item.text} `);
-          context.replace(word.length, `${item.text} `);
+          out.current.replaceTextBeforeCursor(word.length, `${item.text}${space}`);
+          context.replace(word.length, `${item.text}${space}`);
         }
       }
-      autoSpace.current = true;
+      autoSpace.current = space ? 'pick' : null;
       lastSpaceAt.current = 0;
       if (shiftRef.current === 'once') setShift('off');
       refresh.current();
@@ -1029,6 +1101,51 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     [context, deleteRepeater, finish, keyRects, onShift, setShift],
   );
 
+  /**
+   * Movimentos do cursor ainda não enviados. O dedo gera dezenas de movimentos por
+   * segundo; cada pedido ao sistema relê o campo (no Android, o texto inteiro). Um
+   * pedido por vez: o que chega enquanto ele não volta é somado e vai junto no
+   * próximo — o cursor acompanha o dedo sem fila atrasada.
+   */
+  const cursorQueue = useRef({ chars: 0, lines: 0, busySince: 0 });
+  const lastTickAt = useRef(0);
+  const flushCursor = useCallback(() => {
+    const q = cursorQueue.current;
+    const now = Date.now();
+    if (q.busySince && now - q.busySince < CURSOR_STUCK_MS) return;
+    const { chars, lines } = q;
+    if (!chars && !lines) {
+      q.busySince = 0;
+      return;
+    }
+    q.chars = 0;
+    q.lines = 0;
+    q.busySince = now;
+    const sink = out.current;
+    const jobs: Promise<unknown>[] = [];
+    if (chars && sink.moveCursor) jobs.push(sink.moveCursor(chars).catch(() => false));
+    if (lines && sink.moveCursorLines) jobs.push(sink.moveCursorLines(lines).catch(() => false));
+    Promise.all(jobs).then(() => {
+      q.busySince = 0;
+      flushCursor();
+    });
+  }, []);
+  /**
+   * Um passo do cursor: tique leve de vibração (como no iPhone), no máximo um a cada
+   * CURSOR_TICK_MS. Vale mesmo com a vibração das teclas desligada.
+   */
+  const cursorStep = useCallback((chars: number, lines: number) => {
+    const q = cursorQueue.current;
+    q.chars += chars;
+    q.lines += lines;
+    const now = Date.now();
+    if (now - lastTickAt.current >= CURSOR_TICK_MS) {
+      lastTickAt.current = now;
+      KeyboardBridge.hapticTick();
+    }
+    flushCursor();
+  }, [flushCursor]);
+
   /** Dedo arrastando: no espaço, anda com o cursor; com os acentos abertos, escolhe a opção sob ele. */
   const onTouchMove = useCallback((t: NativeTouchEvent) => {
     const id = String(t.identifier);
@@ -1049,28 +1166,25 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         else cursor.startX = p.x;
         if (vertical) cursor.startY += dy > 0 ? CURSOR_START_V : -CURSOR_START_V;
         else cursor.startY = p.y;
+        // Vibração firme (vale mesmo com a vibração das teclas desligada): o modo cursor ligou
+        KeyboardBridge.hapticCursorMode();
+        lastTickAt.current = Date.now();
         feedback.current?.release(id);
         setTrackpad(true);
-        // Vibração própria (toque duplo): a pessoa sente que o modo cursor ligou
-        KeyboardBridge.hapticCursorMode();
       }
-      autoSpace.current = false;
+      autoSpace.current = null;
       lastFix.current = null;
       const steps = Math.trunc((p.x - cursor.startX) / CURSOR_STEP);
       const delta = steps - cursor.moved;
-      if (delta !== 0) {
-        cursor.moved = steps;
-        out.current.moveCursor?.(delta).catch(() => {});
-      }
+      cursor.moved = steps;
       // Para cima e para baixo: linha a linha, mantendo a coluna
+      let deltaLines = 0;
       if (out.current.moveCursorLines) {
         const lines = Math.trunc((p.y - cursor.startY) / CURSOR_LINE_STEP);
-        const deltaLines = lines - cursor.lines;
-        if (deltaLines !== 0) {
-          cursor.lines = lines;
-          out.current.moveCursorLines(deltaLines).catch(() => {});
-        }
+        deltaLines = lines - cursor.lines;
+        cursor.lines = lines;
       }
+      if (delta !== 0 || deltaLines !== 0) cursorStep(delta, deltaLines);
       return;
     }
     const session = active?.accent;
@@ -1083,7 +1197,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     }
     // pointOf só lê refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cursorStep]);
 
   const onTouchUp = useCallback(
     (id: string) => {

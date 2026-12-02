@@ -151,6 +151,12 @@ export type ThemePreference = 'dark' | 'light' | 'system';
 
 export type AgendaKind = 'meeting' | 'task';
 
+/**
+ * Quando avisar do compromisso: sem aviso, na hora, 15 min / 30 min / 1 h / 1 dia
+ * antes, ou "custom" (dia e hora escolhidos em reminderAt).
+ */
+export type ReminderOption = 'none' | 'at' | '15m' | '30m' | '1h' | '1d' | 'custom';
+
 /** Compromisso da agenda: reunião (com hora) ou tarefa. Mesmo dado no app e no teclado. */
 export interface ScheduleItem {
   id: string;
@@ -171,6 +177,10 @@ export interface ScheduleItem {
   message?: string;
   /** Link da reunião no Google Meet (ex.: https://meet.google.com/xxx-yyyy-zzz). */
   meetUrl?: string;
+  /** Aviso (notificação). Sem o campo (compromissos antigos) = sem aviso. */
+  reminder?: ReminderOption;
+  /** Só com reminder = 'custom': "AAAA-MM-DD HH:MM" (no fuso do aparelho). */
+  reminderAt?: string;
   done: boolean;
 }
 

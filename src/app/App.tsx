@@ -65,7 +65,10 @@ import { startBilling, stopBilling } from '../plans/billing';
 import { usePlan } from '../plans/usePlan';
 import { TrialOffer } from './components/TrialOffer';
 import { NewPasswordScreen } from './screens/NewPasswordScreen';
-import { onAppTab, startAppLinks } from '../navigation/appLink';
+import { onAppLink, requestAppTab, startAppLinks } from '../navigation/appLink';
+import { startReminderSync } from '../agenda/reminders';
+import { onReminderTap } from '../native/Reminders';
+import { shareFiles } from '../native/AppShare';
 
 type AppTab = 'home' | 'products' | 'clients' | 'agenda' | 'files' | 'profile';
 
@@ -130,6 +133,8 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   const [dock, setDock] = useState<HomeAppId[]>(getDock);
   /** Ficha do cliente → "Agendar": a Agenda abre o cadastro com ele. */
   const [scheduleClientId, setScheduleClientId] = useState<string | null>(null);
+  /** Teclado do iPhone → "+ Novo produto": o Catálogo abre já no cadastro. */
+  const [productStart, setProductStart] = useState<{ folderId?: string } | null>(null);
   // Tutorial abre sozinho no primeiro acesso da conta
   const [showTutorial, setShowTutorial] = useState(() => Repo.isLoggedIn() && !Repo.isTutorialSeen());
   // Depois do tutorial, antes de entrar no app: ativar o teclado (se ainda não estiver ativo)
@@ -167,13 +172,30 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
 
   // Links keycon://locker (o botão da nuvem no teclado): o app abre direto na aba Locker
   useEffect(() => startAppLinks(), []);
+  // Avisos da agenda: refeitos ao abrir, ao voltar para o app e quando a agenda muda
+  // (nuvem, teclado, sair da conta). Tocar num aviso abre a Agenda
+  useEffect(() => startReminderSync(), []);
+  useEffect(() => onReminderTap(() => requestAppTab('agenda')), []);
   useEffect(() => {
     if (!isAuthenticated || showTutorial) return;
-    return onAppTab(tab => {
+    return onAppLink(({ tab, action }) => {
+      // iPhone: o teclado pediu para enviar arquivos (áudio, foto do produto): o
+      // compartilhamento abre por cima do app, com o WhatsApp à mão
+      if (action?.type === 'share') {
+        shareFiles(action.urls, action.caption ?? '').catch(e =>
+          Alert.alert(t('Atenção'), e instanceof Error ? t(e.message) : t('Não foi possível enviar.')),
+        );
+        if (!tab) return;
+      }
+      if (!tab) return;
       setPlanScreen(null);
       setAccountSection('root');
       setScheduleClientId(null);
-      setCurrentTab(tab);
+      setProductStart(action?.type === 'new-product' ? { folderId: action.folderId } : null);
+      if (tab === 'shortcuts') {
+        setHomeSection('shortcuts');
+        setCurrentTab('home');
+      } else setCurrentTab(tab);
       setTabVisit(v => v + 1);
     });
   }, [isAuthenticated, showTutorial]);
@@ -301,6 +323,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
 
   const openTab = (tab: AppTab, section: AccountSection = 'root', home: HomeSection = 'root') => {
     setPlanScreen(null);
+    setProductStart(null);
     setAccountSection(section);
     setHomeSection(home);
     setScheduleClientId(null);
@@ -478,6 +501,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
           <ProductsManagerScreen
             key={`${seller.segment}-${tabVisit}`}
             onBack={() => openTab('home')}
+            startNew={productStart}
           />
         )}
         {/* Plano grátis: sem CRM e sem Agenda (os dados do aparelho continuam guardados) */}

@@ -19,20 +19,43 @@ final class KeyboardViewController: UIInputViewController {
     /// Usado pelo KeyboardBridge (NativeModule) para chegar ao textDocumentProxy.
     static weak var shared: KeyboardViewController?
 
-    private var bridge: RCTBridge?
+    /**
+     * ABRIR APPS PELO TECLADO (WhatsApp na conversa do cliente, o app KEYCON na tela certa).
+     * A regra 4.4.1 da Apple diz que teclado não abre outros apps; decidimos abrir mesmo
+     * assim (2026-12-02). Se a Apple recusar, troque para `false` e envie de novo: os botões
+     * voltam ao jeito antigo sozinhos (o JS lê este valor). Backup do código de antes:
+     * tag git `backup-ios-antes-abrir-apps`.
+     */
+    static let opensApps = true
+
+    /**
+     * Um só React Native para o teclado inteiro, como no Android: o iPhone cria um
+     * KeyboardViewController novo a cada vez que o teclado aparece. Antes cada um
+     * criava o seu RCTBridge (os antigos ficavam na memória até o iPhone derrubar o
+     * teclado e voltar para o da Apple) e a tela recomeçava do zero (o cadastro
+     * aberto se perdia ao sair para copiar um link). Agora o mesmo bridge e a mesma
+     * tela passam de um para o outro, com tudo como estava.
+     */
+    private static var sharedBridge: RCTBridge?
+    private static var sharedRootView: RCTRootView?
+    private static let bridgeDelegate = KeyconBridgeDelegate()
+
     private var heightConstraint: NSLayoutConstraint?
     private let baseNormalHeight: CGFloat = 350
     /// Tamanho das teclas (Configurações do teclado): pontos a mais ou a menos no teclado
     /// de letras. Fica gravado para o teclado já abrir no tamanho certo.
     private var keySizeExtra = CGFloat(UserDefaults.standard.double(forKey: "keycon.keySizeExtra"))
+    /// Topo do teclado (setinha de esconder o menu): a faixa da setinha a mais e, com o
+    /// menu escondido, a altura dele a menos. Igual ao setTopAdjust do Android.
+    private var topAdjust = CGFloat(UserDefaults.standard.double(forKey: "keycon.topAdjust"))
     /// Teclado de letras: em pé, 350 (+ o tamanho das teclas; iPad um pouco mais).
     /// Deitado, 60% da tela (com piso e teto): antes ficava com 350 e cobria a conversa.
     private var normalHeight: CGFloat {
         let pad: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 60 : 0
-        let portrait = baseNormalHeight + pad + keySizeExtra
+        let portrait = max(200, baseNormalHeight + pad + keySizeExtra + topAdjust)
         let bounds = UIScreen.main.bounds
         guard bounds.width > bounds.height else { return portrait }
-        let wanted = bounds.height * 0.6 + keySizeExtra * 0.5
+        let wanted = bounds.height * 0.6 + keySizeExtra * 0.5 + topAdjust
         let cap = max(200, min(portrait, bounds.height * 0.72))
         return min(max(wanted, 200), cap)
     }
@@ -74,18 +97,35 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         KeyboardViewController.shared = self
+        // A altura é a das nossas constraints (sem a faixa do teclado do sistema por cima)
+        inputView?.allowsSelfSizing = true
 
-        guard let bridge = RCTBridge(delegate: self, launchOptions: nil) else { return }
-        self.bridge = bridge
-
-        let rootView = RCTRootView(
-            bridge: bridge,
-            moduleName: "CorretorKeyboard",
-            initialProperties: [
-                "platform": "ios-extension",
-                "hasFullAccess": hasFullAccess
-            ]
-        )
+        let rootView: RCTRootView
+        if let existing = Self.sharedRootView, Self.sharedBridge?.isValid == true {
+            // Teclado reaberto: a mesma tela, do jeito que estava
+            existing.removeFromSuperview()
+            rootView = existing
+        } else {
+            Self.sharedBridge?.invalidate()
+            guard let bridge = RCTBridge(delegate: Self.bridgeDelegate, launchOptions: nil) else { return }
+            Self.sharedBridge = bridge
+            rootView = RCTRootView(
+                bridge: bridge,
+                moduleName: "CorretorKeyboard",
+                initialProperties: [
+                    "platform": "ios-extension",
+                    "hasFullAccess": hasFullAccess
+                ]
+            )
+            Self.sharedRootView = rootView
+        }
+        // Fundo do teclado embaixo das teclas: nada do fundo cinza do sistema aparece
+        // (as cores do canvas do tema escuro e do claro, ver src/keyboard/theme.ts)
+        view.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0x14 / 255, green: 0x16 / 255, blue: 0x1D / 255, alpha: 1)
+                : UIColor(red: 0xEE / 255, green: 0xF0 / 255, blue: 0xF4 / 255, alpha: 1)
+        }
         rootView.backgroundColor = .clear
         rootView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(rootView)
@@ -223,7 +263,17 @@ final class KeyboardViewController: UIInputViewController {
     /// diferente da vibração das teclas e do segurar.
     private lazy var cursorHaptic = UINotificationFeedbackGenerator()
     func hapticCursorMode() {
+        // Igual ao teclado da Apple: um toque firme ao virar trackpad (independe da
+        // vibração das teclas, que é uma configuração à parte)
         cursorHaptic.notificationOccurred(.success)
+        tickHaptic.prepare()
+    }
+
+    /// Cada passo do cursor no espaço arrastado: o tique de seleção do iPhone.
+    private lazy var tickHaptic = UISelectionFeedbackGenerator()
+    func hapticTick() {
+        tickHaptic.selectionChanged()
+        tickHaptic.prepare()
     }
 
     func setKeySizeExtra(_ value: CGFloat) {
@@ -281,6 +331,7 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         KeyboardBridge.emit("onSelectionChange", body: [:])
+        checkClipboardChange()
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
@@ -289,8 +340,78 @@ final class KeyboardViewController: UIInputViewController {
     }
 }
 
-// MARK: - RCTBridgeDelegate
-extension KeyboardViewController: RCTBridgeDelegate {
+// MARK: - Abrir links e apps (ver KeyboardViewController.opensApps)
+extension KeyboardViewController {
+    /**
+     * Abre um link fora do teclado (WhatsApp, o app KEYCON). O iPhone não dá ao teclado
+     * o UIApplication.open: sobe pela cadeia de respostas até o UIApplication e chama o
+     * openURL:options:completionHandler: pelo runtime do Objective-C.
+     */
+    func openExternal(_ url: URL) -> Bool {
+        guard Self.opensApps else { return false }
+        let selector = NSSelectorFromString("openURL:options:completionHandler:")
+        guard let appClass = NSClassFromString("UIApplication") else { return false }
+        var responder: UIResponder? = self
+        while let current = responder {
+            if current.isKind(of: appClass), current.responds(to: selector),
+               let method = class_getInstanceMethod(type(of: current), selector) {
+                typealias OpenFn = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                let open = unsafeBitCast(method_getImplementation(method), to: OpenFn.self)
+                open(current, selector, url as NSURL, NSDictionary(), nil)
+                return true
+            }
+            responder = current.next
+        }
+        return false
+    }
+
+    /// Topo do teclado (setinha do menu), em pontos; fica gravado.
+    func setTopAdjust(_ value: CGFloat) {
+        let v = min(max(value, -200), 60)
+        guard v != topAdjust else { return }
+        topAdjust = v
+        UserDefaults.standard.set(Double(v), forKey: "keycon.topAdjust")
+        heightConstraint?.constant = keyboardHeight
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    /**
+     * Tem texto copiado? Para o botão "Colar" na faixa do corretor (como no Android).
+     * Não lê o texto (ler faria o iPhone perguntar "Permitir colar?" a cada vez): só
+     * vê se há texto e quando a cópia mudou. `at` = quando o teclado viu a cópia nova.
+     */
+    func clipboardInfo() -> [String: Any]? {
+        guard hasFullAccess else { return nil }
+        let board = UIPasteboard.general
+        guard board.hasStrings else { return nil }
+        let defaults = UserDefaults.standard
+        if defaults.integer(forKey: "keycon.clipCount") != board.changeCount {
+            defaults.set(board.changeCount, forKey: "keycon.clipCount")
+            defaults.set(Date().timeIntervalSince1970 * 1000, forKey: "keycon.clipAt")
+        }
+        return ["kind": "text", "text": "", "sensitive": true, "at": defaults.double(forKey: "keycon.clipAt")]
+    }
+
+    /// A pessoa copiou algo com o teclado aberto: avisa o JS (aparece o "Colar").
+    func checkClipboardChange() {
+        guard hasFullAccess else { return }
+        guard UIPasteboard.general.changeCount != UserDefaults.standard.integer(forKey: "keycon.clipCount"),
+              let info = clipboardInfo() else { return }
+        KeyboardBridge.emit("onClipboard", body: info)
+    }
+
+    /// Cola no campo o texto copiado (botão Colar do teclado). Precisa do Acesso Total.
+    func pasteText() -> Bool {
+        guard hasFullAccess, UIPasteboard.general.hasStrings,
+              let text = UIPasteboard.general.string, !text.isEmpty else { return false }
+        textDocumentProxy.insertText(text)
+        return true
+    }
+}
+
+/// Fonte do JavaScript do teclado (um objeto que dura o processo todo, como o bridge).
+final class KeyconBridgeDelegate: NSObject, RCTBridgeDelegate {
     func sourceURL(for bridge: RCTBridge) -> URL? {
         #if DEBUG
         return RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")

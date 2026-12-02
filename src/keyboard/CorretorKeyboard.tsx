@@ -47,6 +47,7 @@ import { applyProfileLanguages } from '../i18n/profile';
 import { getSegment } from '../segments/segments';
 import { makeStyles, radius, ThemeProvider, useColors } from './theme';
 import { DEMO_MODE } from '../config/demo';
+import { canOpenInApp, openInApp } from './utils/openInApp';
 
 /** Tamanho do teclado (usado fora do componente pela tradução). */
 /** Menu escondido pela setinha do topo (fica gravado) e a altura dele, para o teclado encolher certo. */
@@ -64,6 +65,17 @@ function describeError(error: unknown): string {
 
 /** iPhone: o teclado copia o arquivo e a pessoa cola no campo da conversa. */
 const PASTE_HINT_MS = 5000;
+
+/**
+ * iPhone: o teclado não pode pôr foto, áudio nem vídeo na conversa (e o WhatsApp não
+ * aceita áudio colado). Abre o app KEYCON, que baixa os arquivos e abre o
+ * compartilhamento com o WhatsApp à mão; o texto vai junto, como legenda.
+ * false = não deu para abrir o app (fica o jeito antigo: copiar e colar).
+ */
+async function shareViaApp(urls: string[], caption: string): Promise<boolean> {
+  if (!KeyboardBridge.isIosKeyboard || !canOpenInApp || !urls.length) return false;
+  return openInApp({ action: { type: 'share', urls, caption } }).catch(() => false);
+}
 
 /** Garante ponto final para juntar duas frases no aviso. */
 function sentence(text: string): string {
@@ -488,6 +500,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         showToast(t('Aguarde o envio anterior'));
         return;
       }
+      if (await shareViaApp([url], '')) {
+        showToast(t('Abrindo o KEYCON para enviar a foto…'), 2500);
+        return;
+      }
       sending.current = true;
       showToast(t('Baixando foto...'), 30000);
       let reason: string;
@@ -521,6 +537,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     async (urls: string[], fallbackText: string) => {
       if (sending.current) {
         showToast(t('Aguarde o envio anterior'));
+        return;
+      }
+      if (await shareViaApp(urls, '')) {
+        showToast(t('Abrindo o KEYCON para enviar no WhatsApp…'), 2500);
         return;
       }
       sending.current = true;
@@ -566,6 +586,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     async (urls: string[], caption: string) => {
       if (sending.current) {
         showToast(t('Aguarde o envio anterior'));
+        return;
+      }
+      if (await shareViaApp(urls, caption)) {
+        showToast(t('Abrindo o KEYCON: a foto vai com o texto, numa mensagem só'), 3000);
         return;
       }
       sending.current = true;

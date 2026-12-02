@@ -2,15 +2,17 @@
  * Agenda no app — o mesmo calendário do teclado (mesmos compromissos).
  * Tela principal: calendário + compromissos do dia; cadastro em submenu.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { TIME_SLOTS, addDays, busyDays, confirmationMessage, formatDayLong, itemsOn, newAgendaId, todayISO } from '../../agenda/agenda';
+import { DEFAULT_REMINDER, ensureReminderPermission } from '../../agenda/reminders';
 import { phoneInputDigits, whatsappLink } from '../../crm/crm';
 import { Repo } from '../../storage/storage';
-import type { AgendaKind, CRMLead, ScheduleItem } from '../../types';
+import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../types';
 import { Icon } from '../../keyboard/components/Icon';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { MonthCalendar, monthOf } from '../../keyboard/components/MonthCalendar';
+import { ReminderPicker } from '../../keyboard/components/ReminderPicker';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Button, Card, CardText, CardTitle, Page, ScreenTitle, SubHeader } from '../components/ui';
 import { useStoredList } from '../hooks/useStoredList';
@@ -27,6 +29,10 @@ export function AgendaScreen({ presetClientId }: Props) {
   const [view, setView] = useState(() => monthOf(todayISO()));
   const [form, setForm] = useState<{ item: ScheduleItem | null } | null>(() => (presetClientId ? { item: null } : null));
   const busy = useMemo(() => busyDays(agenda), [agenda]);
+  // Avisos marcados (ex.: pelo teclado) e a permissão nunca pedida: pede ao abrir a Agenda
+  useEffect(() => {
+    ensureReminderPermission(false, askExactAlarm).catch(() => {});
+  }, []);
 
   if (form) {
     return (
@@ -38,6 +44,8 @@ export function AgendaScreen({ presetClientId }: Props) {
         onBack={() => setForm(null)}
         onSave={item => {
           Repo.saveAgendaItem(item);
+          // Com aviso: pede a permissão de notificação (o celular só pergunta uma vez)
+          if (item.reminder && item.reminder !== 'none') ensureReminderPermission(true, askExactAlarm).catch(() => {});
           reload();
           setSelected(item.date);
           setView(monthOf(item.date));
@@ -82,6 +90,14 @@ export function AgendaScreen({ presetClientId }: Props) {
       </Card>
     </Page>
   );
+}
+
+/** Android 12+ sem "Alarmes e lembretes": o aviso pode atrasar uns minutos. Oferece ligar. */
+function askExactAlarm(onAllow: () => void) {
+  Alert.alert(t('Avisos na hora certa'), t('Para o aviso da agenda tocar no minuto exato, permita "Alarmes e lembretes" para o KEYCON.'), [
+    { text: t('Agora não'), style: 'cancel' },
+    { text: t('Permitir'), onPress: onAllow },
+  ]);
 }
 
 function AgendaRow({
@@ -202,6 +218,9 @@ function AgendaForm({
   const [date, setDate] = useState(initialDate);
   const [time, setTime] = useState(item?.time ?? '');
   const [clientId, setClientId] = useState(item?.clientId ?? preset?.id ?? '');
+  // Compromisso antigo sem o campo: sem aviso; novo: o padrão (30 min antes)
+  const [reminder, setReminder] = useState<ReminderOption>(item ? item.reminder ?? 'none' : DEFAULT_REMINDER);
+  const [reminderAt, setReminderAt] = useState<string | undefined>(item?.reminderAt);
 
   const save = () => {
     if (!title.trim()) {
@@ -222,6 +241,8 @@ function AgendaForm({
       meetUrl: item?.meetUrl,
       notes: notes.trim() || undefined,
       message: message.trim() || undefined,
+      reminder,
+      reminderAt: reminder === 'custom' ? reminderAt : undefined,
       done: item?.done ?? false,
     });
   };
@@ -298,6 +319,20 @@ function AgendaForm({
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <ChoiceRow onCard options={[{ value: '', label: t('Dia todo') }, ...TIME_SLOTS.map(t => ({ value: t, label: t }))]} value={time} onChange={setTime} />
         </ScrollView>
+      </Card>
+
+      <Card>
+        <CardTitle>{t('Avisar')}</CardTitle>
+        <ReminderPicker
+          onCard
+          value={reminder}
+          at={reminderAt}
+          date={date}
+          onChange={(v, at) => {
+            setReminder(v);
+            setReminderAt(at);
+          }}
+        />
       </Card>
 
       {leads.length > 0 && (

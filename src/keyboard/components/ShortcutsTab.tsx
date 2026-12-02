@@ -31,6 +31,7 @@ import type { IconName } from './Icon';
 import { ItemCard } from './ItemCard';
 import { ResizeHandle } from './ResizeHandle';
 import { ActionButton, AppOnlyNote, BarButton, ConfirmDelete, UseButton } from './KeyboardButtons';
+import { canOpenInApp, openInApp } from '../utils/openInApp';
 import { Header } from './KeyboardCRM';
 import { KeyboardFormField, KeyboardFormKeys, useKeyboardForm } from './KeyboardForm';
 import type { FormFieldSpec } from './KeyboardForm';
@@ -538,6 +539,8 @@ function AudioForm({ item, onCancel, onSaved, onDelete }: FormProps<AudioShortcu
             <AppOnlyNote
               testID="audio-app-only"
               text={t('No iPhone, a Apple não deixa o teclado usar o microfone nem abrir os arquivos. Grave ou escolha o áudio pelo app KEYCON: ele aparece aqui na hora.')}
+              actionLabel={canOpenInApp ? t('Gravar no app') : undefined}
+              onAction={() => openInApp({ tab: 'shortcuts', action: { type: 'audio-shortcut' } })}
             />
           )}
         </>

@@ -103,7 +103,9 @@ final class TranslatorModule: NSObject {
             reject("E_TRANSLATE", error.localizedDescription, error)
             return
         }
-        let conditions = ModelDownloadConditions(allowsCellularAccess: true, allowsBackgroundDownloading: true)
+        // Sem download em segundo plano: teclado (extensão) não pode usar a sessão de
+        // fundo do iOS e o download ficava parado para sempre. Baixa com o teclado aberto.
+        let conditions = ModelDownloadConditions(allowsCellularAccess: true, allowsBackgroundDownloading: false)
         translator.downloadModelIfNeeded(with: conditions) { error in
             if let error = error {
                 reject(

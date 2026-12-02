@@ -102,6 +102,11 @@ export class TypingContext {
     return m ? m[0] : '';
   }
 
+  /** Primeiro caractere depois do cursor ('' no fim do texto ou quando ainda não foi relido). */
+  nextChar(): string {
+    return this.after.slice(0, 1);
+  }
+
   /** A sugestão trocou a palavra inteira: o rabo dela saiu de depois do cursor. */
   dropTail(count: number) {
     this.after = this.after.slice(count);

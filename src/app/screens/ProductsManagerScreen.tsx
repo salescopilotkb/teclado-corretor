@@ -1,6 +1,6 @@
 import { t } from '../../i18n';
 import { useAppBack } from '../../navigation/back';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -74,7 +74,14 @@ function confirmDelete(title: string, message: string, onConfirm: () => void) {
   ]);
 }
 
-export function ProductsManagerScreen({ onBack }: { onBack?: () => void } = {}) {
+export function ProductsManagerScreen({
+  onBack,
+  startNew,
+}: {
+  onBack?: () => void;
+  /** Teclado do iPhone → "+ Novo produto": abre direto no cadastro (opcional: já na pasta). */
+  startNew?: { folderId?: string } | null;
+} = {}) {
   const colors = useColors();
   const styles = useStyles();
   const [segment] = useState(() => getSegment(Repo.getSegment()));
@@ -141,6 +148,17 @@ export function ProductsManagerScreen({ onBack }: { onBack?: () => void } = {}) 
     setLinkInputUrl('');
     setProductForm(makeEmptyProductForm(defaultFolderId));
   };
+
+  // Veio do teclado do iPhone ("+ Novo produto"): já abre o cadastro (uma vez por abertura)
+  const startedNew = useRef(false);
+  useEffect(() => {
+    if (!startNew || startedNew.current) return;
+    startedNew.current = true;
+    const folderId = startNew.folderId && folders.some(f => f.id === startNew.folderId) ? startNew.folderId : undefined;
+    if (folderId) setSelectedFolderId(folderId);
+    startCreateProduct(folderId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startNew]);
 
   const startEditProduct = (p: Product, folderId: string) => {
     setIsCreatingNewCategory(false);

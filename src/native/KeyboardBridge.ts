@@ -23,6 +23,8 @@ interface KeyboardBridgeNative {
   getKeyboardHeights?(): Promise<KeyboardHeights>;
   hapticLongPress?(): Promise<boolean>;
   hapticCursorMode?(): Promise<boolean>;
+  /** Tique leve a cada passo do cursor (espaço arrastado), como no teclado da Apple. */
+  hapticTick?(): Promise<boolean>;
   /** Tamanho das teclas: dp a mais (ou a menos) no teclado de letras. */
   setKeySizeExtra?(dp: number): Promise<boolean>;
   /** Ajuste do topo do teclado em dp: a faixa da setinha (+) e o menu escondido (-). */
@@ -134,6 +136,15 @@ export interface KeyboardShowEvent {
 
 const Native: KeyboardBridgeNative | undefined = NativeModules.KeyboardBridge;
 
+/**
+ * iPhone: o teclado abre apps (WhatsApp, o app KEYCON)? Vem do lado nativo
+ * (KeyboardViewController.opensApps); com false, os botões voltam ao jeito antigo.
+ */
+const opensApps = (NativeModules.KeyboardBridge as { opensApps?: boolean } | undefined)?.opensApps !== false;
+
+/** Só no iPhone o teclado roda numa extensão (regras da Apple: copiar e colar mídia). */
+const isIosKeyboard = Platform.OS === 'ios' && !!Native?.hasFullAccess;
+
 if (!Native && __DEV__) {
   console.warn(
     `[KeyboardBridge] módulo nativo não encontrado (${Platform.OS}). ` +
@@ -230,6 +241,13 @@ export const KeyboardBridge = {
   hapticCursorMode: () => {
     if (Native?.hapticCursorMode) Native.hapticCursorMode().catch(() => {});
     else Native?.hapticLongPress?.().catch(() => {});
+  },
+  /**
+   * Tique leve de cada passo do cursor no espaço arrastado (como o teclado da Apple).
+   * Vale mesmo com a vibração das teclas desligada. Nunca falha.
+   */
+  hapticTick: () => {
+    Native?.hapticTick?.().catch(() => {});
   },
   /** Economia de bateria e celular fraco: o teclado corta os enfeites (modo leve). Nunca falha. */
   getDeviceHints: (): Promise<DeviceHints | null> =>
@@ -333,12 +351,14 @@ export const KeyboardBridge = {
 
   /** Abre um link (ex.: a conversa do cliente no WhatsApp, https://wa.me/...). */
   openUrl: (url: string): Promise<boolean> =>
-    Native?.openUrl ? Native.openUrl(url) : Promise.reject(new Error('Não foi possível abrir o link.')),
+    Native?.openUrl && opensApps ? Native.openUrl(url) : Promise.reject(new Error('Não foi possível abrir o link.')),
 
   /** Abre o app KEYCON (ex.: para fazer login). */
-  openApp: (): Promise<boolean> => (Native?.openApp ? Native.openApp() : noop()),
-  /** O teclado consegue abrir o app (Android)? No iPhone a Apple não deixa. */
-  canOpenApp: !!Native?.openApp,
+  openApp: (): Promise<boolean> => (Native?.openApp && opensApps ? Native.openApp() : noop()),
+  /** O teclado consegue abrir o app e outros apps (WhatsApp)? */
+  canOpenApp: !!Native?.openApp && opensApps,
+  /** O teclado é o do iPhone (extensão: mídia vai pelo app ou copiada). */
+  isIosKeyboard,
   /** iPhone: o "Acesso Total" está ligado? (no Android é sempre sim) */
   hasFullAccess: (): Promise<boolean> =>
     Native?.hasFullAccess ? Native.hasFullAccess().catch(() => true) : Promise.resolve(true),
@@ -365,7 +385,10 @@ export const KeyboardBridge = {
   setAppBackground: (color: string) => Native?.setAppBackground?.(color),
   /** Android (teclado): a faixa embaixo do teclado (barra de navegação) na cor do teclado. */
   setKeyboardBackground: (color: string) => Native?.setKeyboardBackground?.(color),
-  /** Área de transferência (Android): a cópia de agora, para a prévia na faixa do corretor. */
+  /**
+   * Área de transferência: a cópia de agora, para o "Colar" na faixa do corretor.
+   * iPhone: só diz que há texto copiado (sem o texto, que só é lido ao colar).
+   */
   canUseClipboard: !!Native?.getClipboard,
   getClipboard: (): Promise<ClipInfo | null> => (Native?.getClipboard ? Native.getClipboard() : Promise.resolve(null)),
   pasteClipboard: (): Promise<boolean> => (Native?.pasteClipboard ? Native.pasteClipboard() : Promise.resolve(false)),
