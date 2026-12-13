@@ -1,13 +1,13 @@
 /**
- * Setinha do menu do teclado: um círculo coral na ponta direita do menu (depois do
- * idioma, com um tracinho separando). Recolhe as abas (Locker, Produtos, Atalhos...) para
- * o teclado ocupar menos a tela; tocar de novo mostra as abas.
+ * Setinha do menu do teclado: um círculo coral na ponta direita da linha do corretor
+ * (sugestões). Recolhe o menu (Locker, Produtos, Atalhos...) para o teclado ocupar menos
+ * a tela; tocar de novo mostra o menu.
  *
- * A seta aponta para cima com as abas à vista (recolher) e para baixo com elas recolhidas
- * (mostrar), girando suavemente. As abas recolhem e expandem no mesmo tempo
+ * A seta aponta para baixo com o menu à vista (recolher) e para cima com ele recolhido
+ * (mostrar), girando suavemente. O menu recolhe e expande no mesmo tempo
  * (MENU_ANIMATION_MS, igual ao da altura no Android).
  */
-import React, { memo, useEffect, useRef } from 'react';
+import React, { createContext, memo, useContext, useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { t } from '../../i18n';
@@ -20,13 +20,22 @@ export const MENU_EASING = Easing.bezier(0.2, 0, 0, 1);
 /** Tamanho do círculo. */
 export const MENU_TOGGLE_SIZE = 32;
 
+/** A setinha do menu, para a linha do corretor (o teclado recolhe e mostra o menu). */
+export interface MenuToggleState {
+  hidden: boolean;
+  toggle: () => void;
+}
+export const MenuToggleContext = createContext<MenuToggleState | null>(null);
+export const useMenuToggle = () => useContext(MenuToggleContext);
+
 export const MenuToggle = memo(({ hidden, onPress }: { hidden: boolean; onPress: () => void }) => {
   const styles = useStyles();
   const turn = useRef(new Animated.Value(hidden ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(turn, { toValue: hidden ? 1 : 0, duration: MENU_ANIMATION_MS, easing: MENU_EASING, useNativeDriver: true }).start();
   }, [hidden, turn]);
-  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] });
+  // Menu à vista: aponta para baixo (recolher); recolhido: para cima (mostrar)
+  const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['180deg', '0deg'] });
   return (
     <Pressable
       testID="menu-toggle"

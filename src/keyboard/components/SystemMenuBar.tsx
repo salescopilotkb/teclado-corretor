@@ -1,6 +1,5 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
+import { Animated, Platform, Pressable, Text, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { t } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
@@ -9,7 +8,7 @@ import { brand, makeStyles, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyconLogo, KeyconMark } from './KeyconLogo';
-import { MENU_ANIMATION_MS, MENU_EASING, MenuToggle } from './MenuToggle';
+import { MENU_ANIMATION_MS, MENU_EASING } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 
 const BUTTONS: Record<MenuTab, { label: string; icon: IconName }> = {
@@ -29,11 +28,11 @@ const TAP_SLOP = 12;
 
 /** Altura do menu em pé: a pílula (logotipo + abas) e o espaço do tracinho embaixo. */
 const MENU_HEIGHT = 56;
-/** Altura do menu em pé com as abas recolhidas (só a borda do teclado com a aba da setinha). */
-const MENU_HEIGHT_HIDDEN = 44;
+/** Menu recolhido: some (a setinha para abrir fica na linha do corretor). */
+const MENU_HEIGHT_HIDDEN = 0;
 /** Altura da pílula com as abas à vista e recolhidas. */
 const PILL_HEIGHT = 44;
-const PILL_HEIGHT_HIDDEN = 36;
+const PILL_HEIGHT_HIDDEN = 0;
 /** Celular deitado: tudo numa linha baixa. */
 const MENU_HEIGHT_COMPACT = 40;
 /**
@@ -60,8 +59,6 @@ interface Props {
   catalogLabel?: string;
   /** Abas recolhidas pela setinha: fica só o K, o idioma e a setinha. */
   menuHidden?: boolean;
-  /** Setinha coral na ponta direita (sem ela, as abas ficam sempre à vista). */
-  onToggleMenu?: () => void;
   /** Tocar no K: abre a janela do KEYCON (idioma, tradutor, ditado). Sem ela, volta às letras. */
   onLogoPress?: () => void;
   /** A janela do KEYCON está aberta. */
@@ -73,14 +70,14 @@ interface Props {
  *  - uma pílula escura com o K do KEYCON (tocar volta para as letras) e os botões das
  *    seções (Locker, Produtos, Atalhos, Agenda, CRM, Mais), com ícone e nome; o aberto
  *    fica coral, com um tracinho coral embaixo. Tocar de novo nele volta para as letras;
- *  - à direita, a setinha coral, que recolhe as abas.
+ * A setinha coral que recolhe e mostra o menu fica na linha do corretor, à direita.
  * Tocar no K abre a janela do KEYCON: idioma de digitação, tradutor e ditado por voz.
  * "Trocar de teclado" fica na aba Mais.
  *
  * Segurar um botão por 1 segundo: o teclado vibra, o botão descola do fundo
  * e acompanha o dedo; soltar em outra posição muda a ordem (fica salva).
  */
-export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onToggleMenu, onLogoPress, logoOpen }: Props) => {
+export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onLogoPress, logoOpen }: Props) => {
   const colors = useColors();
   const styles = useStyles();
   const compact = useCompactKeyboard();
@@ -103,7 +100,6 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
       if (finished && menuHidden) setTabsMounted(false);
     });
   }, [menuHidden, tabsAnim]);
-  const toggle = onToggleMenu ? <MenuToggle hidden={menuHidden} onPress={onToggleMenu} /> : null;
 
   // Ordem na tela: acompanha o dedo enquanto arrasta; salva ao soltar
   const [items, setItems] = useState<MenuTab[]>(order);
@@ -282,23 +278,19 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
   const showTabs = tabsMounted || compact;
   // Largo (tablet, celular deitado): o K com o nome KEYCON, como no layout
   const [wide, setWide] = useState(false);
-  const [width, setWidth] = useState(0);
-  // Abas recolhidas (em pé): no lugar do menu, só a borda do teclado com a aba da setinha
-  const notch = !compact && !tabsMounted && !!onToggleMenu;
+  // Menu recolhido (em pé): some de vez; a setinha para abrir fica na linha do corretor
+  const gone = !compact && !tabsMounted;
 
   return (
     <Animated.View
-      style={[styles.wrap, notch && styles.wrapNotch, { height }]}
+      // Recolhendo: o que passa da altura não aparece
+      style={[styles.wrap, menuHidden && styles.clip, gone && styles.gone, { height }]}
       testID="system-menu-bar"
       onLayout={e => {
-        const w = e.nativeEvent.layout.width;
-        const next = w >= 520;
+        const next = e.nativeEvent.layout.width >= 520;
         setWide(v => (v === next ? v : next));
-        setWidth(v => (v === w ? v : w));
       }}>
-      {notch ? (
-        <MenuNotch width={width} onPress={onToggleMenu!} />
-      ) : (
+      {gone ? null : (
       /* Uma pílula só: o vidro com o K e as abas, e na ponta a setinha */
       <Animated.View style={[styles.outer, { height: pillHeight }]}>
         <View style={[styles.pill, showTabs ? styles.pillOpen : null]}>
@@ -330,99 +322,9 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
           )}
         </View>
         {!showTabs && <View style={styles.flex} />}
-        {toggle && <View style={styles.side}>{toggle}</View>}
       </Animated.View>
       )}
     </Animated.View>
-  );
-});
-
-/** Aba da setinha (menu recolhido): altura, largura e cantos, em dp. */
-const NOTCH = {
-  /** Topo da aba (deixa espaço para o brilho). */
-  top: 4,
-  /** Borda de cima do teclado. */
-  edge: 30,
-  /** Largura da aba e o raio dos cantos de cima dela. */
-  width: 48,
-  radius: 16,
-  /** Curvinha onde a aba encontra a borda do teclado. */
-  fillet: 8,
-  /** Cantos de cima do teclado. */
-  corner: 14,
-  /** Centro da aba até a borda direita. */
-  fromRight: 36,
-};
-
-/**
- * Menu recolhido: a borda de cima do teclado (cantos arredondados, um filete cinza que
- * vira coral perto da ponta) com uma aba saliente à direita e a setinha para cima.
- * Tocar a aba mostra as abas de novo. Fora da borda fica o fundo do teclado (canvas),
- * dentro, o mesmo vidro das teclas.
- */
-const MenuNotch = memo(({ width, onPress }: { width: number; onPress: () => void }) => {
-  const colors = useColors();
-  const styles = useStyles();
-  const dark = colors.scheme === 'dark';
-  const H = MENU_HEIGHT_HIDDEN;
-  const W = Math.max(width, 160);
-  const { top: T, edge: L, radius: r, fillet: f, corner: R } = NOTCH;
-  const cx = W - NOTCH.fromRight;
-  const b0 = cx - NOTCH.width / 2;
-  const b1 = cx + NOTCH.width / 2;
-  const outline =
-    `M0.5,${H} L0.5,${L + R} A${R - 0.5},${R - 0.5} 0 0 1 ${R},${L + 0.5} ` +
-    `L${b0 - f},${L + 0.5} A${f - 0.5},${f - 0.5} 0 0 0 ${b0 - 0.5},${L - f} ` +
-    `L${b0 - 0.5},${T + r} A${r},${r} 0 0 1 ${b0 + r},${T} ` +
-    `L${b1 - r},${T} A${r},${r} 0 0 1 ${b1 + 0.5},${T + r} ` +
-    `L${b1 + 0.5},${L - f} A${f - 0.5},${f - 0.5} 0 0 0 ${b1 + f},${L + 0.5} ` +
-    `L${W - R},${L + 0.5} A${R - 0.5},${R - 0.5} 0 0 1 ${W - 0.5},${L + R} L${W - 0.5},${H}`;
-  const line = dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)';
-  // O coral começa um pouco antes da aba e vai até a ponta
-  const coralFrom = Math.max(0, (b0 - 70) / W);
-  const coralFull = Math.max(coralFrom, (b0 - 10) / W);
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Svg width={W} height={H}>
-          <Defs>
-            <SvgGradient id="notchLine" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset={0} stopColor={line} />
-              <Stop offset={coralFrom} stopColor={line} />
-              <Stop offset={coralFull} stopColor={brand.coral} />
-              <Stop offset={1} stopColor={brand.coral} />
-            </SvgGradient>
-            <SvgGradient id="notchGlow" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset={0} stopColor={brand.coral} stopOpacity={0} />
-              <Stop offset={coralFrom} stopColor={brand.coral} stopOpacity={0} />
-              <Stop offset={coralFull} stopColor={brand.coral} stopOpacity={0.35} />
-              <Stop offset={1} stopColor={brand.coral} stopOpacity={0.35} />
-            </SvgGradient>
-          </Defs>
-          {/* Fora da borda: o fundo do teclado, sem o vidro */}
-          <Path d={`M0,0 H${W} V${H} H0 Z ${outline} Z`} fill={colors.canvas} fillRule="evenodd" />
-          {/* Brilho coral em volta da aba */}
-          <Path d={outline} fill="none" stroke="url(#notchGlow)" strokeWidth={5} strokeLinejoin="round" />
-          <Path d={outline} fill="none" stroke="url(#notchLine)" strokeWidth={1.2} strokeLinejoin="round" />
-        </Svg>
-      </View>
-      <Pressable
-        testID="menu-toggle"
-        accessibilityRole="button"
-        accessibilityLabel={t('Mostrar o menu do teclado')}
-        accessibilityState={{ expanded: false }}
-        hitSlop={8}
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.notchButton,
-          { left: b0, top: NOTCH.top, width: NOTCH.width, height: L - NOTCH.top },
-          pressed && styles.pressed,
-        ]}>
-        <Svg width={20} height={12} viewBox="0 0 20 12">
-          <Path d="M3 9.5 L10 3 L17 9.5" stroke={dark ? '#FFFFFF' : colors.text} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </Svg>
-      </Pressable>
-    </View>
   );
 });
 
@@ -434,9 +336,9 @@ const useStyles = makeStyles(colors => {
       paddingTop: 3,
       backgroundColor: colors.bg,
     },
-    /** Menu recolhido: a aba desenha a borda inteira, sem margem. */
-    wrapNotch: { paddingHorizontal: 0, paddingTop: 0 },
-    notchButton: { position: 'absolute', alignItems: 'center', justifyContent: 'center', paddingTop: 2 },
+    clip: { overflow: 'hidden' },
+    /** Recolhido: nem a margem de cima sobra. */
+    gone: { paddingTop: 0 },
     flex: { flex: 1 },
     /** A pílula de fora: o menu inteiro, com o brilho coral na borda. */
     outer: {
@@ -470,8 +372,6 @@ const useStyles = makeStyles(colors => {
     logo: { height: '100%', justifyContent: 'center', paddingRight: 2 },
     tabsWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
     pillDivider: { width: 1, height: 22, marginHorizontal: 6, backgroundColor: dark ? 'rgba(255, 255, 255, 0.18)' : colors.divider },
-    side: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 5 },
-    divider: { width: 1, height: 22, backgroundColor: dark ? 'rgba(255, 255, 255, 0.16)' : colors.divider },
     dragHint: {
       position: 'absolute',
       top: -2,

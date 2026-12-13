@@ -7,6 +7,7 @@ import { Image } from 'react-native';
 import { Icon } from './Icon';
 import { makeStyles, useColors } from '../theme';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
+import { MenuToggle, useMenuToggle } from './MenuToggle';
 
 /**
  * Barra de sugestões acima das teclas (como no iPhone e no Gboard):
@@ -78,6 +79,14 @@ export const SuggestionBar = memo(
     const styles = useStyles();
     const compact = useCompactKeyboard();
     const [items, setItems] = useState<SuggestionItem[]>([]);
+    // Setinha do menu, na ponta direita (deitado o menu não recolhe: não aparece)
+    const menuToggle = useMenuToggle();
+    const toggle =
+      menuToggle && !compact ? (
+        <View style={styles.toggle}>
+          <MenuToggle hidden={menuToggle.hidden} onPress={menuToggle.toggle} />
+        </View>
+      ) : null;
 
     // Mesmas sugestões de antes (a barra é pedida a cada tecla): não redesenha
     useImperativeHandle(ref, () => ({ show: next => setItems(prev => (sameItems(prev, next) ? prev : next)) }), []);
@@ -133,6 +142,7 @@ export const SuggestionBar = memo(
             style={({ pressed }) => [styles.clipClose, pressed && styles.cellPressed]}>
             <Icon name="fechar" size={16} color={colors.textMuted} />
           </Pressable>
+          {toggle}
         </View>
       );
     }
@@ -175,6 +185,9 @@ export const SuggestionBar = memo(
             </Pressable>
           </React.Fragment>
         ))}
+        {/* Sem sugestões: a setinha continua na ponta direita */}
+        {toggle && items.length === 0 && <View style={styles.cell} />}
+        {toggle}
       </View>
     );
   }),
@@ -188,6 +201,7 @@ const useStyles = makeStyles(colors => ({
     paddingHorizontal: 4,
     backgroundColor: colors.bg,
   },
+  toggle: { paddingLeft: 6, paddingRight: 4, justifyContent: 'center' },
   cell: {
     flex: 1,
     height: 36,

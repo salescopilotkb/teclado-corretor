@@ -37,6 +37,7 @@ import type { KeyboardSizeState } from './components/ResizeHandle';
 import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
 import { KeyconPopup } from './components/KeyconPopup';
+import { MenuToggleContext } from './components/MenuToggle';
 import { menuTopAdjust, SystemMenuBar } from './components/SystemMenuBar';
 import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
@@ -641,6 +642,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     if (menuHidden) setPopupOpen(false);
   }, [menuHidden]);
 
+  // Setinha do menu: na linha do corretor (sugestões), à direita
+  const menuToggleState = useMemo(
+    () => (KeyboardBridge.canHideMenu ? { hidden: menuHidden, toggle: toggleMenu } : null),
+    [menuHidden, toggleMenu],
+  );
+
   // Trocar de teclado: na aba Mais (o menu tem só as seções)
   const moreActions: MoreAction[] = [
     ...(Platform.OS === 'android'
@@ -660,7 +667,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       onReorder={reorderMenu}
       catalogLabel={segment.terms.catalog}
       menuHidden={menuHidden}
-      onToggleMenu={KeyboardBridge.canHideMenu ? toggleMenu : undefined}
       onLogoPress={() => setPopupOpen(o => !o)}
       logoOpen={popupOpen}
     />
@@ -669,6 +675,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   return (
     <KeyboardSizeContext.Provider value={keyboardSize}>
     <CompactKeyboardContext.Provider value={compact}>
+    <MenuToggleContext.Provider value={menuToggleState}>
     <View
       style={styles.root}
       testID="corretor-keyboard"
@@ -681,7 +688,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       onLayout={e => {
         keyboardSize.current.height = e.nativeEvent.layout.height;
         // Celular deitado: menu numa linha só e teclas com a altura que sobra
-        const next = isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height);
+        // Com o menu recolhido o teclado fica mais baixo: conta a altura do menu de volta,
+        // senão o celular em pé passaria por deitado
+        const menuBack = menuHiddenRef.current ? menuTopAdjust(false, false) - menuTopAdjust(true, false) : 0;
+        const next = isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height + menuBack);
         setCompact(c => (c === next ? c : next));
       }}>
       {/* Liquid Glass discreto: aurora suave atrás do menu, dos cards e das teclas */}
@@ -808,6 +818,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         />
       )}
     </View>
+    </MenuToggleContext.Provider>
     </CompactKeyboardContext.Provider>
     </KeyboardSizeContext.Provider>
   );
