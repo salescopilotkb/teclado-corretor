@@ -18,6 +18,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { r2FromEnv } from '../_shared/r2.ts';
+import { AwsClient } from 'https://esm.sh/aws4fetch@1.0.20';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -107,7 +108,7 @@ async function deleteStoredFiles(admin: SupabaseClient, userId: string): Promise
   }
   // Fotos dos produtos, capas e perfil no R2 (função media): media/<id da pessoa>/...
   if (r2) {
-    const keys = await r2.list(`media/${userId}/`).catch(() => null);
+    const keys = await listR2(`media/${userId}/`).catch(() => null);
     if (keys === null) failed++;
     for (const key of keys ?? []) {
       const res = await r2.fetch(key, { method: 'DELETE' });
@@ -119,6 +120,34 @@ async function deleteStoredFiles(admin: SupabaseClient, userId: string): Promise
   for (const item of legacy ?? []) bucketKeys.push(`${userId}/${item.name}`);
   for (let i = 0; i < bucketKeys.length; i += 100) await admin.storage.from('media').remove(bucketKeys.slice(i, i + 100));
   return failed;
+}
+
+/** Todas as chaves do R2 que começam com `prefix` (as fotos de media/<id>/, função media). */
+async function listR2(prefix: string): Promise<string[]> {
+  const accountId = Deno.env.get('R2_ACCOUNT_ID');
+  const accessKeyId = Deno.env.get('R2_ACCESS_KEY_ID');
+  const secretAccessKey = Deno.env.get('R2_SECRET_ACCESS_KEY');
+  const bucket = Deno.env.get('R2_BUCKET');
+  if (!accountId || !accessKeyId || !secretAccessKey || !bucket) return [];
+  const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region: 'auto' });
+  const keys: string[] = [];
+  let token: string | undefined;
+  do {
+    const url = new URL(`https://${accountId}.r2.cloudflarestorage.com/${bucket}`);
+    url.searchParams.set('list-type', '2');
+    url.searchParams.set('prefix', prefix);
+    if (token) url.searchParams.set('continuation-token', token);
+    const res = await client.fetch(url.toString());
+    if (!res.ok) throw new Error(`R2 list ${res.status}`);
+    const xml = await res.text();
+    for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) {
+      keys.push(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&'));
+    }
+    token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+      ? xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1]
+      : undefined;
+  } while (token);
+  return keys;
 }
 
 /** RevenueCat: apaga o cliente (sem a chave configurada, não há o que apagar). */
