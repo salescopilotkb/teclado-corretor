@@ -127,6 +127,37 @@ begin
 end;
 $$;
 revoke all on function public.media_used(uuid) from public, anon;
+
+-- Fotos antigas (antes do R2) no Storage do Supabase, bucket "media": também contam.
+-- object_key = 'supabase:' + caminho. Ficam de fora os arquivos do Locker antigo
+-- (já contam em locker_files) e o que não é foto (vídeos e áudios). Pode rodar de novo.
+insert into public.media_files (object_key, user_id, size_bytes, created_at)
+select 'supabase:' || o.name,
+       split_part(o.name, '/', 1)::uuid,
+       coalesce((o.metadata->>'size')::bigint, 0),
+       coalesce(o.created_at, now())
+  from storage.objects o
+ where o.bucket_id = 'media'
+   and coalesce(o.metadata->>'mimetype', '') like 'image/%'
+   and split_part(o.name, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+   and exists (select 1 from auth.users u where u.id::text = split_part(o.name, '/', 1))
+   and not exists (select 1 from public.locker_files f where f.storage = 'supabase' and f.object_key = o.name)
+on conflict (object_key) do nothing;
+
+-- Apagou uma foto antiga no app: tira o registro (só se a foto não existir mais no Storage)
+create or replace function public.media_forget(path text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.media_files m
+   where m.object_key = 'supabase:' || path
+     and m.user_id = auth.uid()
+     and not exists (select 1 from storage.objects o where o.bucket_id = 'media' and o.name = path);
+$$;
+revoke all on function public.media_forget(text) from public, anon;
+grant execute on function public.media_forget(text) to authenticated;
 drop policy if exists "planos: todos leem" on public.plan_limits;
 create policy "planos: todos leem" on public.plan_limits for select using (true);
 

@@ -181,6 +181,8 @@ export async function deleteUploadedMedia(storagePath: string | undefined): Prom
       return;
     }
     await supabase.storage.from(BUCKET).remove([storagePath]);
+    // Fotos antigas contam no espaço do plano (media_files): tira o registro também
+    await supabase.rpc('media_forget', { path: storagePath });
   } catch {
     // Sem internet: o arquivo fica órfão no Storage, sem afetar o app
   }
