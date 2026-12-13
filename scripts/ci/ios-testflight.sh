@@ -33,7 +33,14 @@ echo "::group::Certificado temporário"
 $SSL genrsa -out "$WORK/key.pem" 2048 2>/dev/null
 $SSL req -new -key "$WORK/key.pem" -out "$WORK/csr.pem" \
   -subj "/CN=KEYCON CI/O=7Studio Digital Marketing Corp/C=US"
-$ASC create-cert "$WORK/csr.pem" "$WORK/cert.cer" > "$CERT_ID_FILE"
+# Outro envio rodando ao mesmo tempo ainda tem o certificado dele (a Apple responde
+# 409 "already have a current Development certificate"): espera ele terminar e tenta de novo
+for attempt in $(seq 1 30); do
+  if $ASC create-cert "$WORK/csr.pem" "$WORK/cert.cer" > "$CERT_ID_FILE" 2> "$WORK/cert.err"; then break; fi
+  if ! grep -q "409" "$WORK/cert.err" || [ "$attempt" = 30 ]; then cat "$WORK/cert.err" >&2; exit 1; fi
+  echo "Outro envio está com o certificado; esperando 60 s (tentativa $attempt de 30)..."
+  sleep 60
+done
 echo "Certificado criado: $(cat "$CERT_ID_FILE")"
 $SSL x509 -inform DER -in "$WORK/cert.cer" -out "$WORK/cert.pem"
 P12_PASS=$(uuidgen)
