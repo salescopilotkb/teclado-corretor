@@ -7,7 +7,12 @@
  *
  *   POST (com login) { action: "upload", name, mime, size } → { key, uploadUrl, url, expiresIn }
  *        (PUT do arquivo em uploadUrl com Content-Type = mime; `url` é o link fixo da foto)
+ *        413 quota_exceeded { used, limit }: o espaço do plano acabou
+ *   POST (com login) { action: "confirm", key }             → { size }  (depois do PUT: grava o tamanho real)
  *   POST (com login) { action: "delete", keys: [...] }       → { deleted }  (só as da própria conta)
+ *
+ * As fotos contam no espaço do plano (tabela media_files, supabase/plans.sql): o envio é
+ * recusado quando Locker + fotos passam do limite.
  *   GET  /functions/v1/media/<id da conta>/<arquivo>          → redireciona para a foto no R2
  *
  * O bucket do R2 é privado: o link fixo (GET, sem login) gera na hora um link assinado
@@ -74,6 +79,9 @@ function r2FromEnv() {
     remove(key: string) {
       return client.fetch(objectUrl(key), { method: 'DELETE' });
     },
+    head(key: string) {
+      return client.fetch(objectUrl(key), { method: 'HEAD' });
+    },
   };
 }
 
@@ -122,6 +130,11 @@ Deno.serve(async req => {
   const userId = auth?.user?.id;
   if (!userId) return json({ error: 'unauthorized' }, 401);
 
+  /** Grava e apaga as linhas de media_files (a pessoa só lê as dela). */
+  const admin = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false },
+  });
+
   let body: Record<string, unknown>;
   try {
     body = await req.json();
@@ -135,10 +148,29 @@ Deno.serve(async req => {
     const name = String(body.name ?? 'arquivo');
     if (!Number.isFinite(size) || size < 0) return json({ error: 'bad_size' }, 400);
     if (size > MAX_FILE_BYTES) return json({ error: 'file_too_large', max: MAX_FILE_BYTES }, 413);
+    // Espaço do plano: Locker + fotos (my_plan; sem a tabela de planos, não confere)
+    const { data: plan } = await supabase.rpc('my_plan');
+    const p = plan as { used_bytes?: number; limits?: { limit_bytes?: number | null } } | null;
+    const limit = p?.limits?.limit_bytes;
+    const used = Number(p?.used_bytes ?? 0);
+    if (limit !== null && limit !== undefined && used + size > Number(limit)) {
+      return json({ error: 'quota_exceeded', used, limit: Number(limit) }, 413);
+    }
     const file = `${randomName()}.${extensionFor(mime, name)}`;
     const key = `media/${userId}/${file}`;
     const uploadUrl = await r2.presign('PUT', key, UPLOAD_EXPIRES, { 'Content-Type': mime });
     return json({ key, uploadUrl, url: `${supabaseUrl}/functions/v1/media/${userId}/${file}`, expiresIn: UPLOAD_EXPIRES });
+  }
+
+  if (body.action === 'confirm') {
+    const key = String(body.key ?? '');
+    if (!KEY.test(key) || !key.startsWith(`media/${userId}/`)) return json({ error: 'bad_key' }, 400);
+    const head = await r2.head(key);
+    if (!head.ok) return json({ error: 'not_found' }, 404);
+    const size = Number(head.headers.get('content-length') ?? 0) || 0;
+    const { error } = await admin.from('media_files').upsert({ object_key: key, user_id: userId, size_bytes: size });
+    if (error) return json({ error: 'db_failed' }, 500);
+    return json({ size });
   }
 
   if (body.action === 'delete') {
@@ -151,6 +183,7 @@ Deno.serve(async req => {
       const res = await r2.remove(key);
       if (res.ok || res.status === 404) deleted++;
     }
+    if (keys.length) await admin.from('media_files').delete().in('object_key', keys);
     return json({ deleted });
   }
 

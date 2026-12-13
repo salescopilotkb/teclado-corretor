@@ -91,6 +91,42 @@ on conflict (plan) do update set
 
 -- Todo mundo pode ler a tabela de planos (a tela de planos mostra a comparação)
 alter table public.plan_limits enable row level security;
+
+-- -----------------------------------------------------------------------------
+-- 1b. Fotos dos produtos, capas e perfil no R2 (função media): contam no espaço
+--     do plano (desde 2026-12-13). A função media grava aqui o tamanho real de
+--     cada foto enviada e apaga a linha quando a foto é apagada.
+-- -----------------------------------------------------------------------------
+create table if not exists public.media_files (
+  object_key  text primary key,
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  size_bytes  bigint not null default 0,
+  created_at  timestamptz not null default now()
+);
+create index if not exists media_files_user_idx on public.media_files (user_id);
+alter table public.media_files enable row level security;
+drop policy if exists media_files_own_read on public.media_files;
+create policy media_files_own_read on public.media_files for select using (user_id = auth.uid());
+
+-- Espaço das fotos de uma conta e, na conta empresa, das fotos dos dependentes
+create or replace function public.media_used(uid uuid)
+returns bigint
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  total bigint;
+begin
+  select coalesce(sum(m.size_bytes), 0) into total
+    from public.media_files m
+   where m.user_id = uid
+      or m.user_id in (select c.member_id from public.company_members c where c.company_id = uid);
+  return total;
+end;
+$$;
+revoke all on function public.media_used(uuid) from public, anon;
 drop policy if exists "planos: todos leem" on public.plan_limits;
 create policy "planos: todos leem" on public.plan_limits for select using (true);
 
@@ -172,6 +208,7 @@ declare
   p public.locker_plans;
   l public.plan_limits;
   used bigint;
+  used_media bigint;
   n_files integer;
   n_folders integer;
   status text;
@@ -187,6 +224,8 @@ begin
   select coalesce(sum(f.size_bytes) filter (where f.storage <> 'link'), 0), count(*)
     into used, n_files
     from public.locker_files f where f.user_id = uid;
+  -- Fotos dos produtos contam no espaço (o "acima do limite" abaixo olha só o Locker)
+  used_media := public.media_used(uid);
   select count(*) into n_folders from public.locker_folders where user_id = uid;
 
   -- free · trial (teste do Plus) · active · expired (vencida: arquivos guardados até grace_until)
@@ -215,7 +254,8 @@ begin
     'grace_until', grace,
     'over_limit', over,
     'over_limit_since', p.over_limit_since,
-    'used_bytes', used,
+    'used_bytes', used + used_media,
+    'media_bytes', used_media,
     'files', n_files,
     'folders', n_folders,
     'limits', to_jsonb(l) - 'updated_at'
@@ -233,7 +273,8 @@ security definer
 set search_path = public
 as $$
   select
-    coalesce((select sum(f.size_bytes) from public.locker_files f where f.user_id = auth.uid() and f.storage <> 'link'), 0)::bigint,
+    (coalesce((select sum(f.size_bytes) from public.locker_files f where f.user_id = auth.uid() and f.storage <> 'link'), 0)
+      + public.media_used(auth.uid()))::bigint,
     (public.plan_limits_of(auth.uid())).limit_bytes,
     public.plan_of(auth.uid());
 $$;
@@ -703,6 +744,7 @@ declare
   p public.locker_plans;
   l public.plan_limits;
   used bigint;
+  used_media bigint;
   n_files integer;
   n_folders integer;
   status text;
@@ -722,6 +764,8 @@ begin
   select coalesce(sum(f.size_bytes) filter (where f.storage <> 'link'), 0), count(*)
     into used, n_files
     from public.locker_files f where f.user_id = owner;
+  -- Fotos dos produtos contam no espaço (o "acima do limite" abaixo olha só o Locker)
+  used_media := public.media_used(owner);
   select count(*) into n_folders from public.locker_folders where user_id = owner;
   select count(*) into n_dependents from public.company_members where company_id = owner;
 
@@ -762,7 +806,8 @@ begin
     'grace_until', grace,
     'over_limit', over,
     'over_limit_since', case when company is null then p.over_limit_since end,
-    'used_bytes', used,
+    'used_bytes', used + used_media,
+    'media_bytes', used_media,
     'files', n_files,
     'folders', n_folders,
     'limits', to_jsonb(l) - 'updated_at'

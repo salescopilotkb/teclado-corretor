@@ -207,7 +207,13 @@ async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number
     const status = (error as { context?: { status?: number } } | null)?.context?.status;
     // Função ainda não publicada ou R2 sem as chaves: segue pelo Supabase
     if (status === 404 || status === 503) return null;
-    if (status === 413) throw new UploadError(t('O arquivo passa de 5 GB.'));
+    if (status === 413) {
+      const reply = await (error as { context?: Response } | null)?.context?.json?.().catch(() => null);
+      if (reply?.error === 'quota_exceeded') {
+        throw new UploadError(t('Seu armazenamento está cheio. Libere espaço ou mude de plano para enviar mais fotos.'));
+      }
+      throw new UploadError(t('O arquivo passa de 5 GB.'));
+    }
     if (status === 401) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
     throw new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
   }
@@ -229,6 +235,8 @@ async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number
     xhr.timeout = 10 * 60 * 1000;
     xhr.send(blob);
   });
+  // Grava o tamanho real (conta no espaço do plano). Sem internet agora: a foto vale igual
+  await supabase.functions.invoke('media', { body: { action: 'confirm', key: data.key } }).catch(() => {});
   return { url: data.url, storagePath: R2_MEDIA_PREFIX + data.key, mime, size };
 }
 

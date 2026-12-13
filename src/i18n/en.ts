@@ -1726,4 +1726,5 @@ export const EN: Record<string, string> = {
   "O arquivo é grande demais. Escolha um menor ou mande o link.": "The file is too large. Choose a smaller one or send the link.",
   "O arquivo é maior do que o servidor aceita. Escolha um menor ou mande o link.": "The file is larger than the server accepts. Choose a smaller one or send the link.",
   "O arquivo passa de 5 GB.": "The file is over 5 GB.",
+  "Seu armazenamento está cheio. Libere espaço ou mude de plano para enviar mais fotos.": "Your storage is full. Free up space or change your plan to send more photos.",
 };
