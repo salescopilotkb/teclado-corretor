@@ -105,6 +105,15 @@ async function deleteStoredFiles(admin: SupabaseClient, userId: string): Promise
     const res = await r2.fetch(`backup/${userId}/data.json`, { method: 'DELETE' });
     if (!res.ok && res.status !== 404) failed++;
   }
+  // Fotos dos produtos, capas e perfil no R2 (função media): media/<id da pessoa>/...
+  if (r2) {
+    const keys = await r2.list(`media/${userId}/`).catch(() => null);
+    if (keys === null) failed++;
+    for (const key of keys ?? []) {
+      const res = await r2.fetch(key, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) failed++;
+    }
+  }
   // Fotos e áudios antigos do app: media/<id da pessoa>/...
   const { data: legacy } = await admin.storage.from('media').list(userId, { limit: 1000 });
   for (const item of legacy ?? []) bucketKeys.push(`${userId}/${item.name}`);

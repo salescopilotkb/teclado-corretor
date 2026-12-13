@@ -21,6 +21,8 @@ export interface R2 {
   fetch(key: string, init: RequestInit): Promise<Response>;
   /** Cópia dentro do bucket, sem baixar o arquivo ("Fazer uma cópia" no Locker web). */
   copy(from: string, to: string): Promise<Response>;
+  /** Todas as chaves que começam com `prefix` (apagar a conta: as fotos de media/<id>/). */
+  list(prefix: string): Promise<string[]>;
 }
 
 /** null = as chaves do R2 ainda não foram configuradas. */
@@ -45,6 +47,26 @@ export function r2FromEnv(): R2 | null {
     },
     fetch(key, init) {
       return client.fetch(objectUrl(key), init);
+    },
+    async list(prefix) {
+      const keys: string[] = [];
+      let token: string | undefined;
+      do {
+        const url = new URL(endpoint);
+        url.searchParams.set('list-type', '2');
+        url.searchParams.set('prefix', prefix);
+        if (token) url.searchParams.set('continuation-token', token);
+        const res = await client.fetch(url.toString());
+        if (!res.ok) throw new Error(`R2 list ${res.status}`);
+        const xml = await res.text();
+        for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) {
+          keys.push(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&'));
+        }
+        token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+          ? xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1]
+          : undefined;
+      } while (token);
+      return keys;
     },
     copy(from, to) {
       const source = `/${bucket}/${from.split('/').map(encodeURIComponent).join('/')}`;

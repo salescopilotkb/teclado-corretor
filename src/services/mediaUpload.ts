@@ -103,6 +103,11 @@ export async function uploadMedia(media: LocalMedia, onProgress?: (fraction: num
     onProgress?.(1);
     return { url: media.uri, storagePath };
   }
+  // Fotos: Cloudflare R2, como o Locker (sem o limite de 50 MB do Storage do Supabase)
+  if (media.mimeType?.startsWith('image/')) {
+    const fromR2 = await uploadImageToR2(media, onProgress);
+    if (fromR2) return fromR2;
+  }
   if (!media.mimeType?.startsWith('image/') && media.size && media.size > MAX_UPLOAD_BYTES) {
     throw new UploadError(t('O arquivo passa de 50 MB. Escolha um menor ou mande o link.'));
   }
@@ -167,6 +172,10 @@ export async function deleteUploadedMedia(storagePath: string | undefined): Prom
   // Demonstração: o arquivo estava guardado neste navegador
   if (storagePath.startsWith(DEMO_MEDIA_PREFIX)) return deleteDemoMedia(storagePath);
   try {
+    if (storagePath.startsWith(R2_MEDIA_PREFIX)) {
+      await supabase.functions.invoke('media', { body: { action: 'delete', keys: [storagePath.slice(R2_MEDIA_PREFIX.length)] } });
+      return;
+    }
     if (storagePath.startsWith('r2:')) {
       await supabase.functions.invoke('locker', { body: { action: 'delete', keys: [storagePath.slice(3)] } });
       return;
@@ -175,6 +184,52 @@ export async function deleteUploadedMedia(storagePath: string | undefined): Prom
   } catch {
     // Sem internet: o arquivo fica órfão no Storage, sem afetar o app
   }
+}
+
+/** Fotos no R2 (função media): storagePath = "r2m:" + chave. O "r2:" é do Locker. */
+const R2_MEDIA_PREFIX = 'r2m:';
+
+/**
+ * Foto para o Cloudflare R2 pela função media: ela autoriza o envio (link assinado) e
+ * devolve o link fixo da foto. null = o R2 não está configurado no servidor (a foto
+ * vai para o Storage do Supabase, como antes). Erros chegam como UploadError.
+ */
+async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number) => void): Promise<UploadedMedia | null> {
+  const { data: auth } = await supabase.auth.getSession();
+  if (!auth.session) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+  const blob = media.file ?? (await (await fetch(media.uri)).blob());
+  const size = media.size || blob.size;
+  const mime = media.mimeType || blob.type || 'image/jpeg';
+  const { data, error } = await supabase.functions.invoke<{ key: string; uploadUrl: string; url: string }>('media', {
+    body: { action: 'upload', name: media.name, mime, size },
+  });
+  if (error || !data?.uploadUrl) {
+    const status = (error as { context?: { status?: number } } | null)?.context?.status;
+    // Função ainda não publicada ou R2 sem as chaves: segue pelo Supabase
+    if (status === 404 || status === 503) return null;
+    if (status === 413) throw new UploadError(t('O arquivo passa de 5 GB.'));
+    if (status === 401) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+    throw new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
+  }
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', data.uploadUrl);
+    xhr.setRequestHeader('Content-Type', mime);
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(1);
+        resolve();
+      } else reject(new UploadError(t('Não foi possível enviar o arquivo (erro {status}).', { status: xhr.status })));
+    };
+    xhr.onerror = () => reject(new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.')));
+    xhr.ontimeout = () => reject(new UploadError(t('O envio demorou demais. Tente de novo com uma conexão melhor.')));
+    xhr.timeout = 10 * 60 * 1000;
+    xhr.send(blob);
+  });
+  return { url: data.url, storagePath: R2_MEDIA_PREFIX + data.key, mime, size };
 }
 
 /** "1:05" a partir de milissegundos. */
