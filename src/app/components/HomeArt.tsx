@@ -95,55 +95,83 @@ export const CoralTile = memo(({ icon, width = 64, height = 64, iconSize = 34 }:
   );
 });
 
-/** Um teclado escuro inclinado, com a borda coral acesa e a tecla do K brilhando. */
+/**
+ * Teclado em isometria (vista de cima, inclinado para trás e girado), levemente em 3D:
+ * cada tecla tem a lateral mais escura embaixo (a espessura), e o corpo do teclado tem a
+ * borda coral acesa. A tecla do K fica acesa, com o K deitado na tecla (mesma isometria).
+ * A espessura vai para baixo da tela: no plano do teclado (girado ROT graus), o "para
+ * baixo" é (sen ROT, cos ROT).
+ */
+const KEY_ROT = 38;
+const KEY_DEPTH = (k: number) => ({ x: Math.sin((KEY_ROT * Math.PI) / 180) * k, y: Math.cos((KEY_ROT * Math.PI) / 180) * k });
+
 export const KeycapsArt = memo(() => {
-  const size = 46;
-  const gap = 8;
+  const size = 58;
+  const gap = 11;
   const keys: Array<[number, number]> = [];
-  for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) keys.push([c, r]);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) keys.push([c, r]);
+  const side = KEY_DEPTH(8);
+  const slab = KEY_DEPTH(14);
   return (
-    <View pointerEvents="none" style={artStyles.chassis}>
-      {keys.map(([c, r]) => {
-        const lit = c === 0 && r === 2;
-        return (
-          <View
-            key={`${c}-${r}`}
-            style={[
-              artStyles.keycap,
-              { left: 12 + c * (size + gap), top: 10 + r * (size + gap), width: size, height: size },
-              lit && artStyles.keycapLit,
-            ]}>
-            {lit && <KeyconMark size={19} />}
-          </View>
-        );
-      })}
+    <View pointerEvents="none" style={artStyles.keysStage}>
+      <View style={artStyles.keysPlane}>
+        {/* Espessura do corpo do teclado (embaixo) e o corpo */}
+        <View style={[artStyles.chassisSide, { left: slab.x, top: slab.y }]} />
+        <View style={artStyles.chassis} />
+        {keys.map(([c, r]) => {
+          const lit = c === 0 && r === 1;
+          const left = 14 + c * (size + gap);
+          const top = 14 + r * (size + gap);
+          return (
+            <React.Fragment key={`${c}-${r}`}>
+              <View style={[artStyles.keySide, lit && artStyles.keySideLit, { left: left + side.x, top: top + side.y, width: size, height: size }]} />
+              <View style={[artStyles.keycap, lit && artStyles.keycapLit, { left, top, width: size, height: size }]}>
+                {lit && <KeyconMark size={30} />}
+              </View>
+            </React.Fragment>
+          );
+        })}
+      </View>
     </View>
   );
 });
 
 const MENU_ICONS: IconName[] = ['pasta', 'caixa', 'atalhos', 'calendario', 'clientes', 'mais'];
 
-/** Quina de um celular com o menu do teclado KEYCON e as teclas. */
-export const PhoneMenuArt = memo(() => (
-  <View pointerEvents="none" style={artStyles.phone}>
-    <View style={artStyles.phoneScreen}>
-      <View style={artStyles.notch} />
-      <View style={artStyles.phoneMenu}>
-        <KeyconMark size={15} />
-        {MENU_ICONS.map(icon => (
-          <Icon key={icon} name={icon} size={15} color="#EDEFF3" strokeWidth={1.8} />
-        ))}
-      </View>
-      {[0, 1].map(row => (
-        <View key={row} style={artStyles.phoneKeys}>
-          {Array.from({ length: 6 }, (_, i) => (
-            <View key={i} style={artStyles.phoneKey} />
-          ))}
+/**
+ * Celular deitado em perspectiva (inclinado para trás e girado), levemente em 3D: a
+ * lateral com a borda coral aparece embaixo; na tela, o menu do teclado KEYCON e as teclas.
+ */
+export const PhoneMenuArt = memo(() => {
+  const side = { x: 5, y: 9 };
+  return (
+    <View pointerEvents="none" style={artStyles.phoneStage}>
+      <View style={artStyles.phonePlane}>
+        <View style={[artStyles.phoneSide, { left: side.x, top: side.y }]} />
+        <View style={artStyles.phone}>
+          <View style={artStyles.phoneScreen}>
+            <View style={artStyles.notch} />
+            <View style={artStyles.phoneMenu}>
+              <KeyconMark size={17} />
+              {MENU_ICONS.map(icon => (
+                <View key={icon}>
+                  <Icon name={icon} size={17} color="#EDEFF3" strokeWidth={1.8} />
+                </View>
+              ))}
+            </View>
+            {[0, 1, 2].map(row => (
+              <View key={row} style={artStyles.phoneKeys}>
+                {Array.from({ length: 7 }, (_, i) => (
+                  <View key={i} style={artStyles.phoneKey} />
+                ))}
+              </View>
+            ))}
+          </View>
         </View>
-      ))}
+      </View>
     </View>
-  </View>
-));
+  );
+});
 
 const tileStyles = StyleSheet.create({
   tile: {
@@ -159,87 +187,106 @@ const tileStyles = StyleSheet.create({
 });
 
 const artStyles = StyleSheet.create({
-  /** Corpo do teclado: a borda da esquerda acende em coral. */
+  // ── Teclado em isometria ──
+  keysStage: { position: 'absolute', right: -112, top: -62, width: 230, height: 300 },
+  keysPlane: {
+    width: 230,
+    height: 300,
+    transform: [{ perspective: 900 }, { rotateX: '46deg' }, { rotateZ: `${KEY_ROT}deg` }],
+  },
   chassis: {
     position: 'absolute',
-    left: '72%',
-    top: -52,
+    left: 0,
+    top: 0,
     width: 230,
-    height: 290,
-    borderRadius: 34,
-    backgroundColor: '#0C0D10',
-    borderWidth: 2,
-    borderColor: 'rgba(241, 120, 96, 0.35)',
-    borderLeftColor: '#FF9A7E',
-    borderBottomColor: '#FF9A7E',
+    height: 300,
+    borderRadius: 30,
+    backgroundColor: '#0E0F12',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 160, 136, 0.55)',
+  },
+  chassisSide: {
+    position: 'absolute',
+    width: 230,
+    height: 300,
+    borderRadius: 30,
+    backgroundColor: '#C9583F',
     shadowColor: brand.coral,
     shadowOpacity: 0.9,
-    shadowRadius: 16,
+    shadowRadius: 18,
     shadowOffset: { width: 0, height: 0 },
-    transform: [{ rotate: '24deg' }],
   },
+  keySide: { position: 'absolute', borderRadius: 13, backgroundColor: '#07080A' },
+  keySideLit: { backgroundColor: '#8E3B2A' },
   keycap: {
     position: 'absolute',
-    borderRadius: 11,
-    backgroundColor: '#24262C',
+    borderRadius: 13,
+    backgroundColor: '#25272D',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: 'rgba(255, 255, 255, 0.06)',
     borderTopColor: 'rgba(255, 255, 255, 0.2)',
+    borderLeftColor: 'rgba(255, 255, 255, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.7,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 5 },
   },
   keycapLit: {
-    backgroundColor: '#2C2A2C',
-    borderColor: 'rgba(241, 120, 96, 0.55)',
+    backgroundColor: '#2F2A2A',
+    borderColor: 'rgba(255, 170, 150, 0.75)',
     shadowColor: brand.coral,
-    shadowOpacity: 0.55,
+    shadowOpacity: 0.8,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 0 },
-    transform: [{ rotate: '-24deg' }],
+  },
+  // ── Celular em perspectiva ──
+  phoneStage: { position: 'absolute', right: -70, top: 18, width: 300, height: 250 },
+  phonePlane: {
+    width: 300,
+    height: 250,
+    transform: [{ perspective: 700 }, { rotateX: '42deg' }, { rotateY: '-14deg' }, { rotateZ: '-16deg' }],
+  },
+  phoneSide: {
+    position: 'absolute',
+    width: 300,
+    height: 250,
+    borderRadius: 38,
+    backgroundColor: '#B8513B',
+    shadowColor: brand.coral,
+    shadowOpacity: 0.9,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 0 },
   },
   phone: {
     position: 'absolute',
-    left: '54%',
-    top: 30,
+    left: 0,
+    top: 0,
     width: 300,
-    height: 260,
+    height: 250,
     borderRadius: 38,
     padding: 7,
     backgroundColor: '#08090B',
-    borderWidth: 2,
-    borderColor: 'rgba(241, 120, 96, 0.25)',
-    borderLeftColor: '#FF9A7E',
-    borderTopColor: '#E97A60',
-    shadowColor: brand.coral,
-    shadowOpacity: 0.85,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 0 },
-    transform: [{ rotate: '-5deg' }],
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 160, 136, 0.6)',
   },
   phoneScreen: {
     flex: 1,
     borderRadius: 31,
     backgroundColor: '#17181D',
-    paddingTop: 30,
-    paddingHorizontal: 9,
-    gap: 9,
+    paddingTop: 28,
+    paddingHorizontal: 10,
+    gap: 8,
     overflow: 'hidden',
   },
-  notch: { position: 'absolute', top: 10, left: '38%', width: 56, height: 8, borderRadius: 4, backgroundColor: '#050506' },
+  notch: { position: 'absolute', top: 10, left: '40%', width: 56, height: 8, borderRadius: 4, backgroundColor: '#050506' },
   phoneMenu: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 10,
-    height: 34,
-    borderRadius: 9,
+    gap: 15,
+    paddingHorizontal: 12,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: '#25272E',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   phoneKeys: { flexDirection: 'row', gap: 6 },
   phoneKey: {
@@ -249,6 +296,6 @@ const artStyles = StyleSheet.create({
     backgroundColor: '#26282F',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.06)',
-    borderTopColor: 'rgba(255, 255, 255, 0.12)',
+    borderTopColor: 'rgba(255, 255, 255, 0.14)',
   },
 });

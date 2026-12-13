@@ -29,9 +29,8 @@ import type { SellerProfile, ThemePreference } from '../types';
 import { KeyconLogo } from '../keyboard/components/KeyconLogo';
 import { Icon } from '../keyboard/components/Icon';
 import { makeStyles, onCoralText, radius, spacing, ThemeProvider, useColors } from '../keyboard/theme';
-import { AppBackdrop } from './components/AppBackdrop';
+import { AppBackdrop, FlatScene } from './components/AppBackdrop';
 import { GlassTestScreen } from './screens/GlassTestScreen';
-import { GlassScene } from './glass/GlassScene';
 import { LiquidTabBar } from './components/LiquidTabBar';
 import { ProfilePhoto } from './components/ProfilePhoto';
 import { flushPendingAvatar } from '../profile/avatar';
@@ -405,12 +404,10 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
     );
   }
 
-  // Cena do liquid glass: a aurora atrás de tudo; os ícones do Início refratam o pedaço
-  // dela que fica atrás de cada um (Skia no celular, <liquid-glass> na web). A barra de
-  // baixo é o `overlay`: flutua por cima das telas e, no Android 13+, a GPU deforma o que
-  // rola por trás dela (vidro nativo, LiquidGlassView.kt)
+  // Fundo cinza escuro chapado (layout novo); a barra de baixo é o `overlay`: flutua por
+  // cima das telas
   return (
-    <GlassScene
+    <FlatScene
       key={language}
       style={styles.root}
       overlay={
@@ -546,7 +543,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       {/* Primeiro acesso no plano grátis: oferta do teste de 7 dias do Plus (uma vez por conta) */}
       <TrialOffer enabled={!showPlans} />
     </SafeAreaView>
-    </GlassScene>
+    </FlatScene>
   );
 }
 

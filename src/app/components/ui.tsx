@@ -11,22 +11,13 @@ import { CoralSheen } from '../../keyboard/components/Glass';
 import { Icon, IconTile } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
-import type { Palette } from '../../keyboard/theme';
 import { t } from '../../i18n';
 import { useAppBack } from '../../navigation/back';
+import { GlowCard } from './GlowCard';
 import { TAB_BAR_SPACE } from './LiquidTabBar';
 
-/** Vidro do card: raio maior, contorno com luz em cima e sombra em duas alturas (só iOS/web). */
+/** Raio dos cards. */
 const GLASS_RADIUS = 24;
-function glassShadow(colors: Palette) {
-  if (!colors.glass) return {};
-  return {
-    shadowColor: '#000',
-    shadowOpacity: colors.scheme === 'dark' ? 0.3 : 0.08,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-  };
-}
 
 /** Reflexo dos botões coral (o mesmo do teclado). */
 export { CoralSheen };
@@ -76,9 +67,14 @@ export function SubHeader({ title, subtitle, onBack }: { title: string; subtitle
   );
 }
 
+/** Card do app: fundo em degradê cinza e borda fina com brilho (GlowCard). */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const styles = useStyles();
-  return <View style={[styles.card, style]}>{children}</View>;
+  return (
+    <GlowCard radius={GLASS_RADIUS} glow={0.8} contentStyle={[styles.card, style]}>
+      {children}
+    </GlowCard>
+  );
 }
 
 /** Título de seção dentro de um card. */
@@ -142,14 +138,14 @@ export function MenuGroup({ children }: { children: ReactNode }) {
   const styles = useStyles();
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
-    <View style={styles.menuGroup}>
+    <GlowCard radius={GLASS_RADIUS} glow={0.8}>
       {rows.map((row, i) => (
         <React.Fragment key={i}>
           {i > 0 && <View style={styles.menuDivider} />}
           {row}
         </React.Fragment>
       ))}
-    </View>
+    </GlowCard>
   );
 }
 
@@ -270,21 +266,11 @@ const useStyles = makeStyles(colors => ({
   subHeaderTitle: { ...typography.title, color: colors.text },
   subHeaderSubtitle: { ...typography.body, color: colors.textMuted, fontSize: 13 },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: colors.glass ? GLASS_RADIUS : radius.xl,
-    padding: colors.glass ? 20 : spacing.lg,
+    padding: 20,
     gap: spacing.md,
-    ...glassBorder(colors),
-    ...glassShadow(colors),
   },
   cardTitle: { ...typography.title, color: colors.text },
   cardText: { fontSize: 14, lineHeight: 20, color: colors.textSecondary },
-  menuGroup: {
-    backgroundColor: colors.surface,
-    borderRadius: colors.glass ? GLASS_RADIUS : radius.xl,
-    overflow: 'hidden',
-    ...glassBorder(colors),
-  },
   menuDivider: { height: 1, backgroundColor: colors.divider, marginLeft: spacing.lg + 40 + spacing.md },
   menuRow: {
     flexDirection: 'row',

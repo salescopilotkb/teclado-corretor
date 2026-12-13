@@ -19,7 +19,8 @@ import type { OnboardingStep, StepTarget } from '../onboarding/steps';
 import { isKeyboardReadyNow, KeyboardSetupScreen, KeyboardTestScreen, useKeyboardStatus } from './KeyboardSetupScreen';
 import { ShortcutsManagerScreen } from './ShortcutsManagerScreen';
 import { OverLimitBanner } from '../components/OverLimitBanner';
-import { CardGlow, CardSheen, CoralTile, KeycapsArt, PhoneMenuArt } from '../components/HomeArt';
+import { CoralTile, KeycapsArt, PhoneMenuArt } from '../components/HomeArt';
+import { GlowCard } from '../components/GlowCard';
 import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 
 export type HomeSection = 'root' | 'install' | 'steps' | 'test' | 'shortcuts' | 'audios' | 'keyboard';
@@ -138,12 +139,13 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
       <OverLimitBanner />
 
       {/* Card do teclado: ativo (verde) ou ainda não; tocar leva a instalar ou testar */}
-      <Pressable
+      <GlowCard
+        variant="coral"
+        radius={20}
+        glow={1.2}
         testID="home-app-keyboard"
-        accessibilityRole="button"
         onPress={() => onOpen('keyboard')}
-        style={({ pressed }) => [styles.hero, pressed && styles.pressed]}>
-        <CardGlow from="left" />
+        contentStyle={styles.hero}>
         <KeycapsArt />
         <View style={styles.heroBody}>
           <CoralTile icon="teclado" width={48} height={48} iconSize={26} />
@@ -168,22 +170,23 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
             </View>
           </View>
         </View>
-      </Pressable>
+      </GlowCard>
 
       {/* Atalhos para as seções: 3 por linha */}
       <View style={styles.grid}>
         {rows.map((row, r) => (
           <View key={r} style={styles.gridRow}>
             {row.map(item => (
-              <Pressable
+              <GlowCard
                 key={item.id}
+                radius={14}
+                glow={0.7}
                 testID={`home-app-${item.id}`}
-                accessibilityRole="button"
                 accessibilityLabel={`${item.title}. ${item.subtitle}`}
                 onPress={() => onOpen(item.id)}
-                style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
-                <CardSheen />
-                {/* Numa View: na web, o fundo de vidro (absoluto) ficaria por cima do ícone */}
+                style={styles.tileOuter}
+                contentStyle={styles.tile}>
+                {/* Numa View: na web, o fundo (absoluto) ficaria por cima do ícone */}
                 <View>
                   <Icon name={item.icon} size={25} color={colors.primary} strokeWidth={1.8} />
                 </View>
@@ -196,15 +199,14 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
                 <Text style={styles.tileSub} numberOfLines={2}>
                   {item.subtitle}
                 </Text>
-              </Pressable>
+              </GlowCard>
             ))}
           </View>
         ))}
       </View>
 
       {/* Organização do teclado: a ordem das abas do menu (Ajustes › Teclado) */}
-      <View style={styles.organize}>
-        <CardGlow from="right" strength={0.8} />
+      <GlowCard variant="ember" radius={20} glow={1.1} contentStyle={styles.organize}>
         <PhoneMenuArt />
         <CoralTile icon="camadas" width={48} height={31} iconSize={19} />
         <Text style={styles.organizeTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
@@ -222,7 +224,7 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
           <Text style={styles.organizeBtnText}>{t('Organizar agora')}</Text>
           <Icon name="seta" size={15} color="#FFFFFF" strokeWidth={1.9} />
         </Pressable>
-      </View>
+      </GlowCard>
     </ScrollView>
   );
 }
@@ -297,12 +299,7 @@ const useStyles = makeStyles(colors => {
     helloSub: { fontSize: 15.5, lineHeight: 21, color: colors.textSecondary },
     // Card do teclado
     hero: {
-      borderRadius: 20,
-      overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: dark ? 'rgba(255, 190, 170, 0.28)' : 'rgba(241, 120, 96, 0.4)',
-      borderTopColor: dark ? 'rgba(255, 200, 185, 0.4)' : 'rgba(241, 120, 96, 0.4)',
-      minHeight: 100,
+      minHeight: 108,
       justifyContent: 'center',
     },
     heroBody: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: spacing.lg, paddingLeft: spacing.lg, paddingRight: 84 },
@@ -331,34 +328,23 @@ const useStyles = makeStyles(colors => {
     // Atalhos (3 por linha)
     grid: { gap: 10 },
     gridRow: { flexDirection: 'row', gap: 10 },
+    tileOuter: { flex: 1 },
     tile: {
-      flex: 1,
       minHeight: 84,
       paddingHorizontal: 14,
       paddingTop: 12,
       paddingBottom: 12,
       gap: 2,
-      borderRadius: 14,
-      overflow: 'hidden',
-      backgroundColor: dark ? 'transparent' : colors.surface,
-      borderWidth: 1,
-      borderColor: dark ? 'rgba(255, 255, 255, 0.13)' : cardBorder,
-      borderTopColor: dark ? 'rgba(255, 255, 255, 0.2)' : cardBorder,
     },
     tileTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginTop: 8 },
     tileTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.text },
     tileSub: { fontSize: 11, lineHeight: 14, color: colors.textSecondary },
     // Organização do teclado
     organize: {
-      borderRadius: 20,
-      overflow: 'hidden',
       padding: 18,
       paddingTop: 16,
       gap: 7,
-      minHeight: 170,
-      borderWidth: 1,
-      borderColor: dark ? 'rgba(255, 255, 255, 0.13)' : cardBorder,
-      borderTopColor: dark ? 'rgba(255, 200, 185, 0.3)' : cardBorder,
+      minHeight: 180,
     },
     organizeTitle: { fontSize: 16, fontWeight: '700', color: colors.text, maxWidth: '62%', marginTop: 2 },
     organizeText: { fontSize: 12, lineHeight: 16, color: colors.textSecondary, maxWidth: '48%' },

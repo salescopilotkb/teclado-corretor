@@ -7,9 +7,9 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
-import { brand, glassBorder, makeStyles, spacing, useColors } from '../../keyboard/theme';
+import { brand, makeStyles, spacing, useColors } from '../../keyboard/theme';
 import type { Palette } from '../../keyboard/theme';
-import { GlassPane } from '../glass/GlassPane';
+import { GlowCard } from './GlowCard';
 
 export interface TabBarItem {
   key: string;
@@ -44,15 +44,7 @@ export function LiquidTabBar({ items }: { items: TabBarItem[] }) {
   const colors = useColors();
   const styles = useStyles();
   return (
-    <GlassPane
-      radius={TAB_BAR_RADIUS}
-      tint={colors.scheme === 'dark' ? '#14161D' : '#FFFFFF'}
-      tintStrength={colors.scheme === 'dark' ? 0.55 : 0.3}
-      depth={1.2}
-      chroma={0.012}
-      floating
-      style={styles.bar}
-      fallbackStyle={styles.barFallback}>
+    <GlowCard radius={TAB_BAR_RADIUS} style={styles.bar} contentStyle={styles.barBody}>
       {items.map(item => {
         const color = item.active ? colors.primary : colors.text;
         return (
@@ -78,31 +70,24 @@ export function LiquidTabBar({ items }: { items: TabBarItem[] }) {
           </Pressable>
         );
       })}
-    </GlassPane>
+    </GlowCard>
   );
 }
 
 const useStyles = makeStyles(colors => ({
   bar: {
-    flexDirection: 'row',
     marginHorizontal: spacing.md,
     marginBottom: BAR_BOTTOM,
+    // Sombra para separar do que rola por baixo
+    shadowColor: '#000',
+    shadowOpacity: colors.scheme === 'dark' ? 0.55 : 0.12,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  barBody: {
+    flexDirection: 'row',
     paddingHorizontal: BAR_PADDING,
     paddingVertical: BAR_PADDING,
-    borderRadius: TAB_BAR_RADIUS,
-  },
-  /** Sem o vidro do Skia: fundo escuro translúcido, borda clara fina e sombra. */
-  barFallback: {
-    backgroundColor: colors.scheme === 'dark' ? 'rgba(24, 26, 33, 0.92)' : 'rgba(255, 255, 255, 0.9)',
-    ...glassBorder(colors),
-    borderWidth: 1,
-    borderColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.09)' : 'rgba(36, 40, 51, 0.08)',
-    borderTopColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 1)',
-    shadowColor: '#000',
-    shadowOpacity: colors.scheme === 'dark' ? 0.5 : 0.12,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 12,
   },
   slot: {
     flex: 1,
