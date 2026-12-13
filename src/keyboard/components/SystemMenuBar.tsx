@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { LANGUAGES, getTypingLanguage, nextTypingLanguage, onTypingLanguageChange, t } from '../../i18n';
 import type { Lang } from '../../i18n';
@@ -30,8 +31,8 @@ const TAP_SLOP = 12;
 
 /** Altura do menu em pé: a pílula (logotipo + abas) e o espaço do tracinho embaixo. */
 const MENU_HEIGHT = 56;
-/** Altura do menu em pé com as abas recolhidas (só o K, o idioma e a setinha). */
-const MENU_HEIGHT_HIDDEN = 42;
+/** Altura do menu em pé com as abas recolhidas (só a borda do teclado com a aba da setinha). */
+const MENU_HEIGHT_HIDDEN = 44;
 /** Altura da pílula com as abas à vista e recolhidas. */
 const PILL_HEIGHT = 44;
 const PILL_HEIGHT_HIDDEN = 36;
@@ -279,16 +280,24 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
   const showTabs = tabsMounted || compact;
   // Largo (tablet, celular deitado): o K com o nome KEYCON, como no layout
   const [wide, setWide] = useState(false);
+  const [width, setWidth] = useState(0);
+  // Abas recolhidas (em pé): no lugar do menu, só a borda do teclado com a aba da setinha
+  const notch = !compact && !tabsMounted && !!onToggleMenu;
 
   return (
     <Animated.View
-      style={[styles.wrap, { height }]}
+      style={[styles.wrap, notch && styles.wrapNotch, { height }]}
       testID="system-menu-bar"
       onLayout={e => {
-        const next = e.nativeEvent.layout.width >= 520;
-        setWide(w => (w === next ? w : next));
+        const w = e.nativeEvent.layout.width;
+        const next = w >= 520;
+        setWide(v => (v === next ? v : next));
+        setWidth(v => (v === w ? v : w));
       }}>
-      {/* Uma pílula só: o vidro com o K e as abas, e na ponta o idioma e a setinha */}
+      {notch ? (
+        <MenuNotch width={width} onPress={onToggleMenu!} />
+      ) : (
+      /* Uma pílula só: o vidro com o K e as abas, e na ponta o idioma e a setinha */
       <Animated.View style={[styles.outer, { height: pillHeight }]}>
         <View style={[styles.pill, showTabs ? styles.pillOpen : null]}>
           {/* O K do KEYCON: tocar volta para as letras */}
@@ -326,7 +335,97 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
           {toggle}
         </View>
       </Animated.View>
+      )}
     </Animated.View>
+  );
+});
+
+/** Aba da setinha (menu recolhido): altura, largura e cantos, em dp. */
+const NOTCH = {
+  /** Topo da aba (deixa espaço para o brilho). */
+  top: 4,
+  /** Borda de cima do teclado. */
+  edge: 30,
+  /** Largura da aba e o raio dos cantos de cima dela. */
+  width: 48,
+  radius: 16,
+  /** Curvinha onde a aba encontra a borda do teclado. */
+  fillet: 8,
+  /** Cantos de cima do teclado. */
+  corner: 14,
+  /** Centro da aba até a borda direita. */
+  fromRight: 36,
+};
+
+/**
+ * Menu recolhido: a borda de cima do teclado (cantos arredondados, um filete cinza que
+ * vira coral perto da ponta) com uma aba saliente à direita e a setinha para cima.
+ * Tocar a aba mostra as abas de novo. Fora da borda fica o fundo do teclado (canvas),
+ * dentro, o mesmo vidro das teclas.
+ */
+const MenuNotch = memo(({ width, onPress }: { width: number; onPress: () => void }) => {
+  const colors = useColors();
+  const styles = useStyles();
+  const dark = colors.scheme === 'dark';
+  const H = MENU_HEIGHT_HIDDEN;
+  const W = Math.max(width, 160);
+  const { top: T, edge: L, radius: r, fillet: f, corner: R } = NOTCH;
+  const cx = W - NOTCH.fromRight;
+  const b0 = cx - NOTCH.width / 2;
+  const b1 = cx + NOTCH.width / 2;
+  const outline =
+    `M0.5,${H} L0.5,${L + R} A${R - 0.5},${R - 0.5} 0 0 1 ${R},${L + 0.5} ` +
+    `L${b0 - f},${L + 0.5} A${f - 0.5},${f - 0.5} 0 0 0 ${b0 - 0.5},${L - f} ` +
+    `L${b0 - 0.5},${T + r} A${r},${r} 0 0 1 ${b0 + r},${T} ` +
+    `L${b1 - r},${T} A${r},${r} 0 0 1 ${b1 + 0.5},${T + r} ` +
+    `L${b1 + 0.5},${L - f} A${f - 0.5},${f - 0.5} 0 0 0 ${b1 + f},${L + 0.5} ` +
+    `L${W - R},${L + 0.5} A${R - 0.5},${R - 0.5} 0 0 1 ${W - 0.5},${L + R} L${W - 0.5},${H}`;
+  const line = dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)';
+  // O coral começa um pouco antes da aba e vai até a ponta
+  const coralFrom = Math.max(0, (b0 - 70) / W);
+  const coralFull = Math.max(coralFrom, (b0 - 10) / W);
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Svg width={W} height={H}>
+          <Defs>
+            <SvgGradient id="notchLine" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset={0} stopColor={line} />
+              <Stop offset={coralFrom} stopColor={line} />
+              <Stop offset={coralFull} stopColor={brand.coral} />
+              <Stop offset={1} stopColor={brand.coral} />
+            </SvgGradient>
+            <SvgGradient id="notchGlow" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset={0} stopColor={brand.coral} stopOpacity={0} />
+              <Stop offset={coralFrom} stopColor={brand.coral} stopOpacity={0} />
+              <Stop offset={coralFull} stopColor={brand.coral} stopOpacity={0.35} />
+              <Stop offset={1} stopColor={brand.coral} stopOpacity={0.35} />
+            </SvgGradient>
+          </Defs>
+          {/* Fora da borda: o fundo do teclado, sem o vidro */}
+          <Path d={`M0,0 H${W} V${H} H0 Z ${outline} Z`} fill={colors.canvas} fillRule="evenodd" />
+          {/* Brilho coral em volta da aba */}
+          <Path d={outline} fill="none" stroke="url(#notchGlow)" strokeWidth={5} strokeLinejoin="round" />
+          <Path d={outline} fill="none" stroke="url(#notchLine)" strokeWidth={1.2} strokeLinejoin="round" />
+        </Svg>
+      </View>
+      <Pressable
+        testID="menu-toggle"
+        accessibilityRole="button"
+        accessibilityLabel={t('Mostrar o menu do teclado')}
+        accessibilityState={{ expanded: false }}
+        hitSlop={8}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.notchButton,
+          { left: b0, top: NOTCH.top, width: NOTCH.width, height: L - NOTCH.top },
+          pressed && styles.pressed,
+        ]}>
+        <Svg width={20} height={12} viewBox="0 0 20 12">
+          <Path d="M3 9.5 L10 3 L17 9.5" stroke={dark ? '#FFFFFF' : colors.text} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </Svg>
+      </Pressable>
+    </View>
   );
 });
 
@@ -360,6 +459,9 @@ const useStyles = makeStyles(colors => {
       paddingTop: 3,
       backgroundColor: colors.bg,
     },
+    /** Menu recolhido: a aba desenha a borda inteira, sem margem. */
+    wrapNotch: { paddingHorizontal: 0, paddingTop: 0 },
+    notchButton: { position: 'absolute', alignItems: 'center', justifyContent: 'center', paddingTop: 2 },
     flex: { flex: 1 },
     /** A pílula de fora: o menu inteiro, com o brilho coral na borda. */
     outer: {
