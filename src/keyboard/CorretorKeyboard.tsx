@@ -667,6 +667,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       onReorder={reorderMenu}
       catalogLabel={segment.terms.catalog}
       menuHidden={menuHidden}
+      lite={lite}
       onLogoPress={() => setPopupOpen(o => !o)}
       logoOpen={popupOpen}
     />

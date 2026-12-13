@@ -8,6 +8,7 @@ import { brand, makeStyles, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyconLogo, KeyconMark } from './KeyconLogo';
+import { GlowBorder } from './GlowBorder';
 import { MENU_ANIMATION_MS, MENU_EASING } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 
@@ -26,15 +27,18 @@ const DRAG_HOLD_MS = 1000;
 /** Mexeu o dedo mais que isso antes de segurar: não é toque nem arrasto. */
 const TAP_SLOP = 12;
 
-/** Altura do menu em pé: a pílula (logotipo + abas) e o espaço do tracinho embaixo. */
-const MENU_HEIGHT = 56;
+/** Altura da pílula (o K e as abas, dentro da borda iluminada). */
+const PILL_HEIGHT = 50;
+/** Folga em volta da pílula: o brilho da borda passa dela e ilumina em volta. */
+const PAD_X = 10;
+const PAD_Y = 8;
+/** Altura do menu em pé: a pílula e a folga do brilho. */
+const MENU_HEIGHT = PILL_HEIGHT + PAD_Y * 2;
 /** Menu recolhido: some (a setinha para abrir fica na linha do corretor). */
 const MENU_HEIGHT_HIDDEN = 0;
-/** Altura da pílula com as abas à vista e recolhidas. */
-const PILL_HEIGHT = 44;
-const PILL_HEIGHT_HIDDEN = 0;
 /** Celular deitado: tudo numa linha baixa. */
 const MENU_HEIGHT_COMPACT = 40;
+const PILL_HEIGHT_COMPACT = 32;
 /**
  * Altura do menu antigo (linha do logotipo 34 + abas 48 + borda 1): a altura do teclado
  * no Android e no iPhone foi calculada com ela. O menu novo é mais baixo, então o teclado
@@ -63,6 +67,8 @@ interface Props {
   onLogoPress?: () => void;
   /** A janela do KEYCON está aberta. */
   logoOpen?: boolean;
+  /** Celular fraco ou economia de bateria: o brilho da borda fica parado. */
+  lite?: boolean;
 }
 
 /**
@@ -77,12 +83,14 @@ interface Props {
  * Segurar um botão por 1 segundo: o teclado vibra, o botão descola do fundo
  * e acompanha o dedo; soltar em outra posição muda a ordem (fica salva).
  */
-export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onLogoPress, logoOpen }: Props) => {
+export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onLogoPress, logoOpen, lite = false }: Props) => {
   const colors = useColors();
   const styles = useStyles();
   const compact = useCompactKeyboard();
-  // Recolher/expandir as abas: a altura do menu desliza junto com a do teclado
-  const tabsAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
+  // Recolher/mostrar: a altura da área desliza junto com a do teclado (no Android, no
+  // mesmo tempo e curva); a pílula NÃO muda de tamanho, só desliza e esmaece
+  const heightAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
+  const showAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
   const [tabsMounted, setTabsMounted] = useState(!menuHidden);
   const firstTabsRun = useRef(true);
   useEffect(() => {
@@ -91,15 +99,14 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
       return;
     }
     setTabsMounted(true);
-    Animated.timing(tabsAnim, {
-      toValue: menuHidden ? 0 : 1,
-      duration: MENU_ANIMATION_MS,
-      easing: MENU_EASING,
-      useNativeDriver: false,
-    }).start(({ finished }) => {
+    const to = menuHidden ? 0 : 1;
+    Animated.parallel([
+      Animated.timing(heightAnim, { toValue: to, duration: MENU_ANIMATION_MS, easing: MENU_EASING, useNativeDriver: false }),
+      Animated.timing(showAnim, { toValue: to, duration: MENU_ANIMATION_MS, easing: MENU_EASING, useNativeDriver: true }),
+    ]).start(({ finished }) => {
       if (finished && menuHidden) setTabsMounted(false);
     });
-  }, [menuHidden, tabsAnim]);
+  }, [menuHidden, heightAnim, showAnim]);
 
   // Ordem na tela: acompanha o dedo enquanto arrasta; salva ao soltar
   const [items, setItems] = useState<MenuTab[]>(order);
@@ -261,68 +268,78 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
               minimumFontScale={0.75}>
               {label}
             </Text>
-            {/* Tracinho coral embaixo da pílula, sob a aba aberta */}
-            {selected && !compact && !dragging && <View pointerEvents="none" style={styles.indicator} />}
           </View>
         );
       })}
     </View>
   );
 
-  const height = compact
-    ? MENU_HEIGHT_COMPACT
-    : tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [MENU_HEIGHT_HIDDEN, MENU_HEIGHT] });
-  const pillHeight = compact
-    ? MENU_HEIGHT_COMPACT - 6
-    : tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [PILL_HEIGHT_HIDDEN, PILL_HEIGHT] });
-  const showTabs = tabsMounted || compact;
+  const height = compact ? MENU_HEIGHT_COMPACT : heightAnim.interpolate({ inputRange: [0, 1], outputRange: [MENU_HEIGHT_HIDDEN, MENU_HEIGHT] });
+  const pillHeight = compact ? PILL_HEIGHT_COMPACT : PILL_HEIGHT;
+  const padY = compact ? (MENU_HEIGHT_COMPACT - PILL_HEIGHT_COMPACT) / 2 : PAD_Y;
   // Largo (tablet, celular deitado): o K com o nome KEYCON, como no layout
   const [wide, setWide] = useState(false);
+  const [width, setWidth] = useState(0);
   // Menu recolhido (em pé): some de vez; a setinha para abrir fica na linha do corretor
   const gone = !compact && !tabsMounted;
+  // Recolhendo: a pílula sobe um pouco e esmaece (sem mudar de tamanho)
+  const slide = compact
+    ? null
+    : {
+        opacity: showAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.35, 1] }),
+        transform: [
+          { translateY: showAnim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) },
+          { scale: showAnim.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
+        ],
+      };
 
   return (
     <Animated.View
-      // Recolhendo: o que passa da altura não aparece
-      style={[styles.wrap, menuHidden && styles.clip, gone && styles.gone, { height }]}
+      style={[styles.wrap, { height }]}
       testID="system-menu-bar"
       onLayout={e => {
-        const next = e.nativeEvent.layout.width >= 520;
+        const w = e.nativeEvent.layout.width;
+        const next = w >= 520;
         setWide(v => (v === next ? v : next));
+        setWidth(v => (v === w ? v : w));
       }}>
       {gone ? null : (
-      /* Uma pílula só: o vidro com o K e as abas, e na ponta a setinha */
-      <Animated.View style={[styles.outer, { height: pillHeight }]}>
-        <View style={[styles.pill, showTabs ? styles.pillOpen : null]}>
-          {/* O K do KEYCON: abre a janela com o idioma, o tradutor e o ditado */}
-          <Pressable
-            testID="system-btn-keyboard"
-            accessibilityRole="button"
-            accessibilityLabel={t('KEYCON: idioma, tradutor e ditado')}
-            accessibilityState={{ expanded: !!logoOpen }}
-            hitSlop={6}
-            onPress={() => (onLogoPress ? onLogoPress() : onChange('keyboard'))}
-            style={({ pressed }) => [styles.logo, pressed && styles.pressed]}>
-            {wide ? <KeyconLogo size={compact ? 15 : 18} /> : <KeyconMark size={compact ? 16 : 19} />}
-          </Pressable>
-          {showTabs && (
-            <Animated.View style={[styles.tabsWrap, !compact && { opacity: tabsAnim }]}>
-              <View style={styles.pillDivider} />
-              {dragging ? (
-                <View style={styles.flex}>
-                  <Text style={styles.dragHint} numberOfLines={1}>
-                    {t('Arraste para mudar a ordem')}
-                  </Text>
-                  {tabs}
-                </View>
-              ) : (
-                tabs
-              )}
-            </Animated.View>
-          )}
-        </View>
-        {!showTabs && <View style={styles.flex} />}
-      </Animated.View>
+        // Altura fixa (a de aberto): recolher não aperta nada, só esconde
+        <Animated.View style={[styles.stage, { height: compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT }, slide]}>
+          {/* A borda iluminada (sem fundo): o filete cinza e o brilho laranja girando */}
+          <GlowBorder
+            width={width}
+            height={compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT}
+            insetX={PAD_X}
+            insetY={padY}
+            pillHeight={pillHeight}
+            still={lite}
+          />
+          <View style={[styles.pill, { height: pillHeight, marginTop: padY, borderRadius: pillHeight / 2 }]}>
+            {/* O K do KEYCON: abre a janela com o idioma, o tradutor e o ditado */}
+            <Pressable
+              testID="system-btn-keyboard"
+              accessibilityRole="button"
+              accessibilityLabel={t('KEYCON: idioma, tradutor e ditado')}
+              accessibilityState={{ expanded: !!logoOpen }}
+              hitSlop={6}
+              onPress={() => (onLogoPress ? onLogoPress() : onChange('keyboard'))}
+              style={({ pressed }) => [styles.logo, pressed && styles.pressed]}>
+              {wide ? <KeyconLogo size={compact ? 15 : 18} /> : <KeyconMark size={compact ? 16 : 20} />}
+            </Pressable>
+            <View style={styles.pillDivider} />
+            {dragging ? (
+              <View style={styles.flex}>
+                <Text style={styles.dragHint} numberOfLines={1}>
+                  {t('Arraste para mudar a ordem')}
+                </Text>
+                {tabs}
+              </View>
+            ) : (
+              tabs
+            )}
+          </View>
+        </Animated.View>
       )}
     </Animated.View>
   );
@@ -332,45 +349,19 @@ const useStyles = makeStyles(colors => {
   const dark = colors.scheme === 'dark';
   return {
     wrap: {
-      paddingHorizontal: 6,
-      paddingTop: 3,
-      backgroundColor: colors.bg,
+      // O brilho da borda fica dentro da folga; recolhendo, o que passa não aparece
+      overflow: 'hidden',
     },
-    clip: { overflow: 'hidden' },
-    /** Recolhido: nem a margem de cima sobra. */
-    gone: { paddingTop: 0 },
+    stage: { paddingHorizontal: PAD_X },
     flex: { flex: 1 },
-    /** A pílula de fora: o menu inteiro, com o brilho coral na borda. */
-    outer: {
-      flexDirection: 'row',
-      alignItems: 'stretch',
-      paddingRight: 4,
-      borderRadius: 24,
-      backgroundColor: dark ? 'rgba(20, 22, 28, 0.96)' : colors.surface,
-      borderWidth: 1,
-      borderColor: 'rgba(241, 120, 96, 0.55)',
-      borderTopColor: 'rgba(255, 170, 150, 0.7)',
-      shadowColor: brand.coral,
-      shadowOpacity: dark ? 0.45 : 0.25,
-      shadowRadius: 10,
-      shadowOffset: { width: 0, height: 0 },
-      elevation: 4,
-    },
-    /** O vidro de dentro: o K e as abas. */
+    /** A pílula: sem fundo, só o conteúdo (a borda é o GlowBorder). */
     pill: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingLeft: 10,
-      paddingRight: 2,
-      margin: -1,
-      borderRadius: 24,
-      backgroundColor: dark ? 'rgba(42, 45, 54, 0.9)' : colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: dark ? 'rgba(255, 255, 255, 0.16)' : colors.divider,
+      paddingLeft: 14,
+      paddingRight: 6,
     },
-    pillOpen: { flex: 1 },
     logo: { height: '100%', justifyContent: 'center', paddingRight: 2 },
-    tabsWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
     pillDivider: { width: 1, height: 22, marginHorizontal: 6, backgroundColor: dark ? 'rgba(255, 255, 255, 0.18)' : colors.divider },
     dragHint: {
       position: 'absolute',
@@ -382,7 +373,7 @@ const useStyles = makeStyles(colors => {
       fontWeight: '600',
       color: colors.primaryText,
     },
-    tabs: { flex: 1, flexDirection: 'row', alignSelf: 'stretch', paddingVertical: 3, gap: 1 },
+    tabs: { flex: 1, flexDirection: 'row', alignSelf: 'stretch', paddingVertical: 5, gap: 2 },
     tab: {
       flex: 1,
       alignItems: 'center',
@@ -420,17 +411,5 @@ const useStyles = makeStyles(colors => {
     label: { color: colors.text, fontSize: 10, fontWeight: '500' },
     labelCompact: { fontSize: 12 },
     labelActive: { color: '#FFFFFF', fontWeight: '600' },
-    indicator: {
-      position: 'absolute',
-      bottom: -10,
-      width: 22,
-      height: 3,
-      borderRadius: 2,
-      backgroundColor: brand.coral,
-      shadowColor: brand.coral,
-      shadowOpacity: 0.9,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 0 },
-    },
   };
 });

@@ -1,10 +1,7 @@
 /**
- * Fundo das teclas: degradê de cima para baixo (mais claro em cima) e uma borda fina,
- * também em degradê (clara em cima, quase sumindo embaixo). O mesmo desenho em todas as
- * teclas: letras, as de função (shift, apagar, ?123), o espaço e o enter (coral).
- *
- * Fica atrás do conteúdo da tecla (absoluto, sem toque). A borda é o traço de 2 do
- * retângulo cortado pela borda do desenho: sobra 1 dp por dentro, fino e nítido.
+ * Fundo das teclas: degradê de cima para baixo (mais claro em cima), sem borda. O mesmo
+ * desenho em todas as teclas: letras, as de função (shift, apagar, ?123), o espaço e o
+ * enter (coral). Fica atrás do conteúdo da tecla (absoluto, sem toque).
  */
 import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -55,11 +52,6 @@ export const KeyFace = memo(({ kind, active = false, radius }: { kind: KeyFaceKi
             <Stop offset={0} stopColor={face.top} />
             <Stop offset={1} stopColor={face.bottom} />
           </LinearGradient>
-          <LinearGradient id={`${id}-line`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset={0} stopColor={face.borderTop} />
-            <Stop offset={0.55} stopColor={face.borderBottom} />
-            <Stop offset={1} stopColor={face.borderBottom} />
-          </LinearGradient>
         </Defs>
         <Rect
           x={0}
@@ -69,8 +61,6 @@ export const KeyFace = memo(({ kind, active = false, radius }: { kind: KeyFaceKi
           rx={radius}
           ry={radius}
           fill={`url(#${id}-fill)`}
-          stroke={`url(#${id}-line)`}
-          strokeWidth={2}
         />
       </Svg>
     </View>

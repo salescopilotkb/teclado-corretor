@@ -13,10 +13,10 @@ import Svg, { Path } from 'react-native-svg';
 import { t } from '../../i18n';
 import { brand, makeStyles } from '../theme';
 
-/** Tempo de recolher/expandir as abas (o mesmo do Android: HEIGHT_ANIMATION_MS). */
-export const MENU_ANIMATION_MS = 240;
-/** A mesma curva do Android (PathInterpolator 0.2, 0, 0, 1): começa rápido e assenta. */
-export const MENU_EASING = Easing.bezier(0.2, 0, 0, 1);
+/** Tempo de recolher/expandir o menu (o mesmo do Android: HEIGHT_ANIMATION_MS). */
+export const MENU_ANIMATION_MS = 320;
+/** A mesma curva do Android (PathInterpolator 0.4, 0, 0.2, 1): sai e chega devagar, sem tranco. */
+export const MENU_EASING = Easing.bezier(0.4, 0, 0.2, 1);
 /** Tamanho do círculo. */
 export const MENU_TOGGLE_SIZE = 32;
 

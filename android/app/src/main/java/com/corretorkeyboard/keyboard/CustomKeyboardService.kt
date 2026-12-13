@@ -114,7 +114,7 @@ class CustomKeyboardService : InputMethodService() {
         private const val TALL_SCREEN_FRACTION = 0.5f
         private const val TALL_EXTRA_DP = 90
         /** Esconder/mostrar o menu: a altura desliza neste tempo (o mesmo do JS, MenuToggle). */
-        private const val HEIGHT_ANIMATION_MS = 240L
+        private const val HEIGHT_ANIMATION_MS = 320L
         /** O menor teclado possível (só as letras, com o menu escondido e teclas pequenas). */
         private const val MIN_KEYBOARD_DP = 150f
         /** Tradução: o normal + a faixa da tradução (idiomas, texto e prévia), nada além. */
@@ -1060,7 +1060,7 @@ class CustomKeyboardService : InputMethodService() {
         }
         heightAnimator = android.animation.ValueAnimator.ofInt(container.targetHeightPx, target).apply {
             duration = HEIGHT_ANIMATION_MS
-            interpolator = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+            interpolator = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
             addUpdateListener { container.targetHeightPx = it.animatedValue as Int }
             start()
         }
