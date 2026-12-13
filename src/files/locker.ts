@@ -31,6 +31,7 @@ import type { LocalMedia, UploadedMedia } from '../services/mediaUpload';
 import { Repo, storage } from '../storage/storage';
 import type { FileFolder, FilesData, SavedFile } from '../types';
 import { LOCKER_WEB_URL, replacedFile, savedFileType } from './files';
+import { FileChunk } from '../native/FileChunk';
 
 const FUNCTION = 'locker';
 const PENDING_KEY = 'locker.pending';
@@ -72,9 +73,13 @@ const r2Unavailable = (r: { ok: false; status: number; error: string }) =>
 
 // ── Envio de arquivo ───────────────────────────────────────────────────────
 
-/** O arquivo do aparelho como Blob (no navegador ele já vem pronto). */
 /** Envio sem andar nada por este tempo: desiste (internet caiu no meio). */
 const STALL_MS = 45_000;
+const MB = 1024 * 1024;
+/** A partir deste tamanho o arquivo vai em partes (sem limite de tamanho, ver a função locker). */
+const MULTIPART_FROM = 100 * MB;
+/** Tentativas de cada parte (internet de celular cai e volta). */
+const PART_TRIES = 4;
 
 async function blobOf(media: LocalMedia): Promise<Blob> {
   if (media.file) return media.file;
@@ -82,16 +87,147 @@ async function blobOf(media: LocalMedia): Promise<Blob> {
   return res.blob();
 }
 
+/** Erro do envio com o status HTTP (403 = link vencido: pede outro). */
+class PutError extends UploadError {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+/** PUT direto no R2 com o progresso (bytes enviados) e desistência se parar de andar. */
+function putBlob(url: string, body: Blob, headers: Record<string, string>, onLoaded?: (bytes: number) => void): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    // Parado (nenhum byte por STALL_MS): desiste e libera os botões, em vez de esperar para sempre
+    let lastMove = Date.now();
+    xhr.upload.onprogress = e => {
+      lastMove = Date.now();
+      onLoaded?.(e.loaded);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new PutError(t('Não foi possível enviar o arquivo (erro {status}).', { status: xhr.status }), xhr.status));
+    };
+    xhr.onerror = () => reject(new PutError(t('Sem conexão com a internet. Verifique e tente de novo.'), 0));
+    const watch = setInterval(() => {
+      if (Date.now() - lastMove < STALL_MS) return;
+      clearInterval(watch);
+      xhr.abort();
+      reject(new PutError(t('O envio parou (internet fraca ou instável). Tente de novo.'), 0));
+    }, 5000);
+    xhr.onloadend = () => clearInterval(watch);
+    xhr.send(body);
+  });
+}
+
+/** Mensagem pronta para um "não" da função locker ao começar um envio. */
+function refusalOf(reply: { status: number; error: string; max?: number }, mime: string, size: number): UploadError {
+  const sizes = getPlan().limits;
+  if (reply.error === 'quota_exceeded') {
+    return new UploadError(t('Seu Locker está cheio. Libere espaço ou mude de plano para enviar mais arquivos.'));
+  }
+  if (reply.error === 'file_too_large') return new UploadError(lockerSizeError(mime, size, sizes) ?? t('O arquivo é grande demais para o Locker.'));
+  // Plano grátis: até 3 arquivos (supabase/plans.sql)
+  if (reply.error === 'plan_limit') return new UploadError(limitMessage('files', reply.max ?? 3));
+  if (reply.status === 401) return new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+  return new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
+}
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 /**
- * Envia o arquivo para o Locker (Cloudflare R2). Sem o R2 configurado, envia
- * para o bucket "media" do Supabase, como antes. `onProgress` vai de 0 a 1.
+ * Arquivo grande (vídeos de vários GB): vai em partes para o R2 (multipart), sem limite
+ * de tamanho. Cada parte é lida sozinha (no celular, o FileChunk copia só aquele trecho;
+ * na web, File.slice), então o arquivo nunca fica inteiro na memória. Uma parte que falha
+ * tenta de novo algumas vezes; se o envio desistir, as partes já enviadas são apagadas.
+ */
+async function uploadInParts(media: LocalMedia, mime: string, size: number, onProgress?: (fraction: number) => void): Promise<string> {
+  const start = await callLocker<{ key: string; uploadId: string; partSize: number }>({ action: 'multipart-start', name: media.name, mime, size });
+  if (!start.ok) throw refusalOf(start, mime, size);
+  const { key, uploadId, partSize } = start.data;
+  const count = Math.ceil(size / partSize);
+  const urls = new Map<number, string>();
+  const urlFor = async (n: number): Promise<string> => {
+    const known = urls.get(n);
+    if (known) return known;
+    // Links de 50 partes por vez (valem 6 horas)
+    const parts = Array.from({ length: Math.min(50, count - n + 1) }, (_, i) => n + i);
+    const reply = await callLocker<{ urls: Record<string, string> }>({ action: 'multipart-urls', key, uploadId, parts });
+    if (!reply.ok) throw new PutError(t('Sem conexão com a internet. Verifique e tente de novo.'), 0);
+    for (const [part, url] of Object.entries(reply.data.urls)) urls.set(Number(part), url);
+    const url = urls.get(n);
+    if (!url) throw new PutError(t('Não foi possível enviar o arquivo (erro {status}).', { status: 400 }), 400);
+    return url;
+  };
+
+  let sent = 0;
+  try {
+    for (let n = 1; n <= count; n++) {
+      const offset = (n - 1) * partSize;
+      const length = Math.min(partSize, size - offset);
+      for (let attempt = 1; ; attempt++) {
+        let chunkPath: string | null = null;
+        let body: Blob | null = null;
+        try {
+          if (media.file) {
+            body = media.file.slice(offset, offset + length);
+          } else {
+            chunkPath = await FileChunk!.chunk(media.uri, offset, length);
+            body = await (await fetch(chunkPath)).blob();
+          }
+          await putBlob(await urlFor(n), body, {}, loaded => onProgress?.(Math.min(0.99, (sent + Math.min(loaded, length)) / size)));
+          break;
+        } catch (e) {
+          // Link vencido ou recusado: pede outro na próxima tentativa
+          if (e instanceof PutError && e.status >= 400) urls.delete(n);
+          if (attempt >= PART_TRIES) throw e;
+          await wait(1500 * 2 ** (attempt - 1));
+        } finally {
+          // Solta a memória do pedaço e apaga o arquivo temporário
+          (body as { close?: () => void } | null)?.close?.();
+          if (chunkPath) FileChunk?.remove(chunkPath).catch(() => {});
+        }
+      }
+      sent += length;
+      onProgress?.(Math.min(0.99, sent / size));
+    }
+    const done = await callLocker<{ ok: boolean }>({ action: 'multipart-complete', key, uploadId });
+    if (!done.ok) throw new UploadError(t('Não foi possível enviar o arquivo (erro {status}).', { status: done.status || 502 }));
+    onProgress?.(1);
+    return key;
+  } catch (e) {
+    callLocker({ action: 'multipart-abort', key, uploadId }).catch(() => {});
+    throw e;
+  }
+}
+
+/**
+ * Envia o arquivo para o Locker (Cloudflare R2), sem limite de tamanho: até 100 MB num
+ * envio só; maiores em partes. Sem o R2 configurado, envia para o bucket "media" do
+ * Supabase, como antes. `onProgress` vai de 0 a 1.
  */
 export async function uploadToLocker(media: LocalMedia, onProgress?: (fraction: number) => void): Promise<UploadedMedia> {
   if (DEMO_MODE) return uploadMedia(media, onProgress);
-    // Limite do plano (Plus e Pro aceitam arquivos maiores)
+  // Limite do plano (null = sem limite por arquivo; conta só o espaço)
   const sizes = getPlan().limits;
   const early = lockerSizeError(media.mimeType, media.size, sizes);
   if (early) throw new UploadError(early);
+
+  // Arquivo grande: em partes, sem ler o arquivo inteiro (um vídeo de vários GB não cabe na memória)
+  let bigSize = media.file?.size ?? media.size ?? 0;
+  if (!media.file && FileChunk && media.uri) bigSize = (await FileChunk.size(media.uri).catch(() => 0)) || bigSize;
+  const canSplit = !!media.file || (!!FileChunk && !!media.uri);
+  if (canSplit && bigSize > MULTIPART_FROM) {
+    const mime = media.mimeType || media.file?.type || 'application/octet-stream';
+    const tooBig = lockerSizeError(mime, bigSize, sizes);
+    if (tooBig) throw new UploadError(tooBig);
+    const key = await uploadInParts(media, mime, bigSize, onProgress);
+    const urls = await signKeys([key]);
+    return { url: urls[key]?.url ?? '', storagePath: R2_PREFIX + key, expiresAt: urls[key]?.expiresAt, mime, size: bigSize };
+  }
+
   const blob = await blobOf(media);
   const size = media.size || blob.size;
   const mime = media.mimeType || blob.type || 'application/octet-stream';
@@ -101,47 +237,14 @@ export async function uploadToLocker(media: LocalMedia, onProgress?: (fraction: 
   const reply = await callLocker<{ key: string; uploadUrl: string }>({ action: 'upload', name: media.name, mime, size });
   if (!reply.ok) {
     if (r2Unavailable(reply)) return uploadMedia(media, onProgress);
-    if (reply.error === 'quota_exceeded') {
-      throw new UploadError(t('Seu Locker está cheio. Libere espaço ou mude de plano para enviar mais arquivos.'));
-    }
-    if (reply.error === 'file_too_large') throw new UploadError(lockerSizeError(mime, size, sizes) ?? t('O arquivo é grande demais para o Locker.'));
-    // Plano grátis: até 3 arquivos (supabase/plans.sql)
-    if (reply.error === 'plan_limit') throw new UploadError(limitMessage('files', reply.max ?? 3));
-    if (reply.status === 401) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
-    throw new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
+    throw refusalOf(reply, mime, size);
   }
 
-  // Direto para o R2 (o link assinado vale 15 minutos)
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', reply.data.uploadUrl);
-    xhr.setRequestHeader('Content-Type', mime);
-    // Parado (nenhum byte por STALL_MS): desiste e libera os botões, em vez de esperar 10 min
-    let lastMove = Date.now();
-    xhr.upload.onprogress = e => {
-      lastMove = Date.now();
-      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress?.(1);
-        resolve();
-      } else {
-        reject(new UploadError(t('Não foi possível enviar o arquivo (erro {status}).', { status: xhr.status })));
-      }
-    };
-    xhr.onerror = () => reject(new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.')));
-    xhr.ontimeout = () => reject(new UploadError(t('O envio demorou demais. Tente de novo com uma conexão melhor.')));
-    xhr.timeout = 10 * 60 * 1000;
-    const watch = setInterval(() => {
-      if (Date.now() - lastMove < STALL_MS) return;
-      clearInterval(watch);
-      xhr.abort();
-      reject(new UploadError(t('O envio parou (internet fraca ou instável). Tente de novo.')));
-    }, 5000);
-    xhr.onloadend = () => clearInterval(watch);
-    xhr.send(blob);
+  // Direto para o R2 (o link assinado vale 1 hora)
+  await putBlob(reply.data.uploadUrl, blob, { 'Content-Type': mime }, loaded => {
+    if (size > 0) onProgress?.(Math.min(0.99, loaded / size));
   });
+  onProgress?.(1);
 
   const key = reply.data.key;
   const urls = await signKeys([key]);

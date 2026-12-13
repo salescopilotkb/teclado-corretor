@@ -21,6 +21,8 @@ export interface R2 {
   fetch(key: string, init: RequestInit): Promise<Response>;
   /** Cópia dentro do bucket, sem baixar o arquivo ("Fazer uma cópia" no Locker web). */
   copy(from: string, to: string): Promise<Response>;
+  /** Chamada direta com parâmetros na URL (envio em partes: ?uploads, ?uploadId=...). */
+  fetchQuery(key: string, query: Record<string, string>, init: RequestInit): Promise<Response>;
 }
 
 /** null = as chaves do R2 ainda não foram configuradas. */
@@ -45,6 +47,11 @@ export function r2FromEnv(): R2 | null {
     },
     fetch(key, init) {
       return client.fetch(objectUrl(key), init);
+    },
+    fetchQuery(key, query, init) {
+      const url = new URL(objectUrl(key));
+      for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+      return client.fetch(url.toString(), init);
     },
     copy(from, to) {
       const source = `/${bucket}/${from.split('/').map(encodeURIComponent).join('/')}`;

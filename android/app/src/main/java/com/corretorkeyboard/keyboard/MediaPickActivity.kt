@@ -176,7 +176,6 @@ class MediaPickActivity : Activity() {
         val intent = Intent(if (video) MediaStore.ACTION_VIDEO_CAPTURE else MediaStore.ACTION_IMAGE_CAPTURE)
             .putExtra(MediaStore.EXTRA_OUTPUT, uri)
             .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (video) intent.putExtra(MediaStore.EXTRA_DURATION_LIMIT, MAX_VIDEO_SECONDS)
         startActivityForResult(intent, REQUEST_CAMERA)
     }
 
@@ -260,10 +259,9 @@ class MediaPickActivity : Activity() {
         private const val STATE_CAMERA_FILE = "cameraFile"
         private const val STATE_CAMERA_MIME = "cameraMime"
         private const val DIR = "picked"
-        /** Teto técnico do Locker (sem limite por arquivo, só os 5 GB do armazenamento: ver src/files/limits.ts); cada destino confere o seu. */
-        private const val MAX_BYTES = 5L * 1024 * 1024 * 1024
+        /** Sem limite de tamanho (o Locker manda os grandes em partes: ver src/files/locker.ts); cada destino confere o seu. */
+        private const val MAX_BYTES = Long.MAX_VALUE
         private const val MAX_PHOTO_SIDE = 2048
-        private const val MAX_VIDEO_SECONDS = 180
 
         private val worker = Executors.newSingleThreadExecutor()
 

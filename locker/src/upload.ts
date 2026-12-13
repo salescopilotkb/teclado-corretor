@@ -4,9 +4,10 @@
  * arquivos. Os envios andam três de cada vez e aparecem no painel do canto.
  *
  * Caminho de cada arquivo (o mesmo do app, src/files/locker.ts):
- *   1. confere o limite do tipo (foto 16 MB, vídeo 64 MB, outros 10 MB);
+ *   1. confere o limite do tipo no plano (hoje nenhum: sem limite de tamanho por arquivo);
  *   2. a função "locker" confere o espaço do plano e devolve um link de envio do R2;
- *   3. o navegador manda o arquivo direto para o R2 (com o progresso);
+ *   3. o navegador manda o arquivo direto para o R2 (com o progresso); acima de 100 MB,
+ *      em partes (multipart do R2), sem limite de tamanho;
  *   4. grava a linha em locker_files (o app e o teclado recebem em tempo real).
  * Sem o R2 ligado ainda, vai para o bucket "media" do Supabase, como o app faz.
  */
@@ -180,13 +181,15 @@ function send(
   headers: Record<string, string>,
   body: Blob | FormData,
   onError: (status: number, text: string) => string,
+  /** Progresso geral a partir dos bytes desta chamada (envio em partes). */
+  progressOf: (loaded: number, total: number) => number = (loaded, total) => loaded / total,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, url);
     Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
     xhr.upload.onprogress = e => {
-      if (e.lengthComputable && e.total > 0) update(jobId, { progress: Math.min(0.99, e.loaded / e.total) });
+      if (e.lengthComputable && e.total > 0) update(jobId, { progress: Math.min(0.99, progressOf(e.loaded, e.total)) });
     };
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UploadFail(onError(xhr.status, xhr.responseText))));
     xhr.onerror = () => reject(new Offline(t('Sem conexão com a internet. Verifique e tente de novo.')));
@@ -200,7 +203,80 @@ function send(
 
 type Stored = { storage: 'r2' | 'supabase'; key: string; url: string };
 
+/** A partir deste tamanho o arquivo vai em partes (o mesmo do app). */
+const MULTIPART_FROM = 100 * 1024 * 1024;
+const PART_TRIES = 4;
+
+/** Arquivo grande: em partes para o R2 (sem limite de tamanho). Devolve a chave. */
+async function toR2Parts(jobId: string, file: File, mime: string): Promise<string | null> {
+  const start = await callLocker({ action: 'multipart-start', name: file.name, mime, size: file.size });
+  if (!start.ok) return refuse(start, mime, file.size);
+  const { key, uploadId, partSize } = start.data as { key: string; uploadId: string; partSize: number };
+  const count = Math.ceil(file.size / partSize);
+  const urls = new Map<number, string>();
+  const urlFor = async (n: number) => {
+    if (!urls.has(n)) {
+      const parts = Array.from({ length: Math.min(50, count - n + 1) }, (_, i) => n + i);
+      const reply = await callLocker({ action: 'multipart-urls', key, uploadId, parts });
+      if (!reply.ok) throw new Offline(t('Sem conexão com a internet. Verifique e tente de novo.'));
+      Object.entries(reply.data.urls as Record<string, string>).forEach(([part, url]) => urls.set(Number(part), url));
+    }
+    return urls.get(n)!;
+  };
+  let sent = 0;
+  try {
+    for (let n = 1; n <= count; n++) {
+      const offset = (n - 1) * partSize;
+      const end = Math.min(file.size, offset + partSize);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await send(
+            jobId,
+            'PUT',
+            await urlFor(n),
+            {},
+            file.slice(offset, end),
+            status => t('Não foi possível enviar o arquivo (erro {status}).', { status }),
+            loaded => (sent + loaded) / file.size,
+          );
+          break;
+        } catch (e) {
+          if (e instanceof Canceled || attempt >= PART_TRIES) throw e;
+          urls.delete(n);
+          await new Promise(r => setTimeout(r, 1500 * 2 ** (attempt - 1)));
+        }
+      }
+      sent = end;
+    }
+    const done = await callLocker({ action: 'multipart-complete', key, uploadId });
+    if (!done.ok) throw new UploadFail(t('Não foi possível enviar o arquivo (erro {status}).', { status: done.status || 502 }));
+    return key;
+  } catch (e) {
+    callLocker({ action: 'multipart-abort', key, uploadId }).catch(() => {});
+    throw e;
+  }
+}
+
+/** Um "não" da função locker ao começar: null = R2 desligado (vai para o bucket). */
+function refuse(reply: { status: number; error: string }, mime: string, size: number): null {
+  if (reply.error === 'r2_not_configured' || reply.status === 404 || reply.status === 503) {
+    r2Off = true;
+    return null;
+  }
+  if (reply.error === 'quota_exceeded') throw new UploadFail(t('Seu Locker está cheio. Libere espaço ou mude de plano para enviar mais arquivos.'));
+  if (reply.error === 'file_too_large') throw new UploadFail(lockerSizeError(mime, size, sizeLimits) ?? t('O arquivo é grande demais para o Locker.'));
+  if (reply.error === 'plan_limit') throw new UploadFail(t('Seu plano não permite enviar mais arquivos. Mude de plano no app KEYCON.'));
+  if (reply.status === 401) throw new UploadFail(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+  throw new Offline(t('Sem conexão com a internet. Verifique e tente de novo.'));
+}
+
 async function toR2(jobId: string, file: File, mime: string): Promise<Stored | null> {
+  if (file.size > MULTIPART_FROM) {
+    const key = await toR2Parts(jobId, file, mime);
+    if (!key) return null;
+    const signed = await callLocker({ action: 'sign', keys: [key] });
+    return { storage: 'r2', key, url: signed.ok ? signed.data?.urls?.[key] ?? '' : '' };
+  }
   const reply = await callLocker({ action: 'upload', name: file.name, mime, size: file.size });
   if (!reply.ok) {
     if (reply.error === 'r2_not_configured' || reply.status === 404 || reply.status === 503) {

@@ -16,7 +16,7 @@ import com.corretorkeyboard.glass.LiquidGlassViewManager
  */
 class KeyboardBridgePackage : ReactPackage {
     override fun createNativeModules(ctx: ReactApplicationContext): List<NativeModule> =
-        listOf(KeyboardBridgeModule(ctx), AudioRecorderModule(ctx), AudioPlayerModule(ctx), TranslatorModule(ctx), VoiceTypingModule(ctx), VideoThumbModule(ctx))
+        listOf(KeyboardBridgeModule(ctx), AudioRecorderModule(ctx), AudioPlayerModule(ctx), TranslatorModule(ctx), VoiceTypingModule(ctx), VideoThumbModule(ctx), FileChunkModule(ctx))
 
     // Liquid glass do app (barra de baixo que deforma o que passa por baixo, Android 13+)
     override fun createViewManagers(ctx: ReactApplicationContext): List<ViewManager<*, *>> =

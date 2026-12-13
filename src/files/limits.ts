@@ -1,6 +1,5 @@
 /**
- * Limites do Locker: espaço de cada plano (sem limite de tamanho por arquivo, só o
- * teto técnico de 5 GB do armazenamento).
+ * Limites do Locker: espaço de cada plano (sem limite de tamanho por arquivo).
  */
 import { t } from '../i18n';
 
@@ -12,13 +11,12 @@ export type LockerKind = 'image' | 'video' | 'other';
 
 /**
  * Sem limite de tamanho por arquivo no Locker (decisão de 2026-12-13): conta só o espaço
- * do plano. Fica o teto técnico do armazenamento (Cloudflare R2 aceita até 5 GB num
- * envio só), o mesmo do servidor (supabase/functions/locker) e do teclado do Android
- * (MediaFiles.kt e MediaPickActivity.kt).
+ * do plano. Arquivos grandes vão em partes (multipart do Cloudflare R2, ver uploadToLocker),
+ * então não há mais o teto de 5 GB de um envio só.
  */
-export const MAX_FILE_BYTES = 5 * GB;
+export const MAX_FILE_BYTES = Number.MAX_SAFE_INTEGER;
 
-/** Teto para escolher um arquivo no aparelho. */
+/** Teto para escolher um arquivo no aparelho (nenhum). */
 export const MAX_PICK_BYTES = MAX_FILE_BYTES;
 
 export const lockerKindOf = (mime: string | undefined): LockerKind =>
@@ -31,7 +29,7 @@ export type LockerSizeLimits = Partial<Record<'maxImageBytes' | 'maxVideoBytes' 
 export function lockerSizeError(mime: string | undefined, size: number | undefined, plan?: LockerSizeLimits): string | null {
   const kind = lockerKindOf(mime);
   const fromPlan = kind === 'image' ? plan?.maxImageBytes : kind === 'video' ? plan?.maxVideoBytes : plan?.maxOtherBytes;
-  const limit = Math.min(fromPlan ?? MAX_FILE_BYTES, MAX_FILE_BYTES);
+  const limit = fromPlan ?? MAX_FILE_BYTES;
   if (!size || size <= limit) return null;
   const mb = Math.round(limit / MB);
   if (mb >= 1024) {

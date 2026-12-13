@@ -24,7 +24,8 @@ export const MAX_BATCH = 30;
 
 /** Fotos saem em JPEG, no máximo 2048 px: leves para enviar e o WhatsApp aceita direto. */
 const PHOTO_OPTIONS = { mediaType: 'photo', quality: 0.8, maxWidth: 2048, maxHeight: 2048 } as const;
-const VIDEO_OPTIONS = { mediaType: 'video', videoQuality: 'high', durationLimit: 180, formatAsMp4: true } as const;
+/** Vídeos sem limite de duração nem de tamanho (o Locker manda os grandes em partes). */
+const VIDEO_OPTIONS = { mediaType: 'video', videoQuality: 'high', formatAsMp4: true } as const;
 
 function toLocal(asset: Asset, kind: MediaKind): LocalMedia {
   if (!asset.uri) throw new PickError(t('O arquivo escolhido não pôde ser lido.'));
@@ -47,7 +48,7 @@ function handle(response: ImagePickerResponse, kind: MediaKind): LocalMedia | nu
   const asset = response.assets?.[0];
   if (!asset) return null;
   const media = toLocal(asset, kind);
-  // Sem limite por arquivo: só o teto técnico do armazenamento (5 GB, ver files/limits.ts)
+  // Sem limite por arquivo (só o limite do plano, se houver; ver files/limits.ts)
   if (media.size && media.size > MAX_PICK_BYTES) {
     throw new PickError(lockerSizeError(media.mimeType, media.size, getPlan().limits) ?? t('O arquivo é grande demais. Escolha um menor ou mande o link.'));
   }

@@ -1,0 +1,14 @@
+/**
+ * Leitura em pedaços dos arquivos do aparelho (Android: FileChunkModule.kt; iPhone:
+ * ios/Shared/KeyconFileChunk.m), para o Locker mandar vídeos enormes em partes sem
+ * carregar o arquivo inteiro na memória. Sem o módulo: null (envio do jeito antigo).
+ */
+import { NativeModules } from 'react-native';
+
+interface FileChunkNative {
+  size(uri: string): Promise<number>;
+  chunk(uri: string, offset: number, length: number): Promise<string>;
+  remove(path: string): Promise<boolean>;
+}
+
+export const FileChunk: FileChunkNative | null = NativeModules.KeyconFileChunk ?? null;

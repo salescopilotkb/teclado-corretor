@@ -17,6 +17,11 @@
  *
  * Ações (POST, JSON):
  *   { action: "upload", name, mime, size }  → { key, uploadUrl, expiresIn }  (PUT do arquivo com Content-Type = mime)
+ *   Arquivos grandes (sem limite de tamanho), em partes (multipart do R2):
+ *   { action: "multipart-start", name, mime, size }   → { key, uploadId, partSize }
+ *   { action: "multipart-urls", key, uploadId, parts } → { urls: { n: url }, expiresIn }  (PUT de cada parte, até 50 por vez)
+ *   { action: "multipart-complete", key, uploadId }   → { ok, size }  (o servidor lista as partes e junta)
+ *   { action: "multipart-abort", key, uploadId }      → { ok }
  *   { action: "sign", keys: [...] }          → { urls: { key: url }, expiresIn }  (links de download, 7 dias; também dos compartilhados com a pessoa)
  *   { action: "delete", keys: [...] }        → { deleted }
  *   { action: "copy", keys: [...] }          → { copies: { key: novaKey } }  ("Fazer uma cópia"; confere o espaço)
@@ -37,10 +42,17 @@ const CORS = {
 const MB = 1024 * 1024;
 /**
  * Sem limite de tamanho por arquivo (decisão de 2026-12-13): conta só o espaço do plano.
- * Fica o teto do Cloudflare R2 para um envio só (5 GB); o plano ainda pode ter um limite
- * menor (max_*_bytes em plans.sql; null = sem limite).
+ * Um envio só (PUT) vai até 5 GB no Cloudflare R2; acima disso o app manda em partes
+ * (multipart: até 10.000 partes). O plano ainda pode ter um limite por tipo
+ * (max_*_bytes em plans.sql; null = sem limite).
  */
-const MAX_FILE_BYTES = 5 * 1024 * MB;
+const SINGLE_PUT_MAX = 5 * 1024 * MB;
+/** Tamanho das partes: 32 MB, ou maior para caber em 9.000 partes (o R2 aceita 10.000). */
+const MIN_PART = 32 * MB;
+const MAX_PARTS = 9000;
+/** Link de cada parte: 6 horas (vídeos enormes em internet de celular). */
+const PART_EXPIRES = 6 * 60 * 60;
+const UPLOAD_ID = /^[A-Za-z0-9._~+/=-]{8,1024}$/;
 const FALLBACK: Plan = {
   plan: 'basic',
   used: 0,
@@ -48,7 +60,7 @@ const FALLBACK: Plan = {
   limit: 5 * 1024 * MB,
   maxFiles: null,
   dependent: false,
-  max: { image: MAX_FILE_BYTES, video: MAX_FILE_BYTES, other: MAX_FILE_BYTES },
+  max: { image: Infinity, video: Infinity, other: Infinity },
 };
 /** Envio: o link vale 1 hora (arquivos grandes em internet de celular). Download: 7 dias (o app guarda e renova antes de vencer). */
 const UPLOAD_EXPIRES = 60 * 60;
@@ -130,11 +142,93 @@ Deno.serve(async req => {
     const plan = await planOf(supabase);
     const max = plan.max[kindOf(mime)];
     if (size > max) return json({ error: 'file_too_large', max, plan: plan.plan }, 413);
+    // Acima de 5 GB o R2 não aceita um envio só: o app manda em partes
+    if (size > SINGLE_PUT_MAX) return json({ error: 'use_multipart' }, 413);
     const refused = refuse(plan, size, 1);
     if (refused) return refused;
     const key = `${userId}/${randomName()}.${extensionFor(mime, name)}`;
     const uploadUrl = await presign('PUT', key, UPLOAD_EXPIRES, { 'Content-Type': mime });
     return json({ key, uploadUrl, expiresIn: UPLOAD_EXPIRES });
+  }
+
+  // ── Envio em partes (arquivos grandes, sem limite de tamanho) ──
+  if (action === 'multipart-start') {
+    const size = Number(body.size ?? 0);
+    const mime = String(body.mime ?? 'application/octet-stream').slice(0, 100);
+    const name = String(body.name ?? 'arquivo');
+    if (!Number.isFinite(size) || size <= 0) return json({ error: 'bad_size' }, 400);
+    const plan = await planOf(supabase);
+    const max = plan.max[kindOf(mime)];
+    if (size > max) return json({ error: 'file_too_large', max, plan: plan.plan }, 413);
+    const refused = refuse(plan, size, 1);
+    if (refused) return refused;
+    const key = `${userId}/${randomName()}.${extensionFor(mime, name)}`;
+    const res = await r2.fetchQuery(key, { uploads: '' }, { method: 'POST', headers: { 'Content-Type': mime } });
+    const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(await res.text())?.[1];
+    if (!res.ok || !uploadId) return json({ error: 'multipart_failed', status: res.status }, 502);
+    const partSize = Math.max(MIN_PART, Math.ceil(size / MAX_PARTS / MB) * MB);
+    return json({ key, uploadId, partSize });
+  }
+
+  /** Envio em partes da própria pessoa (o caminho começa com o id dela). */
+  const multipartOf = () => {
+    const key = String(body.key ?? '');
+    const uploadId = String(body.uploadId ?? '');
+    if (!key.startsWith(`${userId}/`) || key.includes('..') || !UPLOAD_ID.test(uploadId)) return null;
+    return { key, uploadId };
+  };
+
+  if (action === 'multipart-urls') {
+    const mp = multipartOf();
+    if (!mp) return json({ error: 'bad_request' }, 400);
+    const parts = (Array.isArray(body.parts) ? body.parts : [])
+      .map(Number)
+      .filter(n => Number.isInteger(n) && n >= 1 && n <= 10000)
+      .slice(0, 50);
+    const urls: Record<string, string> = {};
+    for (const n of parts) {
+      urls[n] = await presign('PUT', mp.key, PART_EXPIRES, undefined, { partNumber: String(n), uploadId: mp.uploadId });
+    }
+    return json({ urls, expiresIn: PART_EXPIRES });
+  }
+
+  if (action === 'multipart-complete') {
+    const mp = multipartOf();
+    if (!mp) return json({ error: 'bad_request' }, 400);
+    // As partes que chegaram (o R2 guarda o ETag de cada uma): o app não precisa ler o ETag
+    const parts: Array<{ n: number; etag: string; size: number }> = [];
+    let marker = '0';
+    for (let page = 0; page < 20; page++) {
+      const res = await r2.fetchQuery(mp.key, { uploadId: mp.uploadId, 'max-parts': '1000', 'part-number-marker': marker }, { method: 'GET' });
+      if (!res.ok) return json({ error: 'multipart_failed', status: res.status }, 502);
+      const xml = await res.text();
+      for (const m of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {
+        const n = Number(/<PartNumber>(\d+)<\/PartNumber>/.exec(m[1])?.[1]);
+        const etag = /<ETag>([^<]+)<\/ETag>/.exec(m[1])?.[1] ?? '';
+        const size = Number(/<Size>(\d+)<\/Size>/.exec(m[1])?.[1] ?? 0);
+        if (n && etag) parts.push({ n, etag: etag.replace(/&quot;/g, '"'), size });
+      }
+      if (!/<IsTruncated>true<\/IsTruncated>/.test(xml)) break;
+      marker = /<NextPartNumberMarker>(\d+)<\/NextPartNumberMarker>/.exec(xml)?.[1] ?? '';
+      if (!marker) break;
+    }
+    if (!parts.length) return json({ error: 'no_parts' }, 400);
+    parts.sort((a, b) => a.n - b.n);
+    const xml =
+      '<CompleteMultipartUpload>' +
+      parts.map(p => `<Part><PartNumber>${p.n}</PartNumber><ETag>${p.etag.replace(/"/g, '&quot;')}</ETag></Part>`).join('') +
+      '</CompleteMultipartUpload>';
+    const res = await r2.fetchQuery(mp.key, { uploadId: mp.uploadId }, { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: xml });
+    const text = await res.text();
+    if (!res.ok || /<Error>/.test(text)) return json({ error: 'multipart_failed', status: res.status }, 502);
+    return json({ ok: true, size: parts.reduce((sum, p) => sum + p.size, 0) });
+  }
+
+  if (action === 'multipart-abort') {
+    const mp = multipartOf();
+    if (!mp) return json({ error: 'bad_request' }, 400);
+    const res = await r2.fetchQuery(mp.key, { uploadId: mp.uploadId }, { method: 'DELETE' });
+    return json({ ok: res.ok || res.status === 404 });
   }
 
   if (action === 'sign') {
@@ -231,9 +325,9 @@ async function planOf(supabase: ReturnType<typeof createClient>): Promise<Plan> 
     maxFiles: num(p.limits.max_files),
     dependent: p.role === 'dependent',
     max: {
-      image: Math.min(num(p.limits.max_image_bytes) ?? MAX_FILE_BYTES, MAX_FILE_BYTES),
-      video: Math.min(num(p.limits.max_video_bytes) ?? MAX_FILE_BYTES, MAX_FILE_BYTES),
-      other: Math.min(num(p.limits.max_other_bytes) ?? MAX_FILE_BYTES, MAX_FILE_BYTES),
+      image: num(p.limits.max_image_bytes) ?? Infinity,
+      video: num(p.limits.max_video_bytes) ?? Infinity,
+      other: num(p.limits.max_other_bytes) ?? Infinity,
     },
   };
 }
