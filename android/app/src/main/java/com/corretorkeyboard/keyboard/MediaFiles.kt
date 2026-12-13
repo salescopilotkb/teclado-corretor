@@ -30,8 +30,8 @@ import java.security.MessageDigest
  */
 object MediaFiles {
     private const val DIR = "keyboard_media"
-    /** O maior limite do Locker (vídeo, 64 MB: ver src/files/limits.ts). */
-    private const val MAX_BYTES = 64L * 1024 * 1024
+    /** Teto técnico do Locker (sem limite por arquivo, só os 5 GB do armazenamento: ver src/files/limits.ts). */
+    private const val MAX_BYTES = 5L * 1024 * 1024 * 1024
     private const val MAX_CACHE_BYTES = 150L * 1024 * 1024
     private const val MAX_REDIRECTS = 5
 
@@ -119,7 +119,7 @@ object MediaFiles {
                         "O link não aponta direto para uma foto, vídeo ou áudio " +
                             "(recebido: ${conn.contentType ?: "desconhecido"})."
                     )
-                if (conn.contentLengthLong > MAX_BYTES) throw MediaException("Arquivo maior que 64 MB.")
+                if (conn.contentLengthLong > MAX_BYTES) throw MediaException("Arquivo maior que 5 GB.")
 
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
                 // Temporário exclusivo: o pré-download e um envio podem baixar o mesmo link juntos
@@ -220,7 +220,7 @@ object MediaFiles {
             val n = input.read(buffer)
             if (n < 0) break
             total += n
-            if (total > MAX_BYTES) throw MediaException("Arquivo maior que 64 MB.")
+            if (total > MAX_BYTES) throw MediaException("Arquivo maior que 5 GB.")
             out.write(buffer, 0, n)
         }
     }

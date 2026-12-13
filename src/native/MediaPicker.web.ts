@@ -36,7 +36,7 @@ function chooseFile(accept: string, capture?: string): Promise<LocalMedia | null
         return;
       }
       if (file.size > MAX_PICK_BYTES) {
-        reject(new PickError(t('O arquivo passa de 64 MB.')));
+        reject(new PickError(t('O arquivo passa de 5 GB.')));
         return;
       }
       resolve({ uri: URL.createObjectURL(file), name: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, file });
@@ -74,7 +74,7 @@ function chooseFiles(accept: string): Promise<PickBatch | null> {
         return;
       }
       const ok = list.slice(0, MAX_BATCH).filter(f => f.size <= MAX_PICK_BYTES);
-      const problem = ok.length < Math.min(list.length, MAX_BATCH) ? t('O arquivo passa de 64 MB.') : undefined;
+      const problem = ok.length < Math.min(list.length, MAX_BATCH) ? t('O arquivo passa de 5 GB.') : undefined;
       resolve({
         files: ok.map(file => ({ uri: URL.createObjectURL(file), name: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, file })),
         problem,

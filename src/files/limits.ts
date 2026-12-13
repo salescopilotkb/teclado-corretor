@@ -1,8 +1,6 @@
 /**
- * Limites do Locker: tamanho por tipo de arquivo e espaço de cada plano.
- *
- * O mesmo vale no servidor (supabase/functions/locker) e no teto do código
- * nativo do teclado (MediaFiles.kt e MediaPickActivity.kt: 64 MB, o maior).
+ * Limites do Locker: espaço de cada plano (sem limite de tamanho por arquivo, só o
+ * teto técnico de 5 GB do armazenamento).
  */
 import { t } from '../i18n';
 
@@ -12,26 +10,28 @@ const GB = 1024 * MB;
 /** Imagem, vídeo ou qualquer outro arquivo (PDF, documento, áudio...). */
 export type LockerKind = 'image' | 'video' | 'other';
 
-export const LOCKER_FILE_LIMITS: Record<LockerKind, number> = {
-  image: 16 * MB,
-  video: 64 * MB,
-  other: 10 * MB,
-};
+/**
+ * Sem limite de tamanho por arquivo no Locker (decisão de 2026-12-13): conta só o espaço
+ * do plano. Fica o teto técnico do armazenamento (Cloudflare R2 aceita até 5 GB num
+ * envio só), o mesmo do servidor (supabase/functions/locker) e do teclado do Android
+ * (MediaFiles.kt e MediaPickActivity.kt).
+ */
+export const MAX_FILE_BYTES = 5 * GB;
 
-/** Teto para escolher um arquivo no aparelho (o maior dos limites: vídeo). */
-export const MAX_PICK_BYTES = LOCKER_FILE_LIMITS.video;
+/** Teto para escolher um arquivo no aparelho. */
+export const MAX_PICK_BYTES = MAX_FILE_BYTES;
 
 export const lockerKindOf = (mime: string | undefined): LockerKind =>
   mime?.startsWith('image/') ? 'image' : mime?.startsWith('video/') ? 'video' : 'other';
 
-/** Limite de cada tipo no plano (supabase/plans.sql); sem valor, o padrão acima. */
+/** Limite de cada tipo no plano (supabase/plans.sql); null = sem limite (só o teto técnico). */
 export type LockerSizeLimits = Partial<Record<'maxImageBytes' | 'maxVideoBytes' | 'maxOtherBytes', number | null>>;
 
-/** Mensagem pronta quando o arquivo passa do limite do tipo dele (null = cabe). */
+/** Mensagem pronta quando o arquivo passa do limite (null = cabe). */
 export function lockerSizeError(mime: string | undefined, size: number | undefined, plan?: LockerSizeLimits): string | null {
   const kind = lockerKindOf(mime);
   const fromPlan = kind === 'image' ? plan?.maxImageBytes : kind === 'video' ? plan?.maxVideoBytes : plan?.maxOtherBytes;
-  const limit = fromPlan ?? LOCKER_FILE_LIMITS[kind];
+  const limit = Math.min(fromPlan ?? MAX_FILE_BYTES, MAX_FILE_BYTES);
   if (!size || size <= limit) return null;
   const mb = Math.round(limit / MB);
   if (mb >= 1024) {

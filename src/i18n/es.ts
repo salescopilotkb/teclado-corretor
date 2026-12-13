@@ -1723,4 +1723,7 @@ export const ES: Record<string, string> = {
   "Abrindo o KEYCON para enviar a foto…": "Abriendo KEYCON para enviar la foto…",
   "Abrindo o KEYCON para enviar no WhatsApp…": "Abriendo KEYCON para enviar por WhatsApp…",
   "Abrindo o KEYCON: a foto vai com o texto, numa mensagem só": "Abriendo KEYCON: la foto va con el texto, en un solo mensaje",
+  "O arquivo é grande demais. Escolha um menor ou mande o link.": "El archivo es demasiado grande. Elige uno más pequeño o envía el enlace.",
+  "O arquivo é maior do que o servidor aceita. Escolha um menor ou mande o link.": "El archivo es más grande de lo que acepta el servidor. Elige uno más pequeño o envía el enlace.",
+  "O arquivo passa de 5 GB.": "El archivo supera los 5 GB.",
 };

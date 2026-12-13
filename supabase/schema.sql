@@ -179,8 +179,8 @@ create policy "atalhos de audio do proprio usuario" on public.audio_shortcuts
 -- Envio, troca e exclusão: só dentro da pasta do próprio usuário.
 -- -----------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('media', 'media', true, 52428800) -- 50 MB por arquivo
-on conflict (id) do nothing;
+values ('media', 'media', true, null) -- sem limite por arquivo (fotos dos produtos; o app limita vídeo e áudio a 50 MB)
+on conflict (id) do update set file_size_limit = null;
 
 drop policy if exists "enviar arquivos na propria pasta" on storage.objects;
 create policy "enviar arquivos na propria pasta" on storage.objects

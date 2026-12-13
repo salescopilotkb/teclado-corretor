@@ -28,9 +28,10 @@ create table if not exists public.plan_limits (
   -- Espaço no Locker (null = combinado com o suporte: locker_plans.limit_bytes)
   limit_bytes            bigint,
   -- Tamanho máximo de cada arquivo, por tipo
-  max_image_bytes        bigint not null,
-  max_video_bytes        bigint not null,
-  max_other_bytes        bigint not null,
+  -- Tamanho máximo por arquivo: null = sem limite (só o teto de 5 GB do R2; decisão de 2026-12-13)
+  max_image_bytes        bigint,
+  max_video_bytes        bigint,
+  max_other_bytes        bigint,
   -- Quantos arquivos e pastas de arquivos (free: 1 pasta com 3 arquivos)
   max_files              integer,
   max_folders            integer,
@@ -57,6 +58,12 @@ create table if not exists public.plan_limits (
   updated_at             timestamptz not null default now()
 );
 
+-- Bancos criados antes de 2026-12-13: as colunas eram obrigatórias (agora null = sem limite)
+alter table public.plan_limits
+  alter column max_image_bytes drop not null,
+  alter column max_video_bytes drop not null,
+  alter column max_other_bytes drop not null;
+
 insert into public.plan_limits (
   plan, name, limit_bytes, max_image_bytes, max_video_bytes, max_other_bytes,
   max_files, max_folders, max_products, max_product_folders, max_shortcuts_per_kind,
@@ -64,12 +71,12 @@ insert into public.plan_limits (
   folder_links, offline_web, locker, agenda, crm, trash_days, priority_support
 ) values
   -- Sem assinatura: 1 pasta com 3 arquivos, 1 pasta com 3 produtos, 1 atalho de cada formato
-  ('free',       'Free',        5368709120,   16777216,   67108864, 10485760,  3,    1,    3,    1,    1,    0,    0,    0,    false, false, false, false, false, 30, false),
-  ('basic',      'Basic',       107374182400, 16777216,   67108864, 10485760,  null, null, null, null, null, 3,    0,    0,    false, false, true,  true,  true,  30, false),
-  ('plus',       'Plus',        536870912000, 33554432,  268435456, 52428800,  null, null, null, null, null, null, 1,    5,    true,  true,  true,  true,  true,  60, false),
-  ('pro',        'Pro',         1099511627776, 67108864, 1073741824, 209715200, null, null, null, null, null, null, 5,    50,   true,  true,  true,  true,  true,  90, true),
+  ('free',       'Free',        5368709120,   null,       null,     null,  3,    1,    3,    1,    1,    0,    0,    0,    false, false, false, false, false, 30, false),
+  ('basic',      'Basic',       107374182400, null,       null,     null,  null, null, null, null, null, 3,    0,    0,    false, false, true,  true,  true,  30, false),
+  ('plus',       'Plus',        536870912000, null,      null,      null,  null, null, null, null, null, null, 1,    5,    true,  true,  true,  true,  true,  60, false),
+  ('pro',        'Pro',         1099511627776, null,     null,       null, null, null, null, null, null, null, 5,    50,   true,  true,  true,  true,  true,  90, true),
   -- Enterprise: espaço combinado (locker_plans.limit_bytes); equipes sem limite (futuro)
-  ('enterprise', 'Enterprise',  null,         67108864, 1073741824, 209715200, null, null, null, null, null, null, null, null, true,  true,  true,  true,  true,  90, true)
+  ('enterprise', 'Enterprise',  null,         null,     null,       null, null, null, null, null, null, null, null, null, true,  true,  true,  true,  true,  90, true)
 on conflict (plan) do update set
   name = excluded.name, limit_bytes = excluded.limit_bytes,
   max_image_bytes = excluded.max_image_bytes, max_video_bytes = excluded.max_video_bytes, max_other_bytes = excluded.max_other_bytes,

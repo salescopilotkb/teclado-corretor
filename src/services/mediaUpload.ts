@@ -14,7 +14,10 @@ import { supabase } from './supabase';
 import { DEMO_MODE } from '../config/demo';
 import { deleteDemoMedia, DEMO_MEDIA_PREFIX, saveDemoMedia } from './demoMedia';
 
-/** Mesmo limite do bucket e do teclado. */
+/**
+ * Limite para vídeos e áudios (atalhos, produtos). Fotos (dos produtos, perfil, capas)
+ * não têm limite de tamanho: vale só o do armazenamento (bucket "media" sem limite).
+ */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const BUCKET = 'media';
 
@@ -100,7 +103,7 @@ export async function uploadMedia(media: LocalMedia, onProgress?: (fraction: num
     onProgress?.(1);
     return { url: media.uri, storagePath };
   }
-  if (media.size && media.size > MAX_UPLOAD_BYTES) {
+  if (!media.mimeType?.startsWith('image/') && media.size && media.size > MAX_UPLOAD_BYTES) {
     throw new UploadError(t('O arquivo passa de 50 MB. Escolha um menor ou mande o link.'));
   }
   const { data } = await supabase.auth.getSession();
@@ -146,7 +149,7 @@ export async function uploadMedia(media: LocalMedia, onProgress?: (fraction: num
 function uploadErrorMessage(status: number, response: string): string {
   const text = response.toLowerCase();
   if (status === 413 || text.includes('payload too large') || text.includes('exceeded the maximum')) {
-    return t('O arquivo passa do limite de 50 MB.');
+    return t('O arquivo é maior do que o servidor aceita. Escolha um menor ou mande o link.');
   }
   if (text.includes('bucket not found')) {
     return t('O armazenamento de arquivos ainda não foi criado. Rode o arquivo supabase/schema.sql no Supabase.');

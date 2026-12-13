@@ -35,6 +35,12 @@ const CORS = {
 
 /** Sem a tabela de planos (plans.sql ainda não rodou): os limites do Basic. */
 const MB = 1024 * 1024;
+/**
+ * Sem limite de tamanho por arquivo (decisão de 2026-12-13): conta só o espaço do plano.
+ * Fica o teto do Cloudflare R2 para um envio só (5 GB); o plano ainda pode ter um limite
+ * menor (max_*_bytes em plans.sql; null = sem limite).
+ */
+const MAX_FILE_BYTES = 5 * 1024 * MB;
 const FALLBACK: Plan = {
   plan: 'basic',
   used: 0,
@@ -42,10 +48,10 @@ const FALLBACK: Plan = {
   limit: 5 * 1024 * MB,
   maxFiles: null,
   dependent: false,
-  max: { image: 16 * MB, video: 64 * MB, other: 10 * MB },
+  max: { image: MAX_FILE_BYTES, video: MAX_FILE_BYTES, other: MAX_FILE_BYTES },
 };
-/** Envio: o link vale 15 minutos. Download: 7 dias (o app guarda e renova antes de vencer). */
-const UPLOAD_EXPIRES = 15 * 60;
+/** Envio: o link vale 1 hora (arquivos grandes em internet de celular). Download: 7 dias (o app guarda e renova antes de vencer). */
+const UPLOAD_EXPIRES = 60 * 60;
 const DOWNLOAD_EXPIRES = 7 * 24 * 60 * 60;
 const MAX_BATCH = 100;
 
@@ -225,9 +231,9 @@ async function planOf(supabase: ReturnType<typeof createClient>): Promise<Plan> 
     maxFiles: num(p.limits.max_files),
     dependent: p.role === 'dependent',
     max: {
-      image: num(p.limits.max_image_bytes) ?? FALLBACK.max.image,
-      video: num(p.limits.max_video_bytes) ?? FALLBACK.max.video,
-      other: num(p.limits.max_other_bytes) ?? FALLBACK.max.other,
+      image: Math.min(num(p.limits.max_image_bytes) ?? MAX_FILE_BYTES, MAX_FILE_BYTES),
+      video: Math.min(num(p.limits.max_video_bytes) ?? MAX_FILE_BYTES, MAX_FILE_BYTES),
+      other: Math.min(num(p.limits.max_other_bytes) ?? MAX_FILE_BYTES, MAX_FILE_BYTES),
     },
   };
 }

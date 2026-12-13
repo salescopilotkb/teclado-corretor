@@ -1723,4 +1723,7 @@ export const EN: Record<string, string> = {
   "Abrindo o KEYCON para enviar a foto…": "Opening KEYCON to send the photo…",
   "Abrindo o KEYCON para enviar no WhatsApp…": "Opening KEYCON to send on WhatsApp…",
   "Abrindo o KEYCON: a foto vai com o texto, numa mensagem só": "Opening KEYCON: the photo goes with the text, in a single message",
+  "O arquivo é grande demais. Escolha um menor ou mande o link.": "The file is too large. Choose a smaller one or send the link.",
+  "O arquivo é maior do que o servidor aceita. Escolha um menor ou mande o link.": "The file is larger than the server accepts. Choose a smaller one or send the link.",
+  "O arquivo passa de 5 GB.": "The file is over 5 GB.",
 };
