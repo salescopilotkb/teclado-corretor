@@ -6,7 +6,7 @@
  */
 import { t } from '../../i18n';
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Icon, IconTile } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { brand, makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
@@ -19,7 +19,8 @@ import type { OnboardingStep, StepTarget } from '../onboarding/steps';
 import { isKeyboardReadyNow, KeyboardSetupScreen, KeyboardTestScreen, useKeyboardStatus } from './KeyboardSetupScreen';
 import { ShortcutsManagerScreen } from './ShortcutsManagerScreen';
 import { OverLimitBanner } from '../components/OverLimitBanner';
-import { CardGlow, CoralTile, KeycapsArt, PhoneMenuArt } from '../components/HomeArt';
+import { CardGlow, CardSheen, CoralTile, KeycapsArt, PhoneMenuArt } from '../components/HomeArt';
+import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 
 export type HomeSection = 'root' | 'install' | 'steps' | 'test' | 'shortcuts' | 'audios' | 'keyboard';
 type OpenSection = Exclude<HomeSection, 'keyboard'>;
@@ -116,7 +117,7 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
   const rows: Shortcut[][] = [shortcuts.slice(0, 3), shortcuts.slice(3, 6)];
 
   return (
-    <Page>
+    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
       {/* Saudação: o ramo (ou o nome do negócio) em coral, com o tracinho na frente */}
       <View style={styles.greeting}>
         {overline ? (
@@ -145,7 +146,7 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
         <CardGlow from="left" />
         <KeycapsArt />
         <View style={styles.heroBody}>
-          <CoralTile icon="teclado" width={52} height={52} iconSize={28} />
+          <CoralTile icon="teclado" width={48} height={48} iconSize={26} />
           <View style={styles.heroText}>
             <Text style={styles.heroTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {t('Seu teclado KEYCON')}
@@ -181,12 +182,16 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
                 accessibilityLabel={`${item.title}. ${item.subtitle}`}
                 onPress={() => onOpen(item.id)}
                 style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
-                <Icon name={item.icon} size={26} color={colors.primary} strokeWidth={1.8} />
+                <CardSheen />
+                {/* Numa View: na web, o fundo de vidro (absoluto) ficaria por cima do ícone */}
+                <View>
+                  <Icon name={item.icon} size={25} color={colors.primary} strokeWidth={1.8} />
+                </View>
                 <View style={styles.tileTitleRow}>
                   <Text style={styles.tileTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                     {item.title}
                   </Text>
-                  <Icon name="avancar" size={14} color={colors.textSecondary} />
+                  <Icon name="avancar" size={14} color={colors.text} strokeWidth={1.8} />
                 </View>
                 <Text style={styles.tileSub} numberOfLines={2}>
                   {item.subtitle}
@@ -201,7 +206,7 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
       <View style={styles.organize}>
         <CardGlow from="right" strength={0.8} />
         <PhoneMenuArt />
-        <CoralTile icon="camadas" width={54} height={38} iconSize={22} />
+        <CoralTile icon="camadas" width={48} height={31} iconSize={19} />
         <Text style={styles.organizeTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
           {t('Organização do Teclado')}
         </Text>
@@ -213,12 +218,12 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
           accessibilityRole="button"
           onPress={onOrganize}
           style={({ pressed }) => [styles.organizeBtn, pressed && styles.pressed]}>
-          <Icon name="ajustes" size={17} color="#FFFFFF" strokeWidth={1.9} />
+          <Icon name="ajustes" size={15} color="#FFFFFF" strokeWidth={1.9} />
           <Text style={styles.organizeBtnText}>{t('Organizar agora')}</Text>
-          <Icon name="seta" size={17} color="#FFFFFF" strokeWidth={1.9} />
+          <Icon name="seta" size={15} color="#FFFFFF" strokeWidth={1.9} />
         </Pressable>
       </View>
-    </Page>
+    </ScrollView>
   );
 }
 
@@ -281,82 +286,89 @@ const useStyles = makeStyles(colors => {
   const cardBorder = dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(36, 40, 51, 0.08)';
   return {
     pressed: { opacity: 0.85, transform: [{ scale: 0.985 }] },
-    greeting: { gap: spacing.xs, paddingTop: spacing.xs },
+    page: { flex: 1 },
+    /** Os cards encostam mais nas bordas (12); os textos ficam mais para dentro (24), como no layout. */
+    pageContent: { paddingHorizontal: 12, paddingTop: spacing.xs, paddingBottom: TAB_BAR_SPACE + spacing.lg, gap: 14 },
+    greeting: { gap: 2, paddingHorizontal: 12, paddingBottom: spacing.xs },
     overlineRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs },
     overlineBar: { width: 3, height: 15, borderRadius: 2, backgroundColor: colors.primary },
-    overline: { flexShrink: 1, fontSize: 12, fontWeight: '500', letterSpacing: 1.1, color: colors.primaryText },
-    hello: { fontSize: 29, lineHeight: 36, fontWeight: '700', letterSpacing: -0.4, color: colors.text },
-    helloSub: { fontSize: 15, lineHeight: 20, color: colors.textSecondary },
+    overline: { flexShrink: 1, fontSize: 12.5, fontWeight: '500', letterSpacing: 1, color: colors.primaryText },
+    hello: { fontSize: 27, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4, color: colors.text },
+    helloSub: { fontSize: 15.5, lineHeight: 21, color: colors.textSecondary },
     // Card do teclado
     hero: {
-      borderRadius: 22,
+      borderRadius: 20,
       overflow: 'hidden',
       borderWidth: 1,
-      borderColor: 'rgba(241, 120, 96, 0.55)',
-      minHeight: 112,
+      borderColor: dark ? 'rgba(255, 190, 170, 0.28)' : 'rgba(241, 120, 96, 0.4)',
+      borderTopColor: dark ? 'rgba(255, 200, 185, 0.4)' : 'rgba(241, 120, 96, 0.4)',
+      minHeight: 100,
       justifyContent: 'center',
     },
-    heroBody: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, paddingRight: 44 },
+    heroBody: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: spacing.lg, paddingLeft: spacing.lg, paddingRight: 84 },
     heroText: { flex: 1, gap: 4 },
-    heroTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-    heroSub: { fontSize: 12, lineHeight: 16, color: colors.textSecondary },
+    heroTitle: { fontSize: 16.5, fontWeight: '700', color: colors.text },
+    heroSub: { fontSize: 11.5, lineHeight: 15, color: colors.textSecondary },
     heroRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
     heroDivider: { width: 1, height: 18, backgroundColor: cardBorder },
-    heroLink: { flexShrink: 1, fontSize: 13, fontWeight: '700', color: colors.primaryText },
+    heroLink: { flexShrink: 1, fontSize: 12.5, fontWeight: '600', color: dark ? '#F6A68F' : colors.primaryText },
     status: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 9,
-      height: 26,
+      gap: 5,
+      paddingHorizontal: 8,
+      height: 23,
       borderRadius: radius.pill,
-      backgroundColor: 'rgba(34, 197, 94, 0.16)',
+      backgroundColor: 'rgba(22, 120, 52, 0.55)',
       borderWidth: 1,
-      borderColor: 'rgba(34, 197, 94, 0.55)',
+      borderColor: 'rgba(52, 211, 104, 0.8)',
     },
     statusOff: { backgroundColor: 'rgba(245, 158, 11, 0.14)', borderColor: 'rgba(245, 158, 11, 0.55)' },
-    statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' },
+    statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3BE37A' },
     statusDotOff: { backgroundColor: colors.warning },
-    statusText: { fontSize: 13, fontWeight: '600', color: dark ? '#E8FBEF' : '#15803D' },
+    statusText: { fontSize: 12, fontWeight: '600', color: dark ? '#E8FBEF' : '#15803D' },
     statusTextOff: { color: dark ? '#FDE7C2' : colors.warning },
     // Atalhos (3 por linha)
     grid: { gap: 10 },
     gridRow: { flexDirection: 'row', gap: 10 },
     tile: {
       flex: 1,
-      minHeight: 92,
-      padding: spacing.md,
-      paddingTop: 14,
-      gap: 3,
-      borderRadius: 18,
-      backgroundColor: dark ? 'rgba(30, 32, 38, 0.85)' : colors.surface,
+      minHeight: 84,
+      paddingHorizontal: 14,
+      paddingTop: 12,
+      paddingBottom: 12,
+      gap: 2,
+      borderRadius: 14,
+      overflow: 'hidden',
+      backgroundColor: dark ? 'transparent' : colors.surface,
       borderWidth: 1,
-      borderColor: cardBorder,
-      borderTopColor: dark ? 'rgba(255, 255, 255, 0.14)' : cardBorder,
+      borderColor: dark ? 'rgba(255, 255, 255, 0.13)' : cardBorder,
+      borderTopColor: dark ? 'rgba(255, 255, 255, 0.2)' : cardBorder,
     },
-    tileTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginTop: 6 },
-    tileTitle: { flex: 1, fontSize: 14.5, fontWeight: '700', color: colors.text },
-    tileSub: { fontSize: 11.5, lineHeight: 15, color: colors.textSecondary },
+    tileTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginTop: 8 },
+    tileTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.text },
+    tileSub: { fontSize: 11, lineHeight: 14, color: colors.textSecondary },
     // Organização do teclado
     organize: {
-      borderRadius: 24,
+      borderRadius: 20,
       overflow: 'hidden',
       padding: 18,
-      gap: spacing.sm,
-      minHeight: 190,
+      paddingTop: 16,
+      gap: 7,
+      minHeight: 170,
       borderWidth: 1,
-      borderColor: cardBorder,
-      borderTopColor: dark ? 'rgba(255, 255, 255, 0.16)' : cardBorder,
+      borderColor: dark ? 'rgba(255, 255, 255, 0.13)' : cardBorder,
+      borderTopColor: dark ? 'rgba(255, 200, 185, 0.3)' : cardBorder,
     },
-    organizeTitle: { fontSize: 18, fontWeight: '700', color: colors.text, maxWidth: '75%' },
-    organizeText: { fontSize: 13, lineHeight: 18, color: colors.textSecondary, maxWidth: '56%' },
+    organizeTitle: { fontSize: 16, fontWeight: '700', color: colors.text, maxWidth: '62%', marginTop: 2 },
+    organizeText: { fontSize: 12, lineHeight: 16, color: colors.textSecondary, maxWidth: '48%' },
     organizeBtn: {
       alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      height: 40,
-      paddingHorizontal: spacing.lg,
+      height: 34,
+      paddingHorizontal: 14,
       marginTop: spacing.xs,
       borderRadius: radius.pill,
       backgroundColor: brand.coral,
@@ -368,7 +380,7 @@ const useStyles = makeStyles(colors => {
       shadowOffset: { width: 0, height: 4 },
       elevation: 4,
     },
-    organizeBtnText: { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
+    organizeBtnText: { fontSize: 12.5, fontWeight: '600', color: '#FFFFFF' },
     // Avisos
     flex: { flex: 1, gap: spacing.xs },
     flexOnly: { flex: 1 },

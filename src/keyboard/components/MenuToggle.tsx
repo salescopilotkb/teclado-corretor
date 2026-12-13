@@ -18,7 +18,7 @@ export const MENU_ANIMATION_MS = 240;
 /** A mesma curva do Android (PathInterpolator 0.2, 0, 0, 1): começa rápido e assenta. */
 export const MENU_EASING = Easing.bezier(0.2, 0, 0, 1);
 /** Tamanho do círculo. */
-export const MENU_TOGGLE_SIZE = 34;
+export const MENU_TOGGLE_SIZE = 32;
 
 export const MenuToggle = memo(({ hidden, onPress }: { hidden: boolean; onPress: () => void }) => {
   const styles = useStyles();

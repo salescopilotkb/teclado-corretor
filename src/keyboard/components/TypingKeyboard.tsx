@@ -241,7 +241,7 @@ function buildRows(mode: Mode, shift: ShiftState, typingLang: Lang): KeyDef[][] 
       // Emojis (painel com os emojis do próprio celular)
       { id: 'emoji', label: '😊', icon: 'emoji', kind: 'func', flex: 1, action: { t: 'emoji' } },
       // O nome do idioma de digitação no espaço (segurar e arrastar anda com o cursor)
-      { id: 'space', label: LANGUAGES.find(l => l.id === typingLang)?.label ?? '', kind: 'space', flex: 4, action: { t: 'space' } },
+      { id: 'space', label: SPACE_LABEL[typingLang] ?? LANGUAGES.find(l => l.id === typingLang)?.label ?? '', kind: 'space', flex: 4, action: { t: 'space' } },
       { id: 'dot', label: '.', kind: 'char', flex: 1, action: { t: 'char', v: '.' } },
       { id: 'enter', label: '↵', icon: 'enter', kind: 'enter', flex: 1.5, action: { t: 'enter' } },
     ],
@@ -1318,6 +1318,9 @@ interface KeyViewProps {
 /** Tamanho da letra multiplicado pelo tamanho das teclas escolhido. */
 const sized = (base: number, scale: number) => (scale === 1 ? null : { fontSize: Math.round(base * scale) });
 
+/** Nome do idioma na barra de espaço (com o 🌐 na frente). */
+const SPACE_LABEL: Record<string, string> = { pt: 'Português (BR)', en: 'English (US)', es: 'Español' };
+
 const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyViewProps) => {
   const colors = useColors();
   const styles = useStyles();
@@ -1334,7 +1337,14 @@ const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyView
         active && styles.keyPressed,
         blank && styles.keyBlank,
       ]}>
-      {blank ? null : icon ? (
+      {blank ? null : kind === 'space' ? (
+        <View style={styles.spaceRow}>
+          <Icon name="globo" size={Math.round(17 * scale)} color={colors.textSecondary} strokeWidth={1.6} />
+          <Text style={[styles.label, styles.labelSpace, sized(14, scale)]} numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
+      ) : icon ? (
         <Icon name={icon} size={Math.round(22 * scale)} color={kind === 'enter' ? colors.onPrimary : colors.text} />
       ) : (
         <Text
@@ -1342,7 +1352,6 @@ const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyView
             styles.label,
             sized(20, scale),
             kind === 'func' && [styles.labelFunc, sized(14, scale)],
-            kind === 'space' && [styles.labelSpace, sized(13, scale)],
           ]}>
           {label}
         </Text>
@@ -1526,7 +1535,7 @@ const useStyles = makeStyles(colors => ({
     fontWeight: '600',
   },
   key: {
-    borderRadius: radius.key,
+    borderRadius: radius.key + 2,
     backgroundColor: colors.key,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1555,9 +1564,10 @@ const useStyles = makeStyles(colors => ({
     color: colors.text,
   },
   labelSpace: {
-    fontSize: 13,
-    color: colors.textMuted,
+    fontSize: 14,
+    color: colors.textSecondary,
   },
+  spaceRow: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', paddingHorizontal: 6 },
   feedbackLayer: {
     position: 'absolute',
     left: 0,

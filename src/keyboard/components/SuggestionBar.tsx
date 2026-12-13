@@ -216,12 +216,12 @@ const useStyles = makeStyles(colors => ({
   },
   divider: {
     width: 1,
-    height: 18,
+    height: 22,
     backgroundColor: colors.divider,
   },
   text: {
     color: colors.textSecondary,
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '400',
   },
   textBest: {

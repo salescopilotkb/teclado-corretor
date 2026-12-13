@@ -459,14 +459,14 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             accessibilityRole="button"
             accessibilityLabel={pendingSteps ? t('Avisos: {count} pendentes', { count: pendingSteps }) : t('Avisos')}
             onPress={() => openTab('home', 'root', 'steps')}>
-            <Icon name="sino" size={20} color={colors.text} strokeWidth={1.8} />
+            <Icon name="sino" size={18} color={colors.text} strokeWidth={1.8} />
             {pendingSteps > 0 && <View style={styles.bellDot} />}
           </Pressable>
           <Pressable
             style={styles.avatar}
             accessibilityLabel={t('Abrir conta')}
             onPress={() => openTab('profile')}>
-            <ProfilePhoto uri={seller.avatarUrl} name={seller.name} size={42} />
+            <ProfilePhoto uri={seller.avatarUrl} name={seller.name} size={38} />
           </Pressable>
         </View>
       </View>
@@ -559,30 +559,30 @@ const useStyles = makeStyles(colors => ({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingTop: spacing.md,
     paddingBottom: spacing.xs,
     minHeight: 66,
     // Cabeçalho sobre a aurora, sem faixa: o logotipo flutua
     backgroundColor: 'transparent',
   },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   bell: {
-    width: 42,
-    height: 42,
+    width: 36,
+    height: 36,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(36, 40, 51, 0.06)',
+    backgroundColor: colors.scheme === 'dark' ? 'rgba(32, 34, 40, 0.9)' : 'rgba(36, 40, 51, 0.06)',
     borderWidth: 1,
-    borderColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(36, 40, 51, 0.08)',
+    borderColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.16)' : 'rgba(36, 40, 51, 0.08)',
   },
   bellDot: {
     position: 'absolute',
-    top: 7,
-    right: 8,
-    width: 10,
-    height: 10,
+    top: -1,
+    right: -1,
+    width: 11,
+    height: 11,
     borderRadius: 6,
     backgroundColor: colors.primary,
     borderWidth: 2,
@@ -590,8 +590,8 @@ const useStyles = makeStyles(colors => ({
   },
   pressed: { opacity: 0.7 },
   avatar: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
     alignItems: 'center',

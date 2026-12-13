@@ -8,7 +8,7 @@ import type { MainSystemTab, MenuTab } from '../../types';
 import { brand, makeStyles, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
-import { KeyconMark } from './KeyconLogo';
+import { KeyconLogo, KeyconMark } from './KeyconLogo';
 import { MENU_ANIMATION_MS, MENU_EASING, MenuToggle } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 import { chooseTypingLanguage } from '../keyboardSettings';
@@ -34,7 +34,7 @@ const MENU_HEIGHT = 56;
 const MENU_HEIGHT_HIDDEN = 42;
 /** Altura da pílula com as abas à vista e recolhidas. */
 const PILL_HEIGHT = 44;
-const PILL_HEIGHT_HIDDEN = 34;
+const PILL_HEIGHT_HIDDEN = 36;
 /** Celular deitado: tudo numa linha baixa. */
 const MENU_HEIGHT_COMPACT = 40;
 /**
@@ -254,7 +254,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
               pressedKey === key && !dragging && styles.pressed,
               !!dragging && !lifted && styles.tabWaiting,
             ]}>
-            <Icon name={btn.icon} size={compact ? 17 : 19} color={lit ? '#FFC4B6' : colors.textSecondary} strokeWidth={1.8} />
+            <Icon name={btn.icon} size={compact ? 17 : 19} color={lit ? '#FFFFFF' : colors.text} strokeWidth={1.8} />
             <Text
               style={[styles.label, compact && styles.labelCompact, lit && styles.labelActive]}
               numberOfLines={1}
@@ -277,43 +277,54 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     ? MENU_HEIGHT_COMPACT - 6
     : tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [PILL_HEIGHT_HIDDEN, PILL_HEIGHT] });
   const showTabs = tabsMounted || compact;
+  // Largo (tablet, celular deitado): o K com o nome KEYCON, como no layout
+  const [wide, setWide] = useState(false);
 
   return (
-    <Animated.View style={[styles.wrap, { height }]} testID="system-menu-bar">
-      <Animated.View style={[styles.pill, { height: pillHeight }, showTabs ? styles.pillOpen : null]}>
-        {/* O K do KEYCON: tocar volta para as letras */}
-        <Pressable
-          testID="system-btn-keyboard"
-          accessibilityRole="tab"
-          accessibilityLabel={t('Teclado')}
-          accessibilityState={{ selected: active === 'keyboard' }}
-          hitSlop={6}
-          onPress={() => onChange('keyboard')}
-          style={({ pressed }) => [styles.logo, pressed && styles.pressed]}>
-          <KeyconMark size={compact ? 16 : 19} />
-        </Pressable>
-        {showTabs && (
-          <Animated.View style={[styles.tabsWrap, !compact && { opacity: tabsAnim }]}>
-            <View style={styles.pillDivider} />
-            {dragging ? (
-              <View style={styles.flex}>
-                <Text style={styles.dragHint} numberOfLines={1}>
-                  {t('Arraste para mudar a ordem')}
-                </Text>
-                {tabs}
-              </View>
-            ) : (
-              tabs
-            )}
-          </Animated.View>
-        )}
-      </Animated.View>
-      {!showTabs && <View style={styles.flex} />}
-      <Animated.View style={[styles.side, { height: pillHeight }]}>
-        {/* Idioma de digitação: tocar troca (o do app, o de venda e o outro) */}
-        <LanguageButton />
-        {toggle && <View style={styles.divider} />}
-        {toggle}
+    <Animated.View
+      style={[styles.wrap, { height }]}
+      testID="system-menu-bar"
+      onLayout={e => {
+        const next = e.nativeEvent.layout.width >= 520;
+        setWide(w => (w === next ? w : next));
+      }}>
+      {/* Uma pílula só: o vidro com o K e as abas, e na ponta o idioma e a setinha */}
+      <Animated.View style={[styles.outer, { height: pillHeight }]}>
+        <View style={[styles.pill, showTabs ? styles.pillOpen : null]}>
+          {/* O K do KEYCON: tocar volta para as letras */}
+          <Pressable
+            testID="system-btn-keyboard"
+            accessibilityRole="tab"
+            accessibilityLabel={t('Teclado')}
+            accessibilityState={{ selected: active === 'keyboard' }}
+            hitSlop={6}
+            onPress={() => onChange('keyboard')}
+            style={({ pressed }) => [styles.logo, pressed && styles.pressed]}>
+            {wide ? <KeyconLogo size={compact ? 15 : 18} /> : <KeyconMark size={compact ? 16 : 19} />}
+          </Pressable>
+          {showTabs && (
+            <Animated.View style={[styles.tabsWrap, !compact && { opacity: tabsAnim }]}>
+              <View style={styles.pillDivider} />
+              {dragging ? (
+                <View style={styles.flex}>
+                  <Text style={styles.dragHint} numberOfLines={1}>
+                    {t('Arraste para mudar a ordem')}
+                  </Text>
+                  {tabs}
+                </View>
+              ) : (
+                tabs
+              )}
+            </Animated.View>
+          )}
+        </View>
+        {!showTabs && <View style={styles.flex} />}
+        <View style={styles.side}>
+          {/* Idioma de digitação: tocar troca (o do app, o de venda e o outro) */}
+          <LanguageButton />
+          {toggle && <View style={styles.divider} />}
+          {toggle}
+        </View>
       </Animated.View>
     </Animated.View>
   );
@@ -334,9 +345,9 @@ function LanguageButton() {
       hitSlop={6}
       onPress={() => chooseTypingLanguage(nextTypingLanguage())}
       style={({ pressed }) => [styles.langChip, pressed && styles.pressed]}>
-      <Icon name="globo" size={15} color={colors.textSecondary} strokeWidth={1.7} />
+      <Icon name="globo" size={15} color={colors.text} strokeWidth={1.7} />
       <Text style={styles.langText}>{lang.toUpperCase()}</Text>
-      <Icon name="chevronBaixo" size={12} color={colors.textSecondary} strokeWidth={2.2} />
+      <Icon name="chevronBaixo" size={12} color={colors.text} strokeWidth={2.2} />
     </Pressable>
   );
 }
@@ -345,36 +356,45 @@ const useStyles = makeStyles(colors => {
   const dark = colors.scheme === 'dark';
   return {
     wrap: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 6,
       paddingHorizontal: 6,
       paddingTop: 3,
       backgroundColor: colors.bg,
     },
     flex: { flex: 1 },
-    /** Pílula escura com o K e as abas, com um brilho coral fino na borda. */
+    /** A pílula de fora: o menu inteiro, com o brilho coral na borda. */
+    outer: {
+      flexDirection: 'row',
+      alignItems: 'stretch',
+      paddingRight: 4,
+      borderRadius: 24,
+      backgroundColor: dark ? 'rgba(20, 22, 28, 0.96)' : colors.surface,
+      borderWidth: 1,
+      borderColor: 'rgba(241, 120, 96, 0.55)',
+      borderTopColor: 'rgba(255, 170, 150, 0.7)',
+      shadowColor: brand.coral,
+      shadowOpacity: dark ? 0.45 : 0.25,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 0 },
+      elevation: 4,
+    },
+    /** O vidro de dentro: o K e as abas. */
     pill: {
       flexDirection: 'row',
       alignItems: 'center',
       paddingLeft: 10,
-      paddingRight: 3,
-      borderRadius: 22,
-      backgroundColor: dark ? 'rgba(30, 32, 39, 0.95)' : colors.surface,
+      paddingRight: 2,
+      margin: -1,
+      borderRadius: 24,
+      backgroundColor: dark ? 'rgba(42, 45, 54, 0.9)' : colors.surfaceAlt,
       borderWidth: 1,
-      borderColor: 'rgba(241, 120, 96, 0.45)',
-      shadowColor: brand.coral,
-      shadowOpacity: dark ? 0.35 : 0.2,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 0 },
-      elevation: 3,
+      borderColor: dark ? 'rgba(255, 255, 255, 0.16)' : colors.divider,
     },
     pillOpen: { flex: 1 },
     logo: { height: '100%', justifyContent: 'center', paddingRight: 2 },
     tabsWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
-    pillDivider: { width: 1, height: 22, marginHorizontal: 6, backgroundColor: dark ? 'rgba(255, 255, 255, 0.14)' : colors.divider },
-    side: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    divider: { width: 1, height: 22, backgroundColor: dark ? 'rgba(255, 255, 255, 0.14)' : colors.divider },
+    pillDivider: { width: 1, height: 22, marginHorizontal: 6, backgroundColor: dark ? 'rgba(255, 255, 255, 0.18)' : colors.divider },
+    side: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 5 },
+    divider: { width: 1, height: 22, backgroundColor: dark ? 'rgba(255, 255, 255, 0.16)' : colors.divider },
     dragHint: {
       position: 'absolute',
       top: -2,
@@ -399,8 +419,8 @@ const useStyles = makeStyles(colors => {
     tabCompact: { flexDirection: 'row', gap: 5 },
     /** Aba aberta: coral, com brilho. */
     tabActive: {
-      backgroundColor: 'rgba(241, 120, 96, 0.32)',
-      borderColor: 'rgba(241, 120, 96, 0.95)',
+      backgroundColor: 'rgba(233, 104, 78, 0.78)',
+      borderColor: 'rgba(255, 168, 146, 0.95)',
       shadowColor: brand.coral,
       shadowOpacity: 0.6,
       shadowRadius: 8,
@@ -420,9 +440,9 @@ const useStyles = makeStyles(colors => {
     /** Os outros botões ficam mais apagados enquanto um é arrastado. */
     tabWaiting: { opacity: 0.6 },
     pressed: { opacity: 0.7 },
-    label: { color: colors.textSecondary, fontSize: 10, fontWeight: '500' },
+    label: { color: colors.text, fontSize: 10, fontWeight: '500' },
     labelCompact: { fontSize: 12 },
-    labelActive: { color: dark ? '#FFFFFF' : colors.primaryText, fontWeight: '600' },
+    labelActive: { color: '#FFFFFF', fontWeight: '600' },
     indicator: {
       position: 'absolute',
       bottom: -10,
@@ -439,12 +459,12 @@ const useStyles = makeStyles(colors => {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      height: 32,
-      paddingHorizontal: 9,
+      height: 30,
+      paddingHorizontal: 8,
       borderRadius: 16,
       borderWidth: 1,
       borderColor: dark ? 'rgba(255, 255, 255, 0.22)' : colors.divider,
-      backgroundColor: dark ? 'rgba(30, 32, 39, 0.7)' : colors.surface,
+      backgroundColor: 'transparent',
     },
     langText: { fontSize: 13, fontWeight: '600', color: colors.text },
   };

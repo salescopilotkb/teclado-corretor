@@ -27,7 +27,7 @@ export const TAB_BAR_RADIUS = 30;
 /** Folga entre a borda da barra e os botões. */
 const BAR_PADDING = 6;
 /** Altura de cada botão: ícone, nome e o tracinho do item aberto. */
-const SLOT_HEIGHT = 56;
+const SLOT_HEIGHT = 52;
 /** Distância da barra até a borda de baixo da tela. */
 const BAR_BOTTOM = spacing.sm;
 /**
@@ -54,7 +54,7 @@ export function LiquidTabBar({ items }: { items: TabBarItem[] }) {
       style={styles.bar}
       fallbackStyle={styles.barFallback}>
       {items.map(item => {
-        const color = item.active ? colors.primary : colors.textSecondary;
+        const color = item.active ? colors.primary : colors.text;
         return (
           <Pressable
             key={item.key}
@@ -66,7 +66,7 @@ export function LiquidTabBar({ items }: { items: TabBarItem[] }) {
             onLongPress={item.onLongPress}
             delayLongPress={400}
             style={({ pressed }) => [styles.slot, pressed && styles.slotPressed]}>
-            <Icon name={item.icon} size={22} color={color} strokeWidth={1.8} />
+            <Icon name={item.icon} size={21} color={color} strokeWidth={1.7} />
             <Text
               style={[styles.label, item.active && styles.labelActive]}
               numberOfLines={1}
@@ -114,7 +114,7 @@ const useStyles = makeStyles(colors => ({
     paddingBottom: 2,
   },
   slotPressed: { transform: [{ scale: 0.94 }] },
-  label: { fontSize: 10.5, lineHeight: 13, fontWeight: '500', color: colors.textSecondary },
+  label: { fontSize: 10.5, lineHeight: 13, fontWeight: '400', color: colors.text },
   labelActive: { color: colors.primaryText, fontWeight: '700' },
   /** Tracinho embaixo do item aberto (os outros guardam o espaço, sem cor). */
   indicator: { width: 24, height: 3, borderRadius: 2, marginTop: 2, backgroundColor: 'transparent' },
