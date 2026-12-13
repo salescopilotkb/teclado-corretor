@@ -1,8 +1,8 @@
 /**
- * Borda iluminada do menu do teclado: um filete cinza fino em volta da pílula e um brilho
- * laranja que corre devagar pelo contorno, sempre na mesma velocidade. O laranja vem em
- * degradê (forte no meio, sumindo nas pontas) e tem um halo que passa da borda e ilumina
- * de leve em volta do menu.
+ * Borda do menu do teclado, sutil como a da janela do KEYCON: um filete cinza fino em
+ * volta da pílula e dois trechos laranja (um de cada lado) que correm devagar pelo
+ * contorno, sempre na mesma velocidade. O laranja vem em degradê (forte no meio, sumindo
+ * nas pontas), na mesma espessura do filete, sem halo.
  *
  * Sem fundo: dentro da borda fica o que está atrás (o vidro do teclado).
  * O brilho corre com traços (stroke-dasharray) que andam pelo contorno: o mesmo caminho
@@ -25,13 +25,11 @@ interface Layer {
   opacity: number;
 }
 
-/** O brilho, de fora (halo largo e fraco) para dentro (o filete forte). */
+/** O trecho laranja em degradê: camadas do mesmo filete, da ponta fraca ao meio forte. */
 const LAYERS: Layer[] = [
-  { length: 150, width: 14, opacity: 0.07 },
-  { length: 110, width: 8, opacity: 0.14 },
-  { length: 220, width: 1.6, opacity: 0.35 },
-  { length: 130, width: 1.6, opacity: 0.7 },
-  { length: 60, width: 1.8, opacity: 1 },
+  { length: 200, width: 1.5, opacity: 0.25 },
+  { length: 130, width: 1.5, opacity: 0.45 },
+  { length: 70, width: 1.5, opacity: 0.8 },
 ];
 
 interface Props {
@@ -42,7 +40,7 @@ interface Props {
   insetY: number;
   /** Altura da pílula (os cantos são meia altura). */
   pillHeight: number;
-  /** Sem animação (celular fraco ou economia de bateria): só o filete e um brilho parado. */
+  /** Sem animação (celular fraco, economia de bateria ou menu recolhido): fica parado. */
   still?: boolean;
 }
 
@@ -64,17 +62,20 @@ export const GlowBorder = memo(({ width, height, insetX, insetY, pillHeight, sti
   // Comprimento do contorno (retas + as duas meias-voltas)
   const perimeter = 2 * (w - 2 * r) + 2 * Math.PI * r;
   const rect = { x: insetX, y: insetY, width: w, height: h, rx: r, ry: r };
-  const line = dark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(27, 30, 38, 0.18)';
+  const line = dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(27, 30, 38, 0.16)';
+  // Dois trechos, um de cada lado do contorno (como o degradê girando da janela)
+  const half = perimeter / 2;
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={width} height={height}>
-        <Rect {...rect} fill="none" stroke={line} strokeWidth={1.2} />
+        <Rect {...rect} fill="none" stroke={line} strokeWidth={1.5} />
         {LAYERS.map((layer, i) => {
           // O meio do trecho anda pelo contorno todo numa volta
           const offset = still
             ? layer.length / 2 - perimeter * 0.12
             : run.interpolate({ inputRange: [0, 1], outputRange: [layer.length / 2, layer.length / 2 - perimeter] });
+          const gap = Math.max(1, half - layer.length);
           return (
             <AnimatedRect
               key={i}
@@ -84,7 +85,7 @@ export const GlowBorder = memo(({ width, height, insetX, insetY, pillHeight, sti
               strokeOpacity={layer.opacity}
               strokeWidth={layer.width}
               strokeLinecap="round"
-              strokeDasharray={[layer.length, Math.max(1, perimeter - layer.length)]}
+              strokeDasharray={[layer.length, gap, layer.length, gap]}
               strokeDashoffset={offset as unknown as number}
             />
           );

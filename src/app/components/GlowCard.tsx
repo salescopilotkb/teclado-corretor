@@ -79,9 +79,12 @@ export const GlowCard = memo(
             </Svg>
           </View>
         )}
-        <View style={[styles.body, { borderRadius: radius }, contentStyle]}>
-          {/* Fundo em degradê */}
-          <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none" viewBox="0 0 100 100">
+        {/* Antes de medir: a cor do meio do degradê (nada de fundo vazio) */}
+        <View style={[styles.body, { borderRadius: radius, backgroundColor: fill.stops[Math.floor(fill.stops.length / 2)][1] }, contentStyle]}>
+          {/* Fundo em degradê, do tamanho MEDIDO do card: no Android, o SVG com viewBox e
+              tamanho pelo estilo ficava do tamanho do primeiro desenho e não acompanhava o card */}
+          {size.w > 0 && (
+          <Svg style={StyleSheet.absoluteFill} pointerEvents="none" width={size.w} height={size.h}>
             <Defs>
               <LinearGradient id={`${id}-fill`} x1={fill.dir[0]} y1={fill.dir[1]} x2={fill.dir[2]} y2={fill.dir[3]}>
                 {fill.stops.map(([o, c, a], i) => (
@@ -95,9 +98,10 @@ export const GlowCard = memo(
                 </RadialGradient>
               )}
             </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill={`url(#${id}-fill)`} />
-            {fill.spot && <Rect x="0" y="0" width="100" height="100" fill={`url(#${id}-spot)`} />}
+            <Rect x={0} y={0} width={size.w} height={size.h} fill={`url(#${id}-fill)`} />
+            {fill.spot && <Rect x={0} y={0} width={size.w} height={size.h} fill={`url(#${id}-spot)`} />}
           </Svg>
+          )}
           {/* Borda fina: acesa em cima (coral nos cards coral) */}
           {size.w > 0 && (
             <Svg style={StyleSheet.absoluteFill} pointerEvents="none" width={size.w} height={size.h}>

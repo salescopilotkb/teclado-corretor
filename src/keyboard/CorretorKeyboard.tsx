@@ -6,7 +6,7 @@
  */
 import { t, tSell } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Text, View } from 'react-native';
+import { Animated, Dimensions, Platform, Text, View } from 'react-native';
 import { canTranslate } from '../native/Translator';
 import { VoiceTyping } from '../native/VoiceTyping';
 import { KeyboardBridge } from '../native/KeyboardBridge';
@@ -668,7 +668,13 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       catalogLabel={segment.terms.catalog}
       menuHidden={menuHidden}
       lite={lite}
-      onLogoPress={() => setPopupOpen(o => !o)}
+      // O K: na área do teclado (letras) abre a janela do KEYCON; em qualquer outra área
+      // (seções, tradução) volta para o teclado
+      onLogoPress={() => {
+        if (confirmSwitch) setConfirmSwitch(false);
+        else if (tab === 'keyboard' && !translating) setPopupOpen(o => !o);
+        else handleTabChange('keyboard');
+      }}
       logoOpen={popupOpen}
     />
   );
@@ -692,7 +698,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         // Com o menu recolhido o teclado fica mais baixo: conta a altura do menu de volta,
         // senão o celular em pé passaria por deitado
         const menuBack = menuHiddenRef.current ? menuTopAdjust(false, false) - menuTopAdjust(true, false) : 0;
-        const next = isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height + menuBack);
+        // Só com a tela deitada: enquanto o menu expande, o teclado ainda está baixo e
+        // passaria por deitado (o menu ia para o layout errado e não voltava)
+        const screen = Dimensions.get('screen');
+        const next = screen.width > screen.height && isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height + menuBack);
         setCompact(c => (c === next ? c : next));
       }}>
       {/* Liquid Glass discreto: aurora suave atrás do menu, dos cards e das teclas */}

@@ -303,9 +303,16 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
         setWide(v => (v === next ? v : next));
         setWidth(v => (v === w ? v : w));
       }}>
-      {gone ? null : (
-        // Altura fixa (a de aberto): recolher não aperta nada, só esconde
-        <Animated.View style={[styles.stage, { height: compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT }, slide]}>
+      {
+        // Altura fixa (a de aberto): recolher não aperta nada, só esconde. A pílula fica
+        // SEMPRE montada (recolhida, a área tem altura 0 e corta): no Android, desmontar e
+        // montar de novo uma View presa a uma animação nativa a deixava parada no meio
+        // (fora de lugar e do tamanho errado) ao expandir
+        <Animated.View
+          pointerEvents={gone ? 'none' : 'auto'}
+          importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
+          accessibilityElementsHidden={gone}
+          style={[styles.stage, { height: compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT }, slide]}>
           {/* A borda iluminada (sem fundo): o filete cinza e o brilho laranja girando */}
           <GlowBorder
             width={width}
@@ -313,7 +320,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
             insetX={PAD_X}
             insetY={padY}
             pillHeight={pillHeight}
-            still={lite}
+            still={lite || gone}
           />
           <View style={[styles.pill, { height: pillHeight, marginTop: padY, borderRadius: pillHeight / 2 }]}>
             {/* O K do KEYCON: abre a janela com o idioma, o tradutor e o ditado */}
@@ -340,7 +347,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
             )}
           </View>
         </Animated.View>
-      )}
+      }
     </Animated.View>
   );
 });

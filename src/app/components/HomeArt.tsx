@@ -1,77 +1,17 @@
 /**
  * Desenhos dos cards do Início (layout novo), feitos com Views e SVG (nada de imagem):
- *  - CardGlow: o fundo escuro com o brilho coral dos cards grandes;
  *  - KeycapsArt: teclas escuras inclinadas, com a tecla do K acesa em coral;
  *  - PhoneMenuArt: a quina de um celular com o menu do teclado KEYCON e as teclas.
  */
 import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { brand, useColors } from '../../keyboard/theme';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { brand } from '../../keyboard/theme';
 import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { KeyconMark } from '../../keyboard/components/KeyconLogo';
 
 let glowId = 0;
-
-/**
- * Fundo de card com brilho coral. `from`: de onde vem a luz (esquerda no card do
- * teclado, direita no da organização).
- */
-export const CardGlow = memo(({ from = 'left', strength = 1 }: { from?: 'left' | 'right'; strength?: number }) => {
-  const colors = useColors();
-  const dark = colors.scheme === 'dark';
-  const [id] = React.useState(() => `kc-glow-${++glowId}`);
-  const base = dark ? '#141418' : '#FFFFFF';
-  const coral = brand.coral;
-  const k = strength * (dark ? 1 : 0.6);
-  return (
-    <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none" viewBox="0 0 100 100">
-      <Defs>
-        {/* Luz coral entrando pela esquerda e escurecendo até o meio */}
-        <LinearGradient id={`${id}-l`} x1="0" y1="0.3" x2="1" y2="0.7">
-          <Stop offset="0" stopColor="#B8533C" stopOpacity={0.75 * k} />
-          <Stop offset="0.45" stopColor="#6B3326" stopOpacity={0.45 * k} />
-          <Stop offset="0.8" stopColor={coral} stopOpacity={0} />
-        </LinearGradient>
-        {/* Brilho atrás do desenho (no alto à direita) */}
-        <RadialGradient id={`${id}-r`} cx={from === 'left' ? '0.78' : '0.62'} cy="0" rx="0.35" ry="0.8">
-          <Stop offset="0" stopColor={coral} stopOpacity={0.55 * k} />
-          <Stop offset="1" stopColor={coral} stopOpacity={0} />
-        </RadialGradient>
-        {/* Vidro: um pouco mais claro em cima */}
-        <LinearGradient id={`${id}-g`} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={dark ? 0.06 : 0} />
-          <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100" height="100" fill={base} fillOpacity={dark ? 0.94 : 0.85} />
-      <Rect x="0" y="0" width="100" height="100" fill={`url(#${id}-l)`} />
-      <Rect x="0" y="0" width="100" height="100" fill={`url(#${id}-r)`} />
-      <Rect x="0" y="0" width="100" height="100" fill={`url(#${id}-g)`} />
-    </Svg>
-  );
-});
-
-/** Fundo de vidro dos cards pequenos: mais claro no canto de cima, à esquerda. */
-export const CardSheen = memo(() => {
-  const colors = useColors();
-  const [id] = React.useState(() => `kc-sheen-${++glowId}`);
-  if (colors.scheme !== 'dark') return null;
-  return (
-    <Svg style={StyleSheet.absoluteFill} pointerEvents="none" preserveAspectRatio="none" viewBox="0 0 100 100">
-      <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.09} />
-          <Stop offset="0.6" stopColor="#FFFFFF" stopOpacity={0.02} />
-          <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100" height="100" fill="#1A1B20" fillOpacity={0.9} />
-      <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`} />
-    </Svg>
-  );
-});
 
 /** Quadrado coral em degradê com um ícone branco (o "app" do card). */
 export const CoralTile = memo(({ icon, width = 64, height = 64, iconSize = 34 }: { icon: IconName; width?: number; height?: number; iconSize?: number }) => {
@@ -139,15 +79,33 @@ export const KeycapsArt = memo(() => {
 const MENU_ICONS: IconName[] = ['pasta', 'caixa', 'atalhos', 'calendario', 'clientes', 'mais'];
 
 /**
+ * Celular: inclinado para trás (o topo longe), com o lado ESQUERDO mais perto (maior) e o
+ * direito sumindo ao fundo, e girado subindo para a direita. A espessura vai para baixo da
+ * tela: no plano girado PHONE_ROT graus, o "para baixo" é (sen PHONE_ROT, cos PHONE_ROT).
+ */
+const PHONE_ROT = -16;
+const PHONE_THICK = 12;
+const PHONE_LAYERS = Array.from({ length: PHONE_THICK }, (_, i) => {
+  const k = PHONE_THICK - i;
+  const a = (PHONE_ROT * Math.PI) / 180;
+  // A de baixo escura, a de cima (logo abaixo da tela) coral
+  const t = i / (PHONE_THICK - 1);
+  const shade = Math.round(70 + t * 114);
+  return { x: Math.sin(a) * k, y: Math.cos(a) * k, color: `rgb(${shade}, ${Math.round(shade * 0.44)}, ${Math.round(shade * 0.32)})` };
+});
+
+/**
  * Celular deitado em perspectiva (inclinado para trás e girado), levemente em 3D: a
  * lateral com a borda coral aparece embaixo; na tela, o menu do teclado KEYCON e as teclas.
  */
 export const PhoneMenuArt = memo(() => {
-  const side = { x: 5, y: 9 };
   return (
     <View pointerEvents="none" style={artStyles.phoneStage}>
       <View style={artStyles.phonePlane}>
-        <View style={[artStyles.phoneSide, { left: side.x, top: side.y }]} />
+        {/* Espessura: camadas empilhadas (a de baixo mais escura), para o celular ter corpo */}
+        {PHONE_LAYERS.map((layer, i) => (
+          <View key={i} style={[artStyles.phoneSide, { left: layer.x, top: layer.y, backgroundColor: layer.color }]} />
+        ))}
         <View style={artStyles.phone}>
           <View style={artStyles.phoneScreen}>
             <View style={artStyles.notch} />
@@ -238,22 +196,17 @@ const artStyles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   // ── Celular em perspectiva ──
-  phoneStage: { position: 'absolute', right: -70, top: 18, width: 300, height: 250 },
+  phoneStage: { position: 'absolute', right: -84, top: 22, width: 300, height: 250 },
   phonePlane: {
     width: 300,
     height: 250,
-    transform: [{ perspective: 700 }, { rotateX: '42deg' }, { rotateY: '-14deg' }, { rotateZ: '-16deg' }],
+    transform: [{ perspective: 700 }, { rotateX: '46deg' }, { rotateY: '18deg' }, { rotateZ: `${PHONE_ROT}deg` }],
   },
   phoneSide: {
     position: 'absolute',
     width: 300,
     height: 250,
     borderRadius: 38,
-    backgroundColor: '#B8513B',
-    shadowColor: brand.coral,
-    shadowOpacity: 0.9,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 0 },
   },
   phone: {
     position: 'absolute',
