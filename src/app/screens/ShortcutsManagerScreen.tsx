@@ -56,7 +56,7 @@ interface LinkForm {
 
 const EMPTY_LINK_FORM: LinkForm = { id: null, title: '', url: '', message: '' };
 
-type ShortcutTab = 'text' | 'audio' | 'link';
+export type ShortcutTab = 'text' | 'audio' | 'link';
 
 function confirmDelete(title: string, onConfirm: () => void) {
   Alert.alert(t('Excluir atalho'), t('Deseja excluir "{title}"?', { title }), [
@@ -65,11 +65,12 @@ function confirmDelete(title: string, onConfirm: () => void) {
   ]);
 }
 
-export function ShortcutsManagerScreen() {
+/** `initialTab`: abre direto numa aba (ex.: "Áudios" no Início abre os áudios). */
+export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: ShortcutTab } = {}) {
   const colors = useColors();
   const styles = useStyles();
   const [shortcuts, setShortcuts] = useState<ShortcutsData>(() => Repo.getShortcuts());
-  const [activeTab, setActiveTab] = useState<ShortcutTab>('text');
+  const [activeTab, setActiveTab] = useState<ShortcutTab>(initialTab);
   const [linkForm, setLinkForm] = useState<LinkForm | null>(null);
 
   const [textForm, setTextForm] = useState<TextForm | null>(null);

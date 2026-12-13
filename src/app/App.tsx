@@ -27,6 +27,7 @@ import { getSegment } from '../segments/segments';
 import { Repo } from '../storage/storage';
 import type { SellerProfile, ThemePreference } from '../types';
 import { KeyconLogo } from '../keyboard/components/KeyconLogo';
+import { Icon } from '../keyboard/components/Icon';
 import { makeStyles, onCoralText, radius, spacing, ThemeProvider, useColors } from '../keyboard/theme';
 import { AppBackdrop } from './components/AppBackdrop';
 import { GlassTestScreen } from './screens/GlassTestScreen';
@@ -40,7 +41,8 @@ import { useLanguage } from '../i18n/useLanguage';
 import { AuthScreen } from './screens/AuthScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import type { AppTarget, HomeSection } from './screens/HomeScreen';
-import { DOCK_LAST, getDock, homeApp } from './homeApps';
+import { usePendingSteps } from './screens/HomeScreen';
+import { homeApp } from './homeApps';
 import type { HomeAppId } from './homeApps';
 import { ProductsManagerScreen } from './screens/ProductsManagerScreen';
 import { ProfileSettingsScreen } from './screens/ProfileSettingsScreen';
@@ -80,6 +82,8 @@ const APP_TABS: Partial<Record<HomeAppId, AppTab>> = {
   files: 'files',
   profile: 'profile',
 };
+/** Barra de baixo (fixa): depois do Início, nesta ordem. */
+const TAB_BAR_APPS: HomeAppId[] = ['files', 'products', 'shortcuts', 'agenda', 'clients', 'profile'];
 /** Apps que abrem num submenu do Início. */
 const HOME_SECTIONS: Partial<Record<HomeAppId, HomeSection>> = {
   shortcuts: 'shortcuts',
@@ -129,8 +133,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   const [accountSection, setAccountSection] = useState<AccountSection>('root');
   /** Submenu do Início aberto pela barra (ex.: Atalhos). */
   const [homeSection, setHomeSection] = useState<HomeSection>('root');
-  /** Barra de baixo: o Início + os ícones que a pessoa escolheu. */
-  const [dock, setDock] = useState<HomeAppId[]>(getDock);
   /** Ficha do cliente → "Agendar": a Agenda abre o cadastro com ele. */
   const [scheduleClientId, setScheduleClientId] = useState<string | null>(null);
   /** Teclado do iPhone → "+ Novo produto": o Catálogo abre já no cadastro. */
@@ -212,7 +214,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
     if (!isAuthenticated) return;
     const stop = startCloudBackup();
     const off = onCloudBackupChange(() => {
-      setDock(getDock());
       setTabVisit(v => v + 1);
     });
     return () => {
@@ -223,6 +224,8 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
 
   // Plano da conta (o que pode usar): ao entrar e a cada volta para o app
   const plan = usePlan();
+  /** Primeiros passos que faltam: a bolinha coral no sino do cabeçalho. */
+  const pendingSteps = usePendingSteps(seller.segment);
   // Tela de planos: abre de qualquer lugar (Conta, avisos de limite, telas bloqueadas)
   const [planScreen, setPlanScreen] = useState<PlanScreen | null>(null);
   useEffect(
@@ -350,11 +353,11 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   };
   // Quem usa a conta da empresa não vê os planos (a assinatura é da empresa)
   const hiddenApps: HomeAppId[] = plan.role === 'dependent' ? ['plans'] : [];
-  const dockApps = dock.filter(id => !hiddenApps.includes(id)).map(homeApp);
 
   const navigateFromHome = (target: AppTarget) => {
     if (target === 'catalog') openTab('products');
     else if (target === 'files') openTab('files');
+    else if (target === 'keyboard-settings') openTab('profile', 'keyboard');
     else openTab('profile', 'data');
   };
 
@@ -425,29 +428,20 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
                 tint: c => c.primary,
                 active: isOpen('home'),
                 onPress: () => openTab('home'),
-                onLongPress: () => openTab('home', 'root', 'dock'),
               },
-              ...dockApps.map(app => ({
-                key: app.id,
-                testID: `dock-${app.id}`,
-                label: app.label,
-                icon: app.icon,
-                tint: app.tint,
-                active: isOpen(app.id),
-                onPress: () => openApp(app.id),
-                onLongPress: () => openTab('home', 'root', 'dock'),
-              })),
-              // Ajustes: sempre o último
-              ...[homeApp(DOCK_LAST)].map(app => ({
-                key: app.id,
-                testID: `dock-${app.id}`,
-                label: app.label,
-                icon: app.icon,
-                tint: app.tint,
-                active: isOpen(app.id),
-                onPress: () => openApp(app.id),
-                onLongPress: () => openTab('home', 'root', 'dock'),
-              })),
+              ...TAB_BAR_APPS.filter(id => !hiddenApps.includes(id)).map(id => {
+                const app = homeApp(id);
+                return {
+                  key: app.id,
+                  testID: `dock-${app.id}`,
+                  // Na barra, Clientes aparece como CRM (como no teclado)
+                  label: id === 'clients' ? 'CRM' : app.label,
+                  icon: id === 'files' ? ('foto' as const) : id === 'products' ? ('caixa' as const) : app.icon,
+                  tint: app.tint,
+                  active: isOpen(app.id),
+                  onPress: () => openApp(app.id),
+                };
+              }),
             ]}
           />
         </SafeAreaView>
@@ -455,15 +449,26 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
     <SafeAreaView style={styles.fill}>
       <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
 
-      {/* Cabeçalho: logotipo KEYCON + atalho para a conta */}
+      {/* Cabeçalho: logotipo KEYCON, avisos (sino) e atalho para a conta */}
       <View style={styles.topHeader}>
-        <KeyconLogo size={28} />
-        <Pressable
-          style={styles.avatar}
-          accessibilityLabel={t('Abrir conta')}
-          onPress={() => openTab('profile')}>
-          <ProfilePhoto uri={seller.avatarUrl} name={seller.name} size={40} />
-        </Pressable>
+        <KeyconLogo size={26} />
+        <View style={styles.headerRight}>
+          <Pressable
+            testID="home-bell"
+            style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={pendingSteps ? t('Avisos: {count} pendentes', { count: pendingSteps }) : t('Avisos')}
+            onPress={() => openTab('home', 'root', 'steps')}>
+            <Icon name="sino" size={20} color={colors.text} strokeWidth={1.8} />
+            {pendingSteps > 0 && <View style={styles.bellDot} />}
+          </Pressable>
+          <Pressable
+            style={styles.avatar}
+            accessibilityLabel={t('Abrir conta')}
+            onPress={() => openTab('profile')}>
+            <ProfilePhoto uri={seller.avatarUrl} name={seller.name} size={42} />
+          </Pressable>
+        </View>
       </View>
 
       {/* Área da Tela Ativa: vai até o fim da tela; a barra de baixo flutua por cima
@@ -491,8 +496,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             initialSection={homeSection}
             onNavigate={navigateFromHome}
             onOpenApp={openApp}
-            dock={dock}
-            onDockChange={setDock}
             hidden={hiddenApps}
           />
         )}
@@ -557,14 +560,38 @@ const useStyles = makeStyles(colors => ({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    minHeight: 56,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
+    minHeight: 66,
     // Cabeçalho sobre a aurora, sem faixa: o logotipo flutua
     backgroundColor: 'transparent',
   },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  bell: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(36, 40, 51, 0.06)',
+    borderWidth: 1,
+    borderColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(36, 40, 51, 0.08)',
+  },
+  bellDot: {
+    position: 'absolute',
+    top: 7,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 6,
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.canvas,
+  },
+  pressed: { opacity: 0.7 },
   avatar: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
     alignItems: 'center',

@@ -6,7 +6,9 @@
  */
 import { t, tSell } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Text, View } from 'react-native';
+import { Animated, Platform, Text, View } from 'react-native';
+import { canTranslate } from '../native/Translator';
+import { VoiceTyping } from '../native/VoiceTyping';
 import { KeyboardBridge } from '../native/KeyboardBridge';
 import { applyKeyboardSettings } from './keyboardSettings';
 import { isLiteMode, refreshLiteMode, runWhenIdle } from './utils/idle';
@@ -28,12 +30,13 @@ import { refreshPlan } from '../plans/plan';
 import { usePlan } from '../plans/usePlan';
 import { KeyboardCRM } from './components/KeyboardCRM';
 import { MoreTab } from './components/MoreTab';
+import type { MoreAction } from './components/MoreTab';
 import { KeyboardSizeContext } from './components/ResizeHandle';
 import { CompactKeyboardContext, isCompactSize } from './hooks/useCompactKeyboard';
 import type { KeyboardSizeState } from './components/ResizeHandle';
 import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
-import { SystemMenuBar } from './components/SystemMenuBar';
+import { menuTopAdjust, SystemMenuBar } from './components/SystemMenuBar';
 import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
@@ -51,7 +54,6 @@ import { canOpenInApp, openInApp } from './utils/openInApp';
 /** Tamanho do teclado (usado fora do componente pela tradução). */
 /** Abas do menu recolhidas pela setinha (fica gravado) e a altura da linha delas, para o teclado encolher certo. */
 const MENU_HIDDEN_KEY = 'keyboard.menuHidden';
-const MENU_TABS_HEIGHT_KEY = 'keyboard.menuTabsHeight';
 
 function setHeightModeNow(mode: HeightMode) {
   KeyboardBridge.setHeightMode(mode).catch(() => {});
@@ -232,8 +234,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   menuHiddenRef.current = menuHidden;
   const compactRef = useRef(compact);
   compactRef.current = compact;
-  /** Altura da linha das abas (em pé), medida quando ela aparece. */
-  const tabsHeight = useRef(storage.getNumber(MENU_TABS_HEIGHT_KEY) ?? 48);
 
   const setExpanded = useCallback((expanded: boolean) => {
     KeyboardBridge.setExpanded(expanded).catch(() => {});
@@ -289,7 +289,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
    */
   const applyTopAdjust = useCallback(() => {
     if (!KeyboardBridge.canHideMenu) return;
-    KeyboardBridge.setTopAdjust(menuHiddenRef.current && !compactRef.current ? -tabsHeight.current : 0)
+    KeyboardBridge.setTopAdjust(menuTopAdjust(menuHiddenRef.current, compactRef.current))
       .then(() => KeyboardBridge.getKeyboardHeights())
       .then(h => {
         keyboardSize.current.normal = h.normal;
@@ -313,11 +313,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     setTranslating(false);
     setConfirmSwitch(false);
   }, [menuHidden]);
-  const onTabsHeight = useCallback((height: number) => {
-    if (compactRef.current || height <= 0 || Math.abs(tabsHeight.current - height) < 1) return;
-    tabsHeight.current = height;
-    storage.set(MENU_TABS_HEIGHT_KEY, height);
-  }, []);
 
   /**
    * A barrinha passou da altura mínima (ou a gaveta foi puxada para baixo): volta ao
@@ -612,6 +607,31 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   // As subtelas de cada seção ficam por cima e voltam antes (cabeçalho, busca, pasta)
   useKeyboardBack(() => handleTabChange('keyboard'), tab !== 'keyboard' && !translating);
 
+  // Traduzir, ditado e trocar de teclado: na aba Mais (o menu novo tem só as seções)
+  const moreActions: MoreAction[] = [
+    ...(canTranslate
+      ? [{ key: 'translate', icon: 'traduzir' as const, label: t('Traduzir'), onPress: () => {
+          setDictating(false);
+          setTab('keyboard');
+          setTranslating(true);
+        } }]
+      : []),
+    ...(VoiceTyping.canDictate
+      ? [{ key: 'dictate', icon: 'audio' as const, label: t('Ditar por voz'), onPress: () => {
+          // Ditado: com as letras à vista, como no teclado normal
+          setTranslating(false);
+          setTab('keyboard');
+          setDictating(true);
+        } }]
+      : []),
+    ...(Platform.OS === 'android'
+      ? [{ key: 'switch', icon: 'globo' as const, label: t('Trocar de teclado'), onPress: () => {
+          setTab('keyboard');
+          setConfirmSwitch(true);
+        } }]
+      : []),
+  ];
+
   // Agenda e CRM abrem em tela grande: o menu desce, perto do polegar, e a área fica mais livre
   const menu = (
     <SystemMenuBar
@@ -620,27 +640,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       order={menuOrder}
       onReorder={reorderMenu}
       catalogLabel={segment.terms.catalog}
-      translating={translating}
-      onTranslate={() => {
-        setDictating(false);
-        setTranslating(v => !v);
-      }}
-      dictating={dictating}
-      onDictate={() => {
-        if (dictating) {
-          setDictating(false);
-          return;
-        }
-        // Ditado: com as letras à vista, como no teclado normal
-        setTranslating(false);
-        setTab('keyboard');
-        setDictating(true);
-      }}
-      onSwitchKeyboard={() => setConfirmSwitch(v => !v)}
       menuHidden={menuHidden}
       onToggleMenu={KeyboardBridge.canHideMenu ? toggleMenu : undefined}
-      tabsHeight={tabsHeight.current}
-      onTabsHeight={onTabsHeight}
     />
   );
 
@@ -760,6 +761,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         {!translating && salesOpen && tab === 'more' && (
           <MoreTab
             key={moreVisit}
+            actions={moreActions}
             theme={data.theme}
             onThemeChange={onThemeChange}
             seller={data.seller}

@@ -125,7 +125,7 @@ export const darkColors: Palette = {
   tile: '#2F3441',
   tileAi: 'rgba(138, 92, 246, 0.18)',
   glass: false,
-  canvas: '#14161D',
+  canvas: '#0B0C10',
   auroraCoral: '#F17860',
   auroraPeach: '#B9573F',
   auroraDusk: '#3B4A6B',

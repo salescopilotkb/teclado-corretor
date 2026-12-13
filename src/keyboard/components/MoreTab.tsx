@@ -8,6 +8,7 @@ import { getSegment, SEGMENTS } from '../../segments/segments';
 import type { MoreSubMenu, SellerProfile, ThemePreference } from '../../types';
 import { glassBorder, makeStyles, radius, spacing, touchTarget, useColors } from '../theme';
 import { Icon, IconTile } from './Icon';
+import type { IconName } from './Icon';
 import { ResizeHandle } from './ResizeHandle';
 
 const THEME_LABEL: Record<ThemePreference, string> = {
@@ -25,7 +26,17 @@ const THEME_OPTIONS = [
 /** Telas dentro de Configurações. */
 type SettingsScreen = 'root' | 'theme' | 'segment' | 'language' | 'market';
 
+/** Atalho no topo da aba Mais (Traduzir, Ditar por voz, Trocar de teclado). */
+export interface MoreAction {
+  key: string;
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+}
+
 interface Props {
+  /** Botões que saíram do menu do teclado (ficam no topo da aba Mais). */
+  actions?: MoreAction[];
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
   seller: SellerProfile;
@@ -40,7 +51,7 @@ interface Props {
  * Aba "Mais" — Configurações (a IA saiu por enquanto: ver IMPLEMENTACOES-FUTURAS.md).
  * Agenda e CRM têm botões próprios no menu do teclado.
  */
-export function MoreTab({ theme, onThemeChange, seller, onProfileChange, onExpandedChange, onCollapse }: Props) {
+export function MoreTab({ actions = [], theme, onThemeChange, seller, onProfileChange, onExpandedChange, onCollapse }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const [selectedSubMenu, setSelectedSubMenu] = useState<MoreSubMenu>(null);
@@ -72,6 +83,23 @@ export function MoreTab({ theme, onThemeChange, seller, onProfileChange, onExpan
   if (!selectedSubMenu) {
     return (
       <ScrollView contentContainerStyle={styles.menuContainer} keyboardShouldPersistTaps="always">
+        {actions.length > 0 && (
+          <View style={styles.actions}>
+            {actions.map(action => (
+              <Pressable
+                key={action.key}
+                testID={`more-btn-${action.key}`}
+                accessibilityRole="button"
+                onPress={action.onPress}
+                style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}>
+                <Icon name={action.icon} size={22} color={colors.primary} />
+                <Text style={styles.actionLabel} numberOfLines={1}>
+                  {action.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
         <Pressable
           testID="more-btn-settings"
           style={styles.menuOption}
@@ -295,6 +323,21 @@ function OptionRow({
 }
 
 const useStyles = makeStyles(colors => ({
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  action: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 64,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.divider,
+  },
+  actionPressed: { opacity: 0.7 },
+  actionLabel: { fontSize: 12, fontWeight: '600', color: colors.text },
   flex: { flex: 1 },
   list: { padding: spacing.sm },
   empty: { color: colors.textMuted, fontSize: 13, textAlign: 'center', marginTop: spacing.xl },

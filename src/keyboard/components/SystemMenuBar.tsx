@@ -4,36 +4,51 @@ import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { LANGUAGES, getTypingLanguage, nextTypingLanguage, onTypingLanguageChange, t } from '../../i18n';
 import type { Lang } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
-import { canTranslate } from '../../native/Translator';
 import type { MainSystemTab, MenuTab } from '../../types';
-import { makeStyles, radius, touchTarget, useColors } from '../theme';
+import { brand, makeStyles, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
-import { KeyconLogo } from './KeyconLogo';
+import { KeyconMark } from './KeyconLogo';
 import { MENU_ANIMATION_MS, MENU_EASING, MenuToggle } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
-import { VoiceTyping } from '../../native/VoiceTyping';
 import { chooseTypingLanguage } from '../keyboardSettings';
 
 const BUTTONS: Record<MenuTab, { label: string; icon: IconName }> = {
   // Locker é marca: o mesmo nome nos 3 idiomas (t() não tem tradução para ele)
-  files: { label: 'Locker', icon: 'galeria' },
-  products: { label: 'Produtos', icon: 'arquivos' },
+  files: { label: 'Locker', icon: 'foto' },
+  products: { label: 'Produtos', icon: 'caixa' },
   shortcuts: { label: 'Atalhos', icon: 'atalhos' },
   agenda: { label: 'Agenda', icon: 'calendario' },
   crm: { label: 'CRM', icon: 'clientes' },
   more: { label: 'Mais', icon: 'mais' },
 };
 
-/** Botão 🌐 (voltar ao teclado do sistema): só no Android. */
-const SHOW_SWITCH = Platform.OS === 'android';
-
 /** Segurar este tempo num botão: o teclado vibra e o botão descola para ser arrastado. */
 const DRAG_HOLD_MS = 1000;
-/** Espaço da barra nas pontas (paddingHorizontal de styles.bar). */
-const BAR_PADDING = 6;
 /** Mexeu o dedo mais que isso antes de segurar: não é toque nem arrasto. */
 const TAP_SLOP = 12;
+
+/** Altura do menu em pé: a pílula (logotipo + abas) e o espaço do tracinho embaixo. */
+const MENU_HEIGHT = 56;
+/** Altura do menu em pé com as abas recolhidas (só o K, o idioma e a setinha). */
+const MENU_HEIGHT_HIDDEN = 42;
+/** Altura da pílula com as abas à vista e recolhidas. */
+const PILL_HEIGHT = 44;
+const PILL_HEIGHT_HIDDEN = 34;
+/** Celular deitado: tudo numa linha baixa. */
+const MENU_HEIGHT_COMPACT = 40;
+/**
+ * Altura do menu antigo (linha do logotipo 34 + abas 48 + borda 1): a altura do teclado
+ * no Android e no iPhone foi calculada com ela. O menu novo é mais baixo, então o teclado
+ * encolhe a diferença (as letras continuam do mesmo tamanho).
+ */
+const BASE_MENU_HEIGHT = 83;
+
+/** Ajuste da altura do teclado (KeyboardBridge.setTopAdjust) para o menu atual. */
+export function menuTopAdjust(hidden: boolean, compact: boolean): number {
+  if (compact) return 0;
+  return (hidden ? MENU_HEIGHT_HIDDEN : MENU_HEIGHT) - BASE_MENU_HEIGHT;
+}
 
 interface Props {
   active: MainSystemTab;
@@ -44,44 +59,31 @@ interface Props {
   onReorder: (order: MenuTab[]) => void;
   /** Nome do catálogo no ramo do usuário ("Imóveis", "Cardápio"...). */
   catalogLabel?: string;
-  /** Tradução simultânea aberta (botão ao lado do ícone do teclado). */
-  translating: boolean;
-  onTranslate: () => void;
-  /** Ditado por voz ligado (botão do microfone, entre Traduzir e o teclado; só no Android). */
-  dictating: boolean;
-  onDictate: () => void;
-  /** Botão 🌐: voltar ao teclado padrão do sistema (pergunta antes). */
-  onSwitchKeyboard: () => void;
-  /** Abas recolhidas pela setinha (antes do logotipo): fica só a linha de cima. */
+  /** Abas recolhidas pela setinha: fica só o K, o idioma e a setinha. */
   menuHidden?: boolean;
-  /** Setinha antes do logotipo (sem ela, as abas ficam sempre à vista). */
+  /** Setinha coral na ponta direita (sem ela, as abas ficam sempre à vista). */
   onToggleMenu?: () => void;
-  /** Altura da linha das abas (a última medida), para animar o recolher. */
-  tabsHeight?: number;
-  /** A linha das abas foi medida (o teclado encolhe essa altura ao recolher). */
-  onTabsHeight?: (height: number) => void;
 }
 
 /**
- * Menu do teclado, SEMPRE VISÍVEL no topo:
- *  - em cima, o logotipo KEYCON (à esquerda) e, à direita, o idioma de digitação
- *    (EN/PT/ES: tocar troca o corretor e as sugestões), o 🌐 (só no Android: voltar ao
- *    teclado do sistema, com pergunta antes), Traduzir (tradução simultânea)
- *    e o ícone de teclado (fixo), que alterna entre o teclado de letras e a
- *    última seção usada;
- *  - embaixo, os botões das seções (Arquivos, Produtos, Atalhos, Agenda, CRM,
- *    Mais), com ícone e texto em cinza como no app; o ativo fica coral.
+ * Menu do teclado, SEMPRE VISÍVEL no topo, numa linha só:
+ *  - uma pílula escura com o K do KEYCON (tocar volta para as letras) e os botões das
+ *    seções (Locker, Produtos, Atalhos, Agenda, CRM, Mais), com ícone e nome; o aberto
+ *    fica coral, com um tracinho coral embaixo. Tocar de novo nele volta para as letras;
+ *  - à direita, o idioma de digitação (🌐 PT ⌄: tocar troca o corretor e as sugestões)
+ *    e a setinha coral, que recolhe as abas.
+ * Traduzir, ditado por voz e "trocar de teclado" ficam na aba Mais.
  *
  * Segurar um botão por 1 segundo: o teclado vibra, o botão descola do fundo
  * e acompanha o dedo; soltar em outra posição muda a ordem (fica salva).
  */
-export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, translating, onTranslate, dictating, onDictate, onSwitchKeyboard, menuHidden = false, onToggleMenu, tabsHeight = 48, onTabsHeight }: Props) => {
+export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onToggleMenu }: Props) => {
   const colors = useColors();
   const styles = useStyles();
-  // Recolher/expandir as abas: a altura delas desliza junto com a do teclado
+  const compact = useCompactKeyboard();
+  // Recolher/expandir as abas: a altura do menu desliza junto com a do teclado
   const tabsAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
   const [tabsMounted, setTabsMounted] = useState(!menuHidden);
-  const [tabsAnimating, setTabsAnimating] = useState(false);
   const firstTabsRun = useRef(true);
   useEffect(() => {
     if (firstTabsRun.current) {
@@ -89,21 +91,16 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
       return;
     }
     setTabsMounted(true);
-    setTabsAnimating(true);
     Animated.timing(tabsAnim, {
       toValue: menuHidden ? 0 : 1,
       duration: MENU_ANIMATION_MS,
       easing: MENU_EASING,
       useNativeDriver: false,
     }).start(({ finished }) => {
-      if (!finished) return;
-      setTabsAnimating(false);
-      if (menuHidden) setTabsMounted(false);
+      if (finished && menuHidden) setTabsMounted(false);
     });
   }, [menuHidden, tabsAnim]);
   const toggle = onToggleMenu ? <MenuToggle hidden={menuHidden} onPress={onToggleMenu} /> : null;
-  const keyboardActive = active === 'keyboard' && !translating;
-  const compact = useCompactKeyboard();
 
   // Ordem na tela: acompanha o dedo enquanto arrasta; salva ao soltar
   const [items, setItems] = useState<MenuTab[]>(order);
@@ -150,8 +147,8 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
   /** Centro do lugar `index` na tela (os botões dividem a barra igualmente). */
   const slotCenter = (index: number) => {
     const { x, width } = bar.current;
-    const slot = (width - BAR_PADDING * 2) / itemsRef.current.length;
-    return x + BAR_PADDING + slot * (index + 0.5);
+    const slot = width / itemsRef.current.length;
+    return x + slot * (index + 0.5);
   };
 
   const endGesture = () => {
@@ -222,151 +219,109 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
       const g = gesture.current;
       const tapped = g && !g.moved && !draggingRef.current && g.timer ? g.key : null;
       endGesture();
-      if (tapped) onChange(tapped);
+      // Tocar de novo na aba aberta volta para as letras
+      if (tapped) onChange(tapped === active ? 'keyboard' : tapped);
     },
     onResponderTerminate: endGesture,
   };
 
-  // Botões da direita (idioma, 🌐, Traduzir, ditado e teclado)
-  const headButtons = (
-    <>
-        {/* Idioma de digitação: tocar troca (o do app, o de venda e o outro) */}
-        <LanguageButton />
-        {/* Voltar ao teclado padrão do sistema (longe das teclas, para não tocar sem querer).
-            Só no Android: no iPhone o 🌐 do próprio sistema já fica embaixo do teclado,
-            e a página de teste (web) não tem outro teclado para trocar */}
-        {SHOW_SWITCH && (
-          <Pressable
-            testID="system-btn-switch"
-            accessibilityRole="button"
-            accessibilityLabel={t('Trocar para o teclado do sistema')}
-            hitSlop={6}
-            onPress={onSwitchKeyboard}
-            style={({ pressed }) => [styles.keyboardBtn, pressed && styles.pressed]}>
-            <Icon name="globo" size={20} color={colors.textMuted} />
-          </Pressable>
-        )}
-        {/* Tradução simultânea: escreve no seu idioma, vai traduzido para a conversa */}
-        {canTranslate && (
-          <Pressable
-            testID="system-btn-translate"
-            accessibilityRole="button"
-            accessibilityLabel={t('Traduzir')}
-            accessibilityState={{ selected: translating }}
-            hitSlop={6}
-            onPress={onTranslate}
-            style={({ pressed }) => [styles.keyboardBtn, pressed && styles.pressed]}>
-            <Icon name="traduzir" size={22} color={translating ? colors.primary : colors.textMuted} />
-          </Pressable>
-        )}
-        {/* Ditado por voz: fala e o texto vai para a conversa (no iPhone, o ditado é o do sistema) */}
-        {VoiceTyping.canDictate && (
-          <Pressable
-            testID="system-btn-dictate"
-            accessibilityRole="button"
-            accessibilityLabel={dictating ? t('Parar ditado') : t('Ditar por voz')}
-            accessibilityState={{ selected: dictating }}
-            hitSlop={6}
-            onPress={onDictate}
-            style={({ pressed }) => [styles.keyboardBtn, pressed && styles.pressed]}>
-            <Icon name="audio" size={21} color={dictating ? colors.primary : colors.textMuted} />
-          </Pressable>
-        )}
+  const tabs = (
+    <View ref={barRef} style={styles.tabs} onLayout={measureBar} {...responder}>
+      {items.map(key => {
+        const btn = BUTTONS[key];
+        const selected = key === active;
+        const lifted = key === dragging;
+        const lit = selected || lifted;
+        const label = key === 'products' && catalogLabel ? catalogLabel : t(btn.label);
+        return (
+          <View
+            key={key}
+            testID={`system-btn-${key}`}
+            accessible
+            accessibilityRole="tab"
+            accessibilityLabel={label}
+            accessibilityHint={t('Segure e arraste para mudar a ordem')}
+            accessibilityState={{ selected }}
+            // Leitor de tela: tocar duas vezes abre a seção
+            accessibilityActions={[{ name: 'activate' }]}
+            onAccessibilityAction={() => onChange(key)}
+            style={[
+              styles.tab,
+              compact && styles.tabCompact,
+              selected && styles.tabActive,
+              lifted && styles.tabLifted,
+              lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
+              pressedKey === key && !dragging && styles.pressed,
+              !!dragging && !lifted && styles.tabWaiting,
+            ]}>
+            <Icon name={btn.icon} size={compact ? 17 : 19} color={lit ? '#FFC4B6' : colors.textSecondary} strokeWidth={1.8} />
+            <Text
+              style={[styles.label, compact && styles.labelCompact, lit && styles.labelActive]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}>
+              {label}
+            </Text>
+            {/* Tracinho coral embaixo da pílula, sob a aba aberta */}
+            {selected && !compact && !dragging && <View pointerEvents="none" style={styles.indicator} />}
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  const height = compact
+    ? MENU_HEIGHT_COMPACT
+    : tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [MENU_HEIGHT_HIDDEN, MENU_HEIGHT] });
+  const pillHeight = compact
+    ? MENU_HEIGHT_COMPACT - 6
+    : tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [PILL_HEIGHT_HIDDEN, PILL_HEIGHT] });
+  const showTabs = tabsMounted || compact;
+
+  return (
+    <Animated.View style={[styles.wrap, { height }]} testID="system-menu-bar">
+      <Animated.View style={[styles.pill, { height: pillHeight }, showTabs ? styles.pillOpen : null]}>
+        {/* O K do KEYCON: tocar volta para as letras */}
         <Pressable
           testID="system-btn-keyboard"
           accessibilityRole="tab"
           accessibilityLabel={t('Teclado')}
-          accessibilityState={{ selected: keyboardActive }}
+          accessibilityState={{ selected: active === 'keyboard' }}
           hitSlop={6}
           onPress={() => onChange('keyboard')}
-          style={({ pressed }) => [styles.keyboardBtn, pressed && styles.pressed]}>
-          <Icon name="teclado" size={22} color={keyboardActive ? colors.primary : colors.textMuted} />
+          style={({ pressed }) => [styles.logo, pressed && styles.pressed]}>
+          <KeyconMark size={compact ? 16 : 19} />
         </Pressable>
-    </>
-  );
-  const tabs = (
-    <View ref={barRef} style={[styles.bar, compact && styles.barCompact]} onLayout={measureBar} {...responder}>
-        {items.map(key => {
-          const btn = BUTTONS[key];
-          const selected = key === active;
-          const lifted = key === dragging;
-          const label = key === 'products' && catalogLabel ? catalogLabel : t(btn.label);
-          return (
-            <View
-              key={key}
-              testID={`system-btn-${key}`}
-              accessible
-              accessibilityRole="tab"
-              accessibilityLabel={label}
-              accessibilityHint={t('Segure e arraste para mudar a ordem')}
-              accessibilityState={{ selected }}
-              // Leitor de tela: tocar duas vezes abre a seção
-              accessibilityActions={[{ name: 'activate' }]}
-              onAccessibilityAction={() => onChange(key)}
-              style={[
-                styles.tab,
-                compact && styles.tabCompact,
-                lifted && styles.tabLifted,
-                lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
-                pressedKey === key && !dragging && styles.pressed,
-                !!dragging && !lifted && styles.tabWaiting,
-              ]}>
-              {/* Igual ao menu do app: cinza; o item ativo fica coral */}
-              <Icon name={btn.icon} size={20} color={selected || lifted ? colors.primary : colors.textMuted} />
-              <Text style={[styles.label, (selected || lifted) && styles.labelActive]} numberOfLines={1}>
-                {label}
-              </Text>
-            </View>
-          );
-        })}
-    </View>
-  );
-
-  // Celular deitado: tudo numa linha só (a setinha, as abas e, à direita, os botões), sem o logotipo
-  if (compact) {
-    return (
-      <View style={[styles.wrap, styles.wrapCompact]} testID="system-menu-bar">
-        {toggle}
-        {menuHidden ? <View style={styles.flex} /> : tabs}
-        {headButtons}
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.wrap} testID="system-menu-bar">
-      <View style={[styles.head, !!toggle && styles.headWithToggle]}>
-        {/* A setinha vem antes do logotipo, longe do idioma (que fica do outro lado) */}
-        {toggle}
-        {dragging ? (
-          <Text style={styles.dragHint} numberOfLines={1}>
-            {t('Arraste para mudar a ordem')}
-          </Text>
-        ) : (
-          <KeyconLogo size={16} />
+        {showTabs && (
+          <Animated.View style={[styles.tabsWrap, !compact && { opacity: tabsAnim }]}>
+            <View style={styles.pillDivider} />
+            {dragging ? (
+              <View style={styles.flex}>
+                <Text style={styles.dragHint} numberOfLines={1}>
+                  {t('Arraste para mudar a ordem')}
+                </Text>
+                {tabs}
+              </View>
+            ) : (
+              tabs
+            )}
+          </Animated.View>
         )}
-        {headButtons}
-      </View>
-      {tabsMounted && (
-        <Animated.View
-          style={
-            tabsAnimating
-              ? {
-                  overflow: 'hidden',
-                  opacity: tabsAnim,
-                  height: tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [0, tabsHeight] }),
-                }
-              : undefined
-          }>
-          <View onLayout={e => onTabsHeight?.(e.nativeEvent.layout.height)}>{tabs}</View>
-        </Animated.View>
-      )}
-    </View>
+      </Animated.View>
+      {!showTabs && <View style={styles.flex} />}
+      <Animated.View style={[styles.side, { height: pillHeight }]}>
+        {/* Idioma de digitação: tocar troca (o do app, o de venda e o outro) */}
+        <LanguageButton />
+        {toggle && <View style={styles.divider} />}
+        {toggle}
+      </Animated.View>
+    </Animated.View>
   );
 });
 
-/** "EN" / "PT" / "ES": o idioma em que o teclado corrige e sugere; tocar passa para o próximo. */
+/** "🌐 PT ⌄": o idioma em que o teclado corrige e sugere; tocar passa para o próximo. */
 function LanguageButton() {
+  const colors = useColors();
   const styles = useStyles();
   const [lang, setLang] = useState<Lang>(getTypingLanguage);
   useEffect(() => onTypingLanguageChange(setLang), []);
@@ -378,96 +333,119 @@ function LanguageButton() {
       accessibilityLabel={t('Idioma de digitação: {lang}. Toque para trocar.', { lang: name })}
       hitSlop={6}
       onPress={() => chooseTypingLanguage(nextTypingLanguage())}
-      style={({ pressed }) => [styles.keyboardBtn, styles.headLeftBtn, pressed && styles.pressed]}>
-      <View style={styles.langChip}>
-        <Text style={styles.langText}>{lang.toUpperCase()}</Text>
-      </View>
+      style={({ pressed }) => [styles.langChip, pressed && styles.pressed]}>
+      <Icon name="globo" size={15} color={colors.textSecondary} strokeWidth={1.7} />
+      <Text style={styles.langText}>{lang.toUpperCase()}</Text>
+      <Icon name="chevronBaixo" size={12} color={colors.textSecondary} strokeWidth={2.2} />
     </Pressable>
   );
 }
 
-const useStyles = makeStyles(colors => ({
-  wrap: {
-    backgroundColor: colors.bg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
-  },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 32,
-    paddingLeft: 12,
-    paddingRight: 6,
-    paddingTop: 2,
-  },
-  /** Com a setinha na frente: ela encosta na borda, como os botões do outro lado. */
-  headWithToggle: { paddingLeft: 2 },
-  flex: { flex: 1 },
-  dragHint: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.primaryText },
-  langChip: {
-    minWidth: 30,
-    height: 20,
-    paddingHorizontal: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: colors.textMuted,
-  },
-  langText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, color: colors.textMuted },
-  /** O logotipo fica à esquerda; Traduzir e Teclado juntos à direita. */
-  headLeftBtn: { marginLeft: 'auto' },
-  keyboardBtn: {
-    width: 44,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.sm,
-  },
-  bar: {
-    flexDirection: 'row',
-    paddingHorizontal: 6,
-    paddingBottom: 4,
-    gap: 4,
-  },
-  tab: {
-    flex: 1,
-    minHeight: touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-  },
-  /** Celular deitado: menu numa linha só, abas com o ícone ao lado do nome. */
-  wrapCompact: { flexDirection: 'row', alignItems: 'center', paddingRight: 4 },
-  barCompact: { flex: 1, paddingBottom: 0, paddingVertical: 2 },
-  tabCompact: { flexDirection: 'row', minHeight: 34, gap: 6, paddingVertical: 2 },
-  /** Botão "descolado": mais alto, com sombra, por cima dos outros e seguindo o dedo. */
-  tabLifted: {
-    zIndex: 10,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-  },
-  /** Os outros botões ficam mais apagados enquanto um é arrastado. */
-  tabWaiting: { opacity: 0.6 },
-  pressed: {
-    opacity: 0.7,
-  },
-  label: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  labelActive: {
-    color: colors.primaryText,
-    fontWeight: '600',
-  },
-}));
+const useStyles = makeStyles(colors => {
+  const dark = colors.scheme === 'dark';
+  return {
+    wrap: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 6,
+      paddingHorizontal: 6,
+      paddingTop: 3,
+      backgroundColor: colors.bg,
+    },
+    flex: { flex: 1 },
+    /** Pílula escura com o K e as abas, com um brilho coral fino na borda. */
+    pill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingLeft: 10,
+      paddingRight: 3,
+      borderRadius: 22,
+      backgroundColor: dark ? 'rgba(30, 32, 39, 0.95)' : colors.surface,
+      borderWidth: 1,
+      borderColor: 'rgba(241, 120, 96, 0.45)',
+      shadowColor: brand.coral,
+      shadowOpacity: dark ? 0.35 : 0.2,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 0 },
+      elevation: 3,
+    },
+    pillOpen: { flex: 1 },
+    logo: { height: '100%', justifyContent: 'center', paddingRight: 2 },
+    tabsWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+    pillDivider: { width: 1, height: 22, marginHorizontal: 6, backgroundColor: dark ? 'rgba(255, 255, 255, 0.14)' : colors.divider },
+    side: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    divider: { width: 1, height: 22, backgroundColor: dark ? 'rgba(255, 255, 255, 0.14)' : colors.divider },
+    dragHint: {
+      position: 'absolute',
+      top: -2,
+      left: 0,
+      right: 0,
+      textAlign: 'center',
+      fontSize: 9,
+      fontWeight: '600',
+      color: colors.primaryText,
+    },
+    tabs: { flex: 1, flexDirection: 'row', alignSelf: 'stretch', paddingVertical: 3, gap: 1 },
+    tab: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 1,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: 'transparent',
+    },
+    /** Celular deitado: abas com o ícone ao lado do nome. */
+    tabCompact: { flexDirection: 'row', gap: 5 },
+    /** Aba aberta: coral, com brilho. */
+    tabActive: {
+      backgroundColor: 'rgba(241, 120, 96, 0.32)',
+      borderColor: 'rgba(241, 120, 96, 0.95)',
+      shadowColor: brand.coral,
+      shadowOpacity: 0.6,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 0 },
+    },
+    /** Botão "descolado": mais alto, com sombra, por cima dos outros e seguindo o dedo. */
+    tabLifted: {
+      zIndex: 10,
+      backgroundColor: colors.surface,
+      borderColor: colors.primary,
+      shadowColor: '#000',
+      shadowOpacity: 0.35,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 8,
+    },
+    /** Os outros botões ficam mais apagados enquanto um é arrastado. */
+    tabWaiting: { opacity: 0.6 },
+    pressed: { opacity: 0.7 },
+    label: { color: colors.textSecondary, fontSize: 10, fontWeight: '500' },
+    labelCompact: { fontSize: 12 },
+    labelActive: { color: dark ? '#FFFFFF' : colors.primaryText, fontWeight: '600' },
+    indicator: {
+      position: 'absolute',
+      bottom: -10,
+      width: 22,
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: brand.coral,
+      shadowColor: brand.coral,
+      shadowOpacity: 0.9,
+      shadowRadius: 4,
+      shadowOffset: { width: 0, height: 0 },
+    },
+    langChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      height: 32,
+      paddingHorizontal: 9,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: dark ? 'rgba(255, 255, 255, 0.22)' : colors.divider,
+      backgroundColor: dark ? 'rgba(30, 32, 39, 0.7)' : colors.surface,
+    },
+    langText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  };
+});
