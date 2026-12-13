@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Platform, Pressable, Text, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { LANGUAGES, getTypingLanguage, nextTypingLanguage, onTypingLanguageChange, t } from '../../i18n';
 import type { Lang } from '../../i18n';
@@ -10,6 +10,7 @@ import { makeStyles, radius, touchTarget, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyconLogo } from './KeyconLogo';
+import { MENU_ANIMATION_MS, MENU_EASING, MenuToggle } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 import { VoiceTyping } from '../../native/VoiceTyping';
 import { chooseTypingLanguage } from '../keyboardSettings';
@@ -51,6 +52,14 @@ interface Props {
   onDictate: () => void;
   /** Botão 🌐: voltar ao teclado padrão do sistema (pergunta antes). */
   onSwitchKeyboard: () => void;
+  /** Abas recolhidas pela setinha (antes do logotipo): fica só a linha de cima. */
+  menuHidden?: boolean;
+  /** Setinha antes do logotipo (sem ela, as abas ficam sempre à vista). */
+  onToggleMenu?: () => void;
+  /** Altura da linha das abas (a última medida), para animar o recolher. */
+  tabsHeight?: number;
+  /** A linha das abas foi medida (o teclado encolhe essa altura ao recolher). */
+  onTabsHeight?: (height: number) => void;
 }
 
 /**
@@ -66,9 +75,33 @@ interface Props {
  * Segurar um botão por 1 segundo: o teclado vibra, o botão descola do fundo
  * e acompanha o dedo; soltar em outra posição muda a ordem (fica salva).
  */
-export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, translating, onTranslate, dictating, onDictate, onSwitchKeyboard }: Props) => {
+export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, translating, onTranslate, dictating, onDictate, onSwitchKeyboard, menuHidden = false, onToggleMenu, tabsHeight = 48, onTabsHeight }: Props) => {
   const colors = useColors();
   const styles = useStyles();
+  // Recolher/expandir as abas: a altura delas desliza junto com a do teclado
+  const tabsAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
+  const [tabsMounted, setTabsMounted] = useState(!menuHidden);
+  const [tabsAnimating, setTabsAnimating] = useState(false);
+  const firstTabsRun = useRef(true);
+  useEffect(() => {
+    if (firstTabsRun.current) {
+      firstTabsRun.current = false;
+      return;
+    }
+    setTabsMounted(true);
+    setTabsAnimating(true);
+    Animated.timing(tabsAnim, {
+      toValue: menuHidden ? 0 : 1,
+      duration: MENU_ANIMATION_MS,
+      easing: MENU_EASING,
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (!finished) return;
+      setTabsAnimating(false);
+      if (menuHidden) setTabsMounted(false);
+    });
+  }, [menuHidden, tabsAnim]);
+  const toggle = onToggleMenu ? <MenuToggle hidden={menuHidden} onPress={onToggleMenu} /> : null;
   const keyboardActive = active === 'keyboard' && !translating;
   const compact = useCompactKeyboard();
 
@@ -289,11 +322,12 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     </View>
   );
 
-  // Celular deitado: tudo numa linha só (as abas e, à direita, os botões), sem o logotipo
+  // Celular deitado: tudo numa linha só (a setinha, as abas e, à direita, os botões), sem o logotipo
   if (compact) {
     return (
       <View style={[styles.wrap, styles.wrapCompact]} testID="system-menu-bar">
-        {tabs}
+        {toggle}
+        {menuHidden ? <View style={styles.flex} /> : tabs}
         {headButtons}
       </View>
     );
@@ -301,7 +335,9 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
 
   return (
     <View style={styles.wrap} testID="system-menu-bar">
-      <View style={styles.head}>
+      <View style={[styles.head, !!toggle && styles.headWithToggle]}>
+        {/* A setinha vem antes do logotipo, longe do idioma (que fica do outro lado) */}
+        {toggle}
         {dragging ? (
           <Text style={styles.dragHint} numberOfLines={1}>
             {t('Arraste para mudar a ordem')}
@@ -311,7 +347,20 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
         )}
         {headButtons}
       </View>
-      {tabs}
+      {tabsMounted && (
+        <Animated.View
+          style={
+            tabsAnimating
+              ? {
+                  overflow: 'hidden',
+                  opacity: tabsAnim,
+                  height: tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [0, tabsHeight] }),
+                }
+              : undefined
+          }>
+          <View onLayout={e => onTabsHeight?.(e.nativeEvent.layout.height)}>{tabs}</View>
+        </Animated.View>
+      )}
     </View>
   );
 });
@@ -352,6 +401,9 @@ const useStyles = makeStyles(colors => ({
     paddingRight: 6,
     paddingTop: 2,
   },
+  /** Com a setinha na frente: ela encosta na borda, como os botões do outro lado. */
+  headWithToggle: { paddingLeft: 2 },
+  flex: { flex: 1 },
   dragHint: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.primaryText },
   langChip: {
     minWidth: 30,
