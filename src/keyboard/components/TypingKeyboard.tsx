@@ -19,6 +19,7 @@ import { createDeleteRepeater } from '../utils/deleteRepeater';
 import { noteTyping } from '../utils/idle';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
+import { KeyFace } from './KeyFace';
 import { LANGUAGES, getTypingLanguage, t, onTypingLanguageChange } from '../../i18n';
 import type { Lang } from '../../i18n';
 import { useLanguage } from '../../i18n/useLanguage';
@@ -1329,14 +1330,8 @@ const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyView
       // O espaço mostra o idioma; o nome da tecla continua "espaço"
       testID={kind === 'space' ? 'key-espaço' : `key-${label}`}
       accessibilityLabel={kind === 'space' ? `${t('espaço')}, ${label}` : label}
-      style={[
-        styles.key,
-        { flex },
-        kind === 'func' && styles.keyFunc,
-        kind === 'enter' && styles.keyEnter,
-        active && styles.keyPressed,
-        blank && styles.keyBlank,
-      ]}>
+      style={[styles.key, styles.keyClear, { flex }, blank && styles.keyBlank]}>
+      <KeyFace kind={kind === 'enter' ? 'enter' : kind === 'func' ? 'func' : 'char'} active={active} radius={radius.key + 2} />
       {blank ? null : kind === 'space' ? (
         <View style={styles.spaceRow}>
           <Icon name="globo" size={Math.round(17 * scale)} color={colors.textSecondary} strokeWidth={1.6} />
@@ -1345,7 +1340,10 @@ const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyView
           </Text>
         </View>
       ) : icon ? (
-        <Icon name={icon} size={Math.round(22 * scale)} color={kind === 'enter' ? colors.onPrimary : colors.text} />
+        // Dentro de uma View: na web o fundo (svg absoluto) passaria por cima do ícone
+        <View>
+          <Icon name={icon} size={Math.round(22 * scale)} color={kind === 'enter' ? colors.onPrimary : colors.text} />
+        </View>
       ) : (
         <Text
           style={[
@@ -1450,14 +1448,12 @@ const PressFeedback = memo(
           return (
             <React.Fragment key={id}>
               <View
-                style={[
-                  styles.key,
-                  styles.feedbackKey,
-                  { left: box.x, top: box.y, width: box.w, height: box.h },
-                  key.kind === 'enter' ? styles.keyEnterPressed : styles.keyPressed,
-                ]}>
+                style={[styles.key, styles.keyClear, styles.feedbackKey, { left: box.x, top: box.y, width: box.w, height: box.h }]}>
+                <KeyFace kind={key.kind === 'enter' ? 'enter' : key.kind === 'func' ? 'func' : 'char'} active radius={radius.key + 2} />
                 {key.icon ? (
-                  <Icon name={key.icon} size={Math.round(22 * scale)} color={key.kind === 'enter' ? colors.onPrimary : colors.text} />
+                  <View>
+                    <Icon name={key.icon} size={Math.round(22 * scale)} color={key.kind === 'enter' ? colors.onPrimary : colors.text} />
+                  </View>
                 ) : (
                   <Text style={[styles.label, sized(20, scale), key.kind === 'space' && [styles.labelSpace, sized(13, scale)]]}>{key.label}</Text>
                 )}
@@ -1540,6 +1536,8 @@ const useStyles = makeStyles(colors => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  /** O fundo é desenhado pelo KeyFace (degradê com borda fina). */
+  keyClear: { backgroundColor: 'transparent' },
   // Modo cursor: a tecla some quase toda, fica só o contorno do teclado
   keyBlank: { opacity: 0.55 },
   keyFunc: {
