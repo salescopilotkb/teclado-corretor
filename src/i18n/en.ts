@@ -1750,4 +1750,7 @@ export const EN: Record<string, string> = {
   "Brilho": "Glow",
   "Idioma de digitação": "Typing language",
   "KEYCON: idioma, tradutor e ditado": "KEYCON: language, translator and voice typing",
+  "No iPhone, toque no microfone embaixo do teclado para ditar.": "On iPhone, tap the microphone below the keyboard to dictate.",
+  "Permita o microfone para este site no navegador.": "Allow the microphone for this site in the browser.",
+  "Sem internet para o ditado.": "No internet for voice typing.",
 };

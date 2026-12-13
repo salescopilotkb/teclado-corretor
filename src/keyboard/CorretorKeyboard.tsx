@@ -628,7 +628,14 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         setTab('keyboard');
         setDictating(true);
       }
-    : undefined;
+    : Platform.OS === 'ios'
+      ? () => {
+          // A Apple não deixa teclados de outras empresas usarem o microfone: o iPhone
+          // tem o ditado dele, no microfone embaixo do teclado
+          setPopupOpen(false);
+          showToast(t('No iPhone, toque no microfone embaixo do teclado para ditar.'), 3500);
+        }
+      : undefined;
   // Menu recolhido: a janela fecha junto
   useEffect(() => {
     if (menuHidden) setPopupOpen(false);
