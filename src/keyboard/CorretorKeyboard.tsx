@@ -36,6 +36,7 @@ import { CompactKeyboardContext, isCompactSize } from './hooks/useCompactKeyboar
 import type { KeyboardSizeState } from './components/ResizeHandle';
 import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
+import { KeyconPopup } from './components/KeyconPopup';
 import { menuTopAdjust, SystemMenuBar } from './components/SystemMenuBar';
 import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
@@ -220,6 +221,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   const [dictating, setDictating] = useState(false);
   /** Tocou no 🌐 do menu: pergunta antes de sair do KEYCON. */
   const [confirmSwitch, setConfirmSwitch] = useState(false);
+  /** Janela do KEYCON aberta (tocar no K do menu). */
+  const [popupOpen, setPopupOpen] = useState(false);
   /** CRM → "Agendar": a agenda abre já com o cliente. */
   const [scheduleFor, setScheduleFor] = useState<CRMLead | null>(null);
   /** "Novo" cliente na Agenda: o CRM abre no cadastro e devolve para a Agenda. */
@@ -583,6 +586,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   // O botão do teclado alterna entre a área de vendas e o teclado de letras (como no simulador).
   // A troca para outro teclado do sistema (Gboard etc.) fica na tecla 🌐.
   const handleTabChange = useCallback((newTab: MainSystemTab) => {
+    setPopupOpen(false);
     setScheduleFor(null);
     setCrmForAgenda(false);
     setConfirmSwitch(false);
@@ -607,23 +611,31 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   // As subtelas de cada seção ficam por cima e voltam antes (cabeçalho, busca, pasta)
   useKeyboardBack(() => handleTabChange('keyboard'), tab !== 'keyboard' && !translating);
 
-  // Traduzir, ditado e trocar de teclado: na aba Mais (o menu novo tem só as seções)
+  // Janela do KEYCON (tocar no K): idioma, tradutor e ditado por voz
+  const openTranslate = canTranslate
+    ? () => {
+        setPopupOpen(false);
+        setDictating(false);
+        setTab('keyboard');
+        setTranslating(true);
+      }
+    : undefined;
+  const openDictate = VoiceTyping.canDictate
+    ? () => {
+        // Ditado: com as letras à vista, como no teclado normal
+        setPopupOpen(false);
+        setTranslating(false);
+        setTab('keyboard');
+        setDictating(true);
+      }
+    : undefined;
+  // Menu recolhido: a janela fecha junto
+  useEffect(() => {
+    if (menuHidden) setPopupOpen(false);
+  }, [menuHidden]);
+
+  // Trocar de teclado: na aba Mais (o menu tem só as seções)
   const moreActions: MoreAction[] = [
-    ...(canTranslate
-      ? [{ key: 'translate', icon: 'traduzir' as const, label: t('Traduzir'), onPress: () => {
-          setDictating(false);
-          setTab('keyboard');
-          setTranslating(true);
-        } }]
-      : []),
-    ...(VoiceTyping.canDictate
-      ? [{ key: 'dictate', icon: 'audio' as const, label: t('Ditar por voz'), onPress: () => {
-          // Ditado: com as letras à vista, como no teclado normal
-          setTranslating(false);
-          setTab('keyboard');
-          setDictating(true);
-        } }]
-      : []),
     ...(Platform.OS === 'android'
       ? [{ key: 'switch', icon: 'globo' as const, label: t('Trocar de teclado'), onPress: () => {
           setTab('keyboard');
@@ -642,6 +654,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       catalogLabel={segment.terms.catalog}
       menuHidden={menuHidden}
       onToggleMenu={KeyboardBridge.canHideMenu ? toggleMenu : undefined}
+      onLogoPress={() => setPopupOpen(o => !o)}
+      logoOpen={popupOpen}
     />
   );
 
@@ -777,6 +791,15 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           </Animated.View>
         )}
       </Animated.View>
+      {/* Janela do KEYCON: por cima de tudo, logo abaixo do menu */}
+      {popupOpen && (
+        <KeyconPopup
+          top={compact ? 44 : 58}
+          onClose={() => setPopupOpen(false)}
+          onTranslate={openTranslate}
+          onDictate={openDictate}
+        />
+      )}
     </View>
     </CompactKeyboardContext.Provider>
     </KeyboardSizeContext.Provider>

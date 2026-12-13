@@ -1748,4 +1748,6 @@ export const ES: Record<string, string> = {
   "Ver o tutorial": "Ver el tutorial",
   "Trocar de teclado": "Cambiar de teclado",
   "Brilho": "Brillo",
+  "Idioma de digitação": "Idioma de escritura",
+  "KEYCON: idioma, tradutor e ditado": "KEYCON: idioma, traductor y dictado",
 };

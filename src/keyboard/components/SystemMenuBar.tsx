@@ -2,8 +2,7 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
-import { LANGUAGES, getTypingLanguage, nextTypingLanguage, onTypingLanguageChange, t } from '../../i18n';
-import type { Lang } from '../../i18n';
+import { t } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { MainSystemTab, MenuTab } from '../../types';
 import { brand, makeStyles, useColors } from '../theme';
@@ -12,7 +11,6 @@ import { Icon } from './Icon';
 import { KeyconLogo, KeyconMark } from './KeyconLogo';
 import { MENU_ANIMATION_MS, MENU_EASING, MenuToggle } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
-import { chooseTypingLanguage } from '../keyboardSettings';
 
 const BUTTONS: Record<MenuTab, { label: string; icon: IconName }> = {
   // Locker é marca: o mesmo nome nos 3 idiomas (t() não tem tradução para ele)
@@ -64,6 +62,10 @@ interface Props {
   menuHidden?: boolean;
   /** Setinha coral na ponta direita (sem ela, as abas ficam sempre à vista). */
   onToggleMenu?: () => void;
+  /** Tocar no K: abre a janela do KEYCON (idioma, tradutor, ditado). Sem ela, volta às letras. */
+  onLogoPress?: () => void;
+  /** A janela do KEYCON está aberta. */
+  logoOpen?: boolean;
 }
 
 /**
@@ -71,14 +73,14 @@ interface Props {
  *  - uma pílula escura com o K do KEYCON (tocar volta para as letras) e os botões das
  *    seções (Locker, Produtos, Atalhos, Agenda, CRM, Mais), com ícone e nome; o aberto
  *    fica coral, com um tracinho coral embaixo. Tocar de novo nele volta para as letras;
- *  - à direita, o idioma de digitação (🌐 PT ⌄: tocar troca o corretor e as sugestões)
- *    e a setinha coral, que recolhe as abas.
- * Traduzir, ditado por voz e "trocar de teclado" ficam na aba Mais.
+ *  - à direita, a setinha coral, que recolhe as abas.
+ * Tocar no K abre a janela do KEYCON: idioma de digitação, tradutor e ditado por voz.
+ * "Trocar de teclado" fica na aba Mais.
  *
  * Segurar um botão por 1 segundo: o teclado vibra, o botão descola do fundo
  * e acompanha o dedo; soltar em outra posição muda a ordem (fica salva).
  */
-export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onToggleMenu }: Props) => {
+export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onToggleMenu, onLogoPress, logoOpen }: Props) => {
   const colors = useColors();
   const styles = useStyles();
   const compact = useCompactKeyboard();
@@ -297,17 +299,17 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
       {notch ? (
         <MenuNotch width={width} onPress={onToggleMenu!} />
       ) : (
-      /* Uma pílula só: o vidro com o K e as abas, e na ponta o idioma e a setinha */
+      /* Uma pílula só: o vidro com o K e as abas, e na ponta a setinha */
       <Animated.View style={[styles.outer, { height: pillHeight }]}>
         <View style={[styles.pill, showTabs ? styles.pillOpen : null]}>
-          {/* O K do KEYCON: tocar volta para as letras */}
+          {/* O K do KEYCON: abre a janela com o idioma, o tradutor e o ditado */}
           <Pressable
             testID="system-btn-keyboard"
-            accessibilityRole="tab"
-            accessibilityLabel={t('Teclado')}
-            accessibilityState={{ selected: active === 'keyboard' }}
+            accessibilityRole="button"
+            accessibilityLabel={t('KEYCON: idioma, tradutor e ditado')}
+            accessibilityState={{ expanded: !!logoOpen }}
             hitSlop={6}
-            onPress={() => onChange('keyboard')}
+            onPress={() => (onLogoPress ? onLogoPress() : onChange('keyboard'))}
             style={({ pressed }) => [styles.logo, pressed && styles.pressed]}>
             {wide ? <KeyconLogo size={compact ? 15 : 18} /> : <KeyconMark size={compact ? 16 : 19} />}
           </Pressable>
@@ -328,12 +330,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
           )}
         </View>
         {!showTabs && <View style={styles.flex} />}
-        <View style={styles.side}>
-          {/* Idioma de digitação: tocar troca (o do app, o de venda e o outro) */}
-          <LanguageButton />
-          {toggle && <View style={styles.divider} />}
-          {toggle}
-        </View>
+        {toggle && <View style={styles.side}>{toggle}</View>}
       </Animated.View>
       )}
     </Animated.View>
@@ -428,28 +425,6 @@ const MenuNotch = memo(({ width, onPress }: { width: number; onPress: () => void
     </View>
   );
 });
-
-/** "🌐 PT ⌄": o idioma em que o teclado corrige e sugere; tocar passa para o próximo. */
-function LanguageButton() {
-  const colors = useColors();
-  const styles = useStyles();
-  const [lang, setLang] = useState<Lang>(getTypingLanguage);
-  useEffect(() => onTypingLanguageChange(setLang), []);
-  const name = LANGUAGES.find(l => l.id === lang)?.label ?? lang;
-  return (
-    <Pressable
-      testID="system-btn-language"
-      accessibilityRole="button"
-      accessibilityLabel={t('Idioma de digitação: {lang}. Toque para trocar.', { lang: name })}
-      hitSlop={6}
-      onPress={() => chooseTypingLanguage(nextTypingLanguage())}
-      style={({ pressed }) => [styles.langChip, pressed && styles.pressed]}>
-      <Icon name="globo" size={15} color={colors.text} strokeWidth={1.7} />
-      <Text style={styles.langText}>{lang.toUpperCase()}</Text>
-      <Icon name="chevronBaixo" size={12} color={colors.text} strokeWidth={2.2} />
-    </Pressable>
-  );
-}
 
 const useStyles = makeStyles(colors => {
   const dark = colors.scheme === 'dark';
@@ -557,17 +532,5 @@ const useStyles = makeStyles(colors => {
       shadowRadius: 4,
       shadowOffset: { width: 0, height: 0 },
     },
-    langChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      height: 30,
-      paddingHorizontal: 8,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: dark ? 'rgba(255, 255, 255, 0.22)' : colors.divider,
-      backgroundColor: 'transparent',
-    },
-    langText: { fontSize: 13, fontWeight: '600', color: colors.text },
   };
 });
