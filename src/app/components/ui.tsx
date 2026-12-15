@@ -22,11 +22,14 @@ const GLASS_RADIUS = 24;
 /** Reflexo dos botões coral (o mesmo do teclado). */
 export { CoralSheen };
 
-/** Página rolável com a margem padrão. */
-export function Page({ children }: { children: ReactNode }) {
+/**
+ * Página rolável com a margem padrão. `scrollEnabled={false}` trava a rolagem (enquanto
+ * a pessoa arrasta um item para mudar a ordem, a página não pode rolar junto).
+ */
+export function Page({ children, scrollEnabled = true }: { children: ReactNode; scrollEnabled?: boolean }) {
   const styles = useStyles();
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled" scrollEnabled={scrollEnabled}>
       {children}
     </ScrollView>
   );

@@ -6,6 +6,10 @@
  *
  * Sem Alert (o teclado não pode abrir janelas): a confirmação de excluir
  * aparece na própria tela.
+ *
+ * Vários de uma vez: segurar uma miniatura entra na seleção; os toques seguintes marcam
+ * e desmarcam, e "Enviar" manda todos juntos para o cliente (no Android, um
+ * compartilhamento só com todos os arquivos; no iPhone, copia todos ou abre o app).
  */
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -163,6 +167,13 @@ export function FilesTab({ files, onSendImage, onShare, onInsert, onExpandedChan
   const send = (file: SavedFile) => {
     if (file.type === 'image') onSendImage(file.url, file.title);
     else onShare([file.url], fileLink(file));
+  };
+
+  /** Vários arquivos juntos (seleção): um envio só; se falhar, entram os links. */
+  const sendMany = (list: SavedFile[]) => {
+    if (!list.length) return;
+    if (list.length === 1) send(list[0]);
+    else onShare(list.map(f => f.url), list.map(fileLink).join('\n'));
   };
 
   if (screen.name === 'name') {
@@ -404,6 +415,7 @@ export function FilesTab({ files, onSendImage, onShare, onInsert, onExpandedChan
       onUp={() => setFolderId(folder?.parentId ?? null)}
       onOpenFile={id => setScreen({ name: 'file', id })}
       onUseFile={send}
+      onSendMany={sendMany}
       onUseFileLink={file => onInsert(fileLink(file))}
       onAdd={() => setScreen({ name: 'add' })}
       onNewFolder={() => {
@@ -431,6 +443,7 @@ function Browser({
   onUp,
   onOpenFile,
   onUseFile,
+  onSendMany,
   onUseFileLink,
   onAdd,
   onNewFolder,
@@ -449,6 +462,8 @@ function Browser({
   onUp: () => void;
   onOpenFile: (id: string) => void;
   onUseFile: (file: SavedFile) => void;
+  /** Envia os arquivos selecionados de uma vez. */
+  onSendMany: (files: SavedFile[]) => void;
   onUseFileLink: (file: SavedFile) => void;
   onAdd: () => void;
   onNewFolder: () => void;
@@ -463,6 +478,21 @@ function Browser({
   const items = filesIn(files, folderId);
   const path = folderPath(files, folderId);
   const current = path[path.length - 1];
+
+  // Seleção de vários arquivos (null = fora da seleção). Trocar de pasta desfaz.
+  const [selected, setSelected] = useState<string[] | null>(null);
+  useEffect(() => setSelected(null), [folderId]);
+  const selecting = selected !== null;
+  // Arquivo apagado ou movido no meio da seleção: sai da lista
+  const chosen = selected ? items.filter(f => selected.includes(f.id)) : [];
+  const toggle = (id: string) =>
+    setSelected(list => {
+      const now = list ?? [];
+      const next = now.includes(id) ? now.filter(x => x !== id) : [...now, id];
+      return next.length ? next : null;
+    });
+  // Com a seleção aberta, o "voltar" do celular só desfaz a seleção
+  useKeyboardBack(() => setSelected(null), selecting);
 
   return (
     <View style={styles.flex} testID="files-tab">
@@ -504,7 +534,43 @@ function Browser({
           <BarButton testID="files-add" icon="adicionar" label={t('Novo arquivo')} primary showLabel onPress={onAdd} disabled={!!uploader.uploading} />
         )}
       </View>
-      <SearchLauncher testID="files-search-open" placeholder={t('Buscar pastas e arquivos')} onPress={onSearch} />
+      {selecting ? (
+        <View style={styles.selectBar} testID="files-select-bar">
+          <Pressable
+            testID="files-select-cancel"
+            accessibilityRole="button"
+            accessibilityLabel={t('Cancelar seleção')}
+            hitSlop={8}
+            onPress={() => setSelected(null)}
+            style={({ pressed }) => [styles.selectClose, pressed && styles.pressed]}>
+            <Icon name="fechar" size={16} color={colors.text} />
+          </Pressable>
+          <Text style={styles.selectCount} numberOfLines={1}>
+            {chosen.length === 1 ? t('1 selecionado') : t('{n} selecionados', { n: chosen.length })}
+          </Text>
+          {chosen.length < items.length ? (
+            <Pressable
+              testID="files-select-all"
+              accessibilityRole="button"
+              hitSlop={6}
+              onPress={() => setSelected(items.map(f => f.id))}
+              style={({ pressed }) => [styles.selectAll, pressed && styles.pressed]}>
+              <Text style={styles.selectAllText}>{t('Todos')}</Text>
+            </Pressable>
+          ) : null}
+          <UseButton
+            testID="files-select-send"
+            label={t('Enviar ({n})', { n: chosen.length })}
+            onPress={() => {
+              const list = chosen;
+              setSelected(null);
+              onSendMany(list);
+            }}
+          />
+        </View>
+      ) : (
+        <SearchLauncher testID="files-search-open" placeholder={t('Buscar pastas e arquivos')} onPress={onSearch} />
+      )}
 
       {(uploader.uploading || uploader.error) && (
         <View style={styles.status}>
@@ -525,13 +591,19 @@ function Browser({
           />
         ))}
 
+        {items.length > 1 && !selecting ? (
+          <Text style={styles.selectHint}>{t('Segure um arquivo para escolher vários e enviar juntos.')}</Text>
+        ) : null}
         {items.length > 0 && (
           <View style={styles.grid}>
             {items.map(file => (
               <Thumb
                 key={file.id}
                 file={file}
-                onPress={() => onOpenFile(file.id)}
+                selecting={selecting}
+                selected={!!selected?.includes(file.id)}
+                onPress={() => (selecting ? toggle(file.id) : onOpenFile(file.id))}
+                onSelect={() => toggle(file.id)}
                 onUse={() => onUseFile(file)}
                 onUseLink={() => onUseFileLink(file)}
               />
@@ -619,17 +691,40 @@ function FolderLinkNotice({
   );
 }
 
-/** Miniatura: a foto em si; vídeo = ícone e duração. Embaixo, "Usar" envia direto. */
-function Thumb({ file, onPress, onUse, onUseLink }: { file: SavedFile; onPress: () => void; onUse: () => void; onUseLink: () => void }) {
+/**
+ * Miniatura: a foto em si; vídeo = ícone e duração. Embaixo, "Usar" envia direto.
+ * Segurar entra na seleção (vários de uma vez); selecionada, ganha o contorno e o check.
+ */
+function Thumb({
+  file,
+  selecting,
+  selected,
+  onPress,
+  onSelect,
+  onUse,
+  onUseLink,
+}: {
+  file: SavedFile;
+  selecting: boolean;
+  selected: boolean;
+  onPress: () => void;
+  onSelect: () => void;
+  onUse: () => void;
+  onUseLink: () => void;
+}) {
   const colors = useColors();
   const styles = useStyles();
   return (
     <View style={styles.thumbCell}>
       <Pressable
         testID={`file-${file.id}`}
-        accessibilityRole="button"
+        accessibilityRole={selecting ? 'checkbox' : 'button'}
         accessibilityLabel={file.title}
+        accessibilityState={selecting ? { checked: selected } : undefined}
+        accessibilityHint={selecting ? undefined : t('Segure para escolher vários')}
         onPress={onPress}
+        onLongPress={selecting ? undefined : onSelect}
+        delayLongPress={350}
         style={({ pressed }) => [styles.thumb, pressed && styles.pressed]}>
         {file.type === 'image' ? (
           <Image source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
@@ -644,8 +739,15 @@ function Thumb({ file, onPress, onUse, onUseLink }: { file: SavedFile; onPress: 
         <Text style={styles.thumbTitle} numberOfLines={1}>
           {file.title}
         </Text>
+        {selecting ? (
+          <View pointerEvents="none" style={[styles.thumbSelectRing, selected && styles.thumbSelectRingOn]}>
+            <View style={[styles.thumbCheck, selected && styles.thumbCheckOn]}>
+              {selected ? <Icon name="check" size={13} color="#FFFFFF" strokeWidth={2.6} /> : null}
+            </View>
+          </View>
+        ) : null}
       </Pressable>
-      <UseButton testID={`use-file-${file.id}`} compact onPress={onUse} onLongPress={onUseLink} />
+      {selecting ? null : <UseButton testID={`use-file-${file.id}`} compact onPress={onUse} onLongPress={onUseLink} />}
     </View>
   );
 }
@@ -952,6 +1054,49 @@ const useStyles = makeStyles(colors => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   thumbCell: { width: THUMB, gap: 4 },
   thumb: { width: THUMB, gap: 3 },
+  /** Seleção: contorno sobre a miniatura e o círculo do check no canto. */
+  thumbSelectRing: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: THUMB,
+    height: THUMB,
+    borderRadius: radius.sm,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(0, 0, 0, 0.12)',
+  },
+  thumbSelectRingOn: { borderColor: colors.primary, backgroundColor: 'rgba(233, 104, 78, 0.18)' },
+  thumbCheck: {
+    position: 'absolute',
+    right: 5,
+    top: 5,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumbCheckOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  selectBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    marginHorizontal: spacing.sm,
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceAlt,
+  },
+  selectClose: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  selectCount: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
+  selectAll: { paddingHorizontal: spacing.sm, paddingVertical: 6 },
+  selectAllText: { fontSize: 13, fontWeight: '600', color: colors.primaryText },
+  selectHint: { fontSize: 12, color: colors.textMuted, marginBottom: spacing.xs },
   thumbImage: { width: THUMB, height: THUMB, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
   thumbVideo: {
     width: THUMB,

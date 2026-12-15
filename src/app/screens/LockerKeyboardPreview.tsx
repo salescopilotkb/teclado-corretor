@@ -1,10 +1,9 @@
 /**
  * Prévia do teclado: como o Locker aparece no teclado e em que ordem. A pessoa
- * organiza aqui (setas ↑ ↓), tira itens do teclado e traz de volta. O mesmo vale
- * para o teclado e para o Locker web, sincronizado pela nuvem.
- *
- * No app as setas organizam (confiáveis no toque e acessíveis); no Locker web dá
- * para arrastar com o mouse.
+ * organiza aqui arrastando com o dedo (pelas listrinhas, para cima e para baixo), tira
+ * itens do teclado e traz de volta. O mesmo vale para o teclado e para o Locker web,
+ * sincronizado pela nuvem. Pastas e arquivos têm cada um a sua ordem (as pastas vêm
+ * primeiro, como no teclado).
  */
 import React, { useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
@@ -16,6 +15,7 @@ import type { IconName } from '../../keyboard/components/Icon';
 import { brand, makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
 import type { FileFolder, FilesData, SavedFile } from '../../types';
 import { Card, CardText, CardTitle, Page, SubHeader } from '../components/ui';
+import { DragList } from '../components/DragList';
 
 /** Botões do menu do teclado, só para a moldura parecer o teclado de verdade. */
 const MENU: Array<{ icon: IconName; label: string; active?: boolean }> = [
@@ -30,6 +30,8 @@ export function LockerKeyboardPreview({ data, onBack, onChanged }: { data: Files
   const styles = useStyles();
   /** Pasta aberta na prévia (null = início do Locker no teclado). */
   const [level, setLevel] = useState<string | null>(null);
+  /** Arrastando um item: a página para de rolar. */
+  const [dragging, setDragging] = useState(false);
 
   const view = keyboardView(data);
   // A pasta aberta saiu do teclado (ou foi apagada): volta ao início
@@ -42,12 +44,8 @@ export function LockerKeyboardPreview({ data, onBack, onChanged }: { data: Files
   const hiddenFolders = subfolders(data, at).filter(f => f.inKeyboard === false);
   const hiddenFiles = filesIn(data, at).filter(f => f.inKeyboard === false);
 
-  /** Troca de lugar com o vizinho e grava as posições novas do nível. */
-  function move<T extends FileFolder | SavedFile>(list: T[], index: number, delta: number, save: (item: T) => void) {
-    const to = index + delta;
-    if (to < 0 || to >= list.length) return;
-    const ordered = [...list];
-    [ordered[index], ordered[to]] = [ordered[to], ordered[index]];
+  /** Grava as posições novas do nível (depois de arrastar). */
+  function reorder<T extends FileFolder | SavedFile>(ordered: T[], save: (item: T) => void) {
     withPositions(ordered).forEach(save);
     onChanged();
   }
@@ -61,7 +59,7 @@ export function LockerKeyboardPreview({ data, onBack, onChanged }: { data: Files
   };
 
   return (
-    <Page>
+    <Page scrollEnabled={!dragging}>
       <SubHeader title={t('Organizar o teclado')} subtitle={t('Como o Locker aparece no teclado')} onBack={onBack} />
 
       {/* Moldura do teclado: menu de cima + a aba Locker como ela fica */}
@@ -90,37 +88,47 @@ export function LockerKeyboardPreview({ data, onBack, onChanged }: { data: Files
         </View>
 
         {!folders.length && !files.length ? <Text style={styles.empty}>{t('Nada aqui no teclado.')}</Text> : null}
-        {folders.map((f, i) => (
-          <PreviewRow
-            key={f.id}
-            testID={`preview-folder-${f.id}`}
-            icon="pasta"
-            title={f.name}
-            canUp={i > 0}
-            canDown={i < folders.length - 1}
-            onOpen={() => setLevel(f.id)}
-            onUp={() => move(folders, i, -1, lockerSaveFolder)}
-            onDown={() => move(folders, i, 1, lockerSaveFolder)}
-            onHide={() => setFolderShown(f, false)}
-          />
-        ))}
-        {files.map((f, i) => (
-          <PreviewRow
-            key={f.id}
-            testID={`preview-file-${f.id}`}
-            image={f.type === 'image' ? f.url : undefined}
-            icon={fileIcon(f.type)}
-            title={f.title}
-            canUp={i > 0}
-            canDown={i < files.length - 1}
-            onUp={() => move(files, i, -1, lockerSaveFile)}
-            onDown={() => move(files, i, 1, lockerSaveFile)}
-            onHide={() => setFileShown(f, false)}
-          />
-        ))}
+        <DragList
+          testID="preview-folders"
+          items={folders}
+          keyOf={f => f.id}
+          onDragChange={setDragging}
+          handleColor="#B9BFCC"
+          onReorder={list => reorder(list, lockerSaveFolder)}
+          renderItem={(f, { handle, dragging: lifted }) => (
+            <PreviewRow
+              testID={`preview-folder-${f.id}`}
+              icon="pasta"
+              title={f.name}
+              lifted={lifted}
+              handle={handle}
+              onOpen={() => setLevel(f.id)}
+              onHide={() => setFolderShown(f, false)}
+            />
+          )}
+        />
+        <DragList
+          testID="preview-files"
+          items={files}
+          keyOf={f => f.id}
+          onDragChange={setDragging}
+          handleColor="#B9BFCC"
+          onReorder={list => reorder(list, lockerSaveFile)}
+          renderItem={(f, { handle, dragging: lifted }) => (
+            <PreviewRow
+              testID={`preview-file-${f.id}`}
+              image={f.type === 'image' ? f.url : undefined}
+              icon={fileIcon(f.type)}
+              title={f.title}
+              lifted={lifted}
+              handle={handle}
+              onHide={() => setFileShown(f, false)}
+            />
+          )}
+        />
       </View>
 
-      <CardText>{t('Toque numa pasta para organizar o que tem dentro. As setas mudam a ordem; o X tira do teclado (continua no Locker).')}</CardText>
+      <CardText>{t('Toque numa pasta para organizar o que tem dentro. Arraste pelas listrinhas para mudar a ordem; o X tira do teclado (continua no Locker).')}</CardText>
 
       {hiddenFolders.length || hiddenFiles.length ? (
         <Card>
@@ -139,45 +147,37 @@ export function LockerKeyboardPreview({ data, onBack, onChanged }: { data: Files
   );
 }
 
-/** Uma linha da prévia: como no teclado, com ↑ ↓ e o X para tirar. */
+/** Uma linha da prévia: como no teclado, com o pegador (arrastar) e o X para tirar. */
 function PreviewRow({
   icon,
   image,
   title,
-  canUp,
-  canDown,
+  lifted,
+  handle,
   onOpen,
-  onUp,
-  onDown,
   onHide,
   testID,
 }: {
   icon: IconName;
   image?: string;
   title: string;
-  canUp: boolean;
-  canDown: boolean;
+  /** Sendo arrastada: destaque coral. */
+  lifted: boolean;
+  handle: React.ReactNode;
   onOpen?: () => void;
-  onUp: () => void;
-  onDown: () => void;
   onHide: () => void;
   testID?: string;
 }) {
   const styles = useStyles();
   return (
-    <View style={styles.row} testID={testID}>
+    <View style={[styles.row, lifted && styles.rowLifted]} testID={testID}>
+      {handle}
       <Pressable style={styles.rowMain} disabled={!onOpen} onPress={onOpen} accessibilityRole={onOpen ? 'button' : undefined}>
         {image ? <Image source={{ uri: image }} style={styles.rowThumb} /> : <Icon name={icon} size={20} color="#FFB4A3" />}
         <Text style={styles.rowTitle} numberOfLines={1}>
           {title}
         </Text>
         {onOpen ? <Icon name="avancar" size={16} color="#8C93A1" /> : null}
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('Subir')} hitSlop={4} disabled={!canUp} style={[styles.arrow, !canUp && styles.off]} onPress={onUp}>
-        <Text style={styles.arrowText}>↑</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('Descer')} hitSlop={4} disabled={!canDown} style={[styles.arrow, !canDown && styles.off]} onPress={onDown}>
-        <Text style={styles.arrowText}>↓</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t('Tirar do teclado')} hitSlop={4} style={styles.arrow} onPress={onHide}>
         <Icon name="fechar" size={14} color="#B9BFCC" />
@@ -233,12 +233,11 @@ const useStyles = makeStyles(colors => ({
     borderRadius: radius.md,
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingHorizontal: spacing.sm },
+  rowLifted: { backgroundColor: '#3A3330', borderWidth: 1, borderColor: brand.coral },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingRight: spacing.sm },
   rowThumb: { width: 30, height: 30, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.1)' },
   rowTitle: { flex: 1, fontSize: 14, color: '#F5F6F8' },
   arrow: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
-  arrowText: { fontSize: 16, fontWeight: '700', color: '#F5F6F8' },
-  off: { opacity: 0.3 },
   hiddenRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   hiddenTitle: { flex: 1, fontSize: 14, color: colors.textSecondary },
   showBtn: {

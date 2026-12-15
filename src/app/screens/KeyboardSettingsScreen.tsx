@@ -6,7 +6,8 @@
  *    cresce junto (mais fácil para quem enxerga ou acerta menos as teclas).
  *  - Vibração e som ao tocar (desligados por padrão).
  *  - Idiomas que o botão de idioma do teclado alterna.
- *  - Ordem das abas do menu do teclado (também dá para arrastar no próprio teclado).
+ *  - Ordem das abas do menu do teclado: uma prévia do teclado onde a pessoa arrasta os
+ *    ícones para o lado (também dá para arrastar no próprio teclado).
  *  - Prévia do que foi copiado (Android), assinatura e tom de pele dos emojis.
  *  - Meu dicionário: as palavras que a pessoa marcou como certas (ou que o teclado
  *    aprendeu de tanto ela usar) e que não estão no dicionário do idioma. Dá para
@@ -28,8 +29,9 @@ import { isDictionaryWord } from '../../keyboard/typing/lexicon';
 import { forgetEmail, savedEmails } from '../../keyboard/typing/emailMemory';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { Repo } from '../../storage/storage';
-import type { MenuTab } from '../../types';
 import { Button, Card, CardText, CardTitle, Page, SubHeader } from '../components/ui';
+import { MenuOrderPreview } from '../components/MenuOrderPreview';
+import { getSegment } from '../../segments/segments';
 
 const ALL_LANGS = LANGUAGES.map(l => l.id) as Lang[];
 
@@ -55,15 +57,6 @@ const VIBRATION_LABELS: Record<Vibration, string> = {
   medium: 'Média',
   strong: 'Forte',
 };
-const MENU_LABELS: Record<MenuTab, string> = {
-  files: 'Locker',
-  products: 'Produtos',
-  shortcuts: 'Atalhos',
-  agenda: 'Agenda',
-  crm: 'CRM',
-  more: 'Mais',
-};
-
 /** Um liga/desliga com título e explicação. */
 function SwitchRow({
   title,
@@ -198,20 +191,15 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
     setLangs(ALL_LANGS.filter(l => next.includes(l)));
   };
 
-  const moveTab = (index: number, delta: number) => {
-    const to = index + delta;
-    if (to < 0 || to >= menuOrder.length) return;
-    const next = [...menuOrder];
-    [next[index], next[to]] = [next[to], next[index]];
-    setMenuOrder(next);
-  };
+  /** Arrastando uma aba na prévia: a página não rola. */
+  const [dragging, setDragging] = useState(false);
 
   // Prévia: três teclas do tamanho escolhido
   const previewHeight = 42 + KS.keyHeightExtra(keySize);
   const previewFont = Math.round(20 * KS.keyFontScale());
 
   return (
-    <Page>
+    <Page scrollEnabled={!dragging}>
       <SubHeader title={t('Configurações do teclado')} onBack={onBack} />
 
       <Card>
@@ -318,30 +306,13 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
 
       <Card>
         <CardTitle>{t('Ordem das abas do menu')}</CardTitle>
-        <CardText>{t('Use as setas para mudar a ordem. No teclado, também dá para segurar uma aba e arrastar.')}</CardText>
-        {menuOrder.map((tab, i) => (
-          <View key={tab} style={styles.orderRow}>
-            <Text style={styles.orderText}>{tab === 'files' ? 'Locker' : t(MENU_LABELS[tab])}</Text>
-            <Pressable
-              testID={`kbset-up-${tab}`}
-              accessibilityRole="button"
-              accessibilityLabel={t('Subir {name}', { name: t(MENU_LABELS[tab]) })}
-              disabled={i === 0}
-              onPress={() => moveTab(i, -1)}
-              style={[styles.orderBtn, i === 0 && styles.disabled]}>
-              <Text style={styles.orderArrow}>↑</Text>
-            </Pressable>
-            <Pressable
-              testID={`kbset-down-${tab}`}
-              accessibilityRole="button"
-              accessibilityLabel={t('Descer {name}', { name: t(MENU_LABELS[tab]) })}
-              disabled={i === menuOrder.length - 1}
-              onPress={() => moveTab(i, 1)}
-              style={[styles.orderBtn, i === menuOrder.length - 1 && styles.disabled]}>
-              <Text style={styles.orderArrow}>↓</Text>
-            </Pressable>
-          </View>
-        ))}
+        <CardText>{t('Arraste um ícone para o lado e solte no lugar que quiser. O teclado fica nesta ordem na hora. No teclado, também dá para segurar uma aba e arrastar.')}</CardText>
+        <MenuOrderPreview
+          order={menuOrder}
+          onChange={setMenuOrder}
+          catalogLabel={getSegment(Repo.getSegment()).terms.catalog}
+          onDragChange={setDragging}
+        />
       </Card>
 
       {Platform.OS === 'android' ? (
@@ -505,18 +476,6 @@ const useStyles = makeStyles(colors => ({
     justifyContent: 'center',
   },
   previewLabel: { color: colors.text },
-  orderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
-  orderText: { flex: 1, fontSize: 15, color: colors.text },
-  orderBtn: {
-    width: touchTarget,
-    height: touchTarget,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orderArrow: { fontSize: 18, color: colors.text, fontWeight: '600' },
-  disabled: { opacity: 0.35 },
   tones: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   tone: {
     width: touchTarget,

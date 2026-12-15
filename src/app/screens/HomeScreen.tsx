@@ -1,7 +1,7 @@
 /**
  * Início — cabeçalho (no App.tsx: logotipo, sino dos avisos e foto), saudação, o card do
  * teclado KEYCON (ativo ou não, e "Gerenciar teclado"), os atalhos para as seções em
- * cards (3 por linha) e o card "Organização do Teclado". O sino abre os avisos (os
+ * cards (3 por linha) e o card "Seu Locker". O sino abre os avisos (os
  * primeiros passos que faltam e o tutorial).
  */
 import { t } from '../../i18n';
@@ -19,7 +19,7 @@ import type { OnboardingStep, StepTarget } from '../onboarding/steps';
 import { isKeyboardReadyNow, KeyboardSetupScreen, KeyboardTestScreen, useKeyboardStatus } from './KeyboardSetupScreen';
 import { ShortcutsManagerScreen } from './ShortcutsManagerScreen';
 import { OverLimitBanner } from '../components/OverLimitBanner';
-import { CoralTile, KeycapsArt, PhoneMenuArt } from '../components/HomeArt';
+import { CoralTile, KeycapsArt, LockerArt } from '../components/HomeArt';
 import { GlowCard } from '../components/GlowCard';
 import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 
@@ -79,11 +79,14 @@ export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root' }: P
   const keyboardReady = keyboard.selected === true || (keyboard.selected === null && steps[0].done);
   const open = (id: HomeAppId | 'audios') => {
     if (id === 'shortcuts' || id === 'audios') setSection(id);
-    else if (id === 'keyboard') setSection(keyboardReady ? 'test' : 'install');
-    else onOpenApp(id);
+    // Teclado ativo: "Gerenciar teclado" leva às configurações do teclado; inativo, a ativar
+    else if (id === 'keyboard') {
+      if (keyboardReady) onNavigate('keyboard-settings');
+      else setSection('install');
+    } else onOpenApp(id);
   };
 
-  return <HomeRoot keyboardReady={keyboardReady} onOpen={open} onOrganize={() => onNavigate('keyboard-settings')} />;
+  return <HomeRoot keyboardReady={keyboardReady} onOpen={open} onOpenLocker={() => onOpenApp('files')} />;
 }
 
 interface Shortcut {
@@ -96,10 +99,11 @@ interface Shortcut {
 interface RootProps {
   keyboardReady: boolean;
   onOpen: (id: HomeAppId | 'audios') => void;
-  onOrganize: () => void;
+  /** Abre o Locker do app (aba Locker). */
+  onOpenLocker: () => void;
 }
 
-function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
+function HomeRoot({ keyboardReady, onOpen, onOpenLocker }: RootProps) {
   const colors = useColors();
   const styles = useStyles();
   const seller = Repo.getSeller();
@@ -138,7 +142,7 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
       {/* Passou do limite do plano: faltam X dias para escolher o que manter */}
       <OverLimitBanner />
 
-      {/* Card do teclado: ativo (verde) ou ainda não; tocar leva a instalar ou testar */}
+      {/* Card do teclado: ativo (verde) ou ainda não; ativo leva às configurações do teclado, inativo a ativar */}
       <GlowCard
         variant="coral"
         radius={20}
@@ -205,23 +209,23 @@ function HomeRoot({ keyboardReady, onOpen, onOrganize }: RootProps) {
         ))}
       </View>
 
-      {/* Organização do teclado: a ordem das abas do menu (Ajustes › Teclado) */}
+      {/* Seu Locker: fotos, vídeos e arquivos para mandar pelo teclado (abre o Locker do app) */}
       <GlowCard variant="ember" radius={20} glow={1.1} contentStyle={styles.organize}>
-        <PhoneMenuArt />
-        <CoralTile icon="camadas" width={48} height={31} iconSize={19} />
+        <LockerArt />
+        <CoralTile icon="pasta" width={48} height={31} iconSize={19} />
         <Text style={styles.organizeTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-          {t('Organização do Teclado')}
+          {t('Seu Locker')}
         </Text>
         <Text style={styles.organizeText}>
-          {t('Defina a ordem das pastas, atalhos e conteúdos que aparecem no seu teclado.')}
+          {t('Fotos, vídeos e arquivos de qualquer tamanho, prontos para enviar pelo teclado.')}
         </Text>
         <Pressable
-          testID="home-organize"
+          testID="home-locker"
           accessibilityRole="button"
-          onPress={onOrganize}
+          onPress={onOpenLocker}
           style={({ pressed }) => [styles.organizeBtn, pressed && styles.pressed]}>
-          <Icon name="ajustes" size={15} color="#FFFFFF" strokeWidth={1.9} />
-          <Text style={styles.organizeBtnText}>{t('Organizar agora')}</Text>
+          <Icon name="foto" size={15} color="#FFFFFF" strokeWidth={1.9} />
+          <Text style={styles.organizeBtnText}>{t('Abrir o Locker')}</Text>
           <Icon name="seta" size={15} color="#FFFFFF" strokeWidth={1.9} />
         </Pressable>
       </GlowCard>
@@ -339,7 +343,7 @@ const useStyles = makeStyles(colors => {
     tileTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 1, marginTop: 8 },
     tileTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.text },
     tileSub: { fontSize: 11, lineHeight: 14, color: colors.textSecondary },
-    // Organização do teclado
+    // Seu Locker
     organize: {
       padding: 18,
       paddingTop: 16,
@@ -347,7 +351,7 @@ const useStyles = makeStyles(colors => {
       minHeight: 180,
     },
     organizeTitle: { fontSize: 16, fontWeight: '700', color: colors.text, maxWidth: '62%', marginTop: 2 },
-    organizeText: { fontSize: 12, lineHeight: 16, color: colors.textSecondary, maxWidth: '48%' },
+    organizeText: { fontSize: 12, lineHeight: 16, color: colors.textSecondary, maxWidth: '44%' },
     organizeBtn: {
       alignSelf: 'flex-start',
       flexDirection: 'row',

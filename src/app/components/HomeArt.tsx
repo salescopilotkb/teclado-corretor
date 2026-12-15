@@ -1,7 +1,8 @@
 /**
  * Desenhos dos cards do Início (layout novo), feitos com Views e SVG (nada de imagem):
  *  - KeycapsArt: teclas escuras inclinadas, com a tecla do K acesa em coral;
- *  - PhoneMenuArt: a quina de um celular com o menu do teclado KEYCON e as teclas.
+ *  - PhoneMenuArt: a quina de um celular com o menu do teclado KEYCON e as teclas;
+ *  - LockerArt: o mesmo celular, com o Locker na tela (pastas, fotos, vídeo e PDF).
  */
 import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -96,19 +97,29 @@ const PHONE_LAYERS = Array.from({ length: PHONE_THICK }, (_, i) => {
 
 /**
  * Celular deitado em perspectiva (inclinado para trás e girado), levemente em 3D: a
- * lateral com a borda coral aparece embaixo; na tela, o menu do teclado KEYCON e as teclas.
+ * lateral com a borda coral aparece embaixo; na tela, o que vier em `children`.
  */
+const PhoneArt = ({ children }: { children: React.ReactNode }) => (
+  <View pointerEvents="none" style={artStyles.phoneStage}>
+    <View style={artStyles.phonePlane}>
+      {/* Espessura: camadas empilhadas (a de baixo mais escura), para o celular ter corpo */}
+      {PHONE_LAYERS.map((layer, i) => (
+        <View key={i} style={[artStyles.phoneSide, { left: layer.x, top: layer.y, backgroundColor: layer.color }]} />
+      ))}
+      <View style={artStyles.phone}>
+        <View style={artStyles.phoneScreen}>
+          <View style={artStyles.notch} />
+          {children}
+        </View>
+      </View>
+    </View>
+  </View>
+);
+
+/** O celular com o menu do teclado KEYCON e as teclas. */
 export const PhoneMenuArt = memo(() => {
   return (
-    <View pointerEvents="none" style={artStyles.phoneStage}>
-      <View style={artStyles.phonePlane}>
-        {/* Espessura: camadas empilhadas (a de baixo mais escura), para o celular ter corpo */}
-        {PHONE_LAYERS.map((layer, i) => (
-          <View key={i} style={[artStyles.phoneSide, { left: layer.x, top: layer.y, backgroundColor: layer.color }]} />
-        ))}
-        <View style={artStyles.phone}>
-          <View style={artStyles.phoneScreen}>
-            <View style={artStyles.notch} />
+    <PhoneArt>
             <View style={artStyles.phoneMenu}>
               <KeyconMark size={17} />
               {MENU_ICONS.map(icon => (
@@ -124,10 +135,48 @@ export const PhoneMenuArt = memo(() => {
                 ))}
               </View>
             ))}
-          </View>
+    </PhoneArt>
+  );
+});
+
+/** Miniaturas do Locker: foto, vídeo, PDF e foto (o ícone no meio, a de vídeo com o play). */
+const LOCKER_TILES: Array<{ icon: IconName; lit?: boolean }> = [
+  { icon: 'foto', lit: true },
+  { icon: 'video' },
+  { icon: 'arquivos' },
+  { icon: 'foto' },
+];
+
+/** O celular com o Locker aberto: a barra do Locker, duas pastas e as miniaturas. */
+export const LockerArt = memo(() => {
+  return (
+    <PhoneArt>
+      <View style={artStyles.lockerBar}>
+        <View style={artStyles.lockerBarDot} />
+        <View style={artStyles.lockerBarTitle} />
+        <View style={artStyles.flexSpacer} />
+        <View>
+          <Icon name="nuvem" size={16} color="#FFB4A3" strokeWidth={1.8} />
         </View>
       </View>
-    </View>
+      {[0, 1].map(row => (
+        <View key={row} style={artStyles.lockerFolder}>
+          <View>
+            <Icon name="pasta" size={17} color={brand.coral} strokeWidth={1.8} />
+          </View>
+          <View style={[artStyles.lockerLine, { width: row === 0 ? 96 : 70 }]} />
+          <View style={artStyles.flexSpacer} />
+          <View style={artStyles.lockerChip} />
+        </View>
+      ))}
+      <View style={artStyles.lockerGrid}>
+        {LOCKER_TILES.map((tile, i) => (
+          <View key={i} style={[artStyles.lockerTile, tile.lit && artStyles.lockerTileLit]}>
+            <Icon name={tile.icon} size={20} color={tile.lit ? '#FFFFFF' : '#C9CDD6'} strokeWidth={1.8} />
+          </View>
+        ))}
+      </View>
+    </PhoneArt>
   );
 });
 
@@ -242,6 +291,37 @@ const artStyles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   phoneKeys: { flexDirection: 'row', gap: 6 },
+  // ── Locker na tela do celular ──
+  flexSpacer: { flex: 1 },
+  lockerBar: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 26, paddingHorizontal: 8 },
+  lockerBarDot: { width: 4, height: 14, borderRadius: 2, backgroundColor: brand.coral },
+  lockerBarTitle: { width: 70, height: 9, borderRadius: 5, backgroundColor: '#EDEFF3' },
+  lockerFolder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 9,
+    backgroundColor: '#25272E',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  lockerLine: { height: 7, borderRadius: 4, backgroundColor: '#6B7180' },
+  lockerChip: { width: 34, height: 14, borderRadius: 7, backgroundColor: 'rgba(233, 104, 78, 0.35)' },
+  lockerGrid: { flexDirection: 'row', gap: 8 },
+  lockerTile: {
+    width: 56,
+    height: 56,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2A2D35',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderTopColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  lockerTileLit: { backgroundColor: '#C9583F', borderColor: 'rgba(255, 170, 150, 0.8)' },
   phoneKey: {
     width: 32,
     height: 34,

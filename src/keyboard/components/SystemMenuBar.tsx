@@ -12,7 +12,8 @@ import { GlowBorder } from './GlowBorder';
 import { MENU_ANIMATION_MS, MENU_EASING } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 
-const BUTTONS: Record<MenuTab, { label: string; icon: IconName }> = {
+/** Ícone e nome de cada aba (também usados na prévia do app, em Configurações do teclado). */
+export const MENU_BUTTONS: Record<MenuTab, { label: string; icon: IconName }> = {
   // Locker é marca: o mesmo nome nos 3 idiomas (t() não tem tradução para ele)
   files: { label: 'Locker', icon: 'foto' },
   products: { label: 'Produtos', icon: 'caixa' },
@@ -234,7 +235,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
   const tabs = (
     <View ref={barRef} style={styles.tabs} onLayout={measureBar} {...responder}>
       {items.map(key => {
-        const btn = BUTTONS[key];
+        const btn = MENU_BUTTONS[key];
         const selected = key === active;
         const lifted = key === dragging;
         const lit = selected || lifted;
@@ -313,7 +314,7 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
           importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
           accessibilityElementsHidden={gone}
           style={[styles.stage, { height: compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT }, slide]}>
-          {/* A borda iluminada (sem fundo): o filete cinza e o brilho laranja girando */}
+          {/* A borda (sem fundo): o filete com o laranja fixo perto do K, em degradê até o cinza */}
           <GlowBorder
             width={width}
             height={compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT}

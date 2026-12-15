@@ -1,36 +1,18 @@
 /**
- * Borda do menu do teclado, sutil como a da janela do KEYCON: um filete cinza fino em
- * volta da pílula e dois trechos laranja (um de cada lado) que correm devagar pelo
- * contorno, sempre na mesma velocidade. O laranja vem em degradê (forte no meio, sumindo
- * nas pontas), na mesma espessura do filete, sem halo.
+ * Borda do menu do teclado: um filete fino em volta da pílula, com o laranja FIXO num
+ * ponto (no alto, à esquerda, perto do K) que vai sumindo em degradê suave até o cinza
+ * no resto do contorno. Nada gira: é um desenho parado, então não pesa no teclado
+ * (antes o brilho corria pela borda a cada quadro e redesenhava o SVG o tempo todo).
+ *
+ * O degradê é UM só traço com um degradê radial (nada de camadas de laranja empilhadas):
+ * a cor muda aos poucos, sem degraus.
  *
  * Sem fundo: dentro da borda fica o que está atrás (o vidro do teclado).
- * O brilho corre com traços (stroke-dasharray) que andam pelo contorno: o mesmo caminho
- * da borda, então o laranja nunca sai dela.
  */
-import React, { memo, useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
-import Svg, { Rect } from 'react-native-svg';
+import React, { memo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { brand, useColors } from '../theme';
-
-const AnimatedRect = Animated.createAnimatedComponent(Rect);
-
-/** Uma volta inteira. */
-const LAP_MS = 9000;
-
-interface Layer {
-  /** Comprimento do trecho laranja. */
-  length: number;
-  width: number;
-  opacity: number;
-}
-
-/** O trecho laranja em degradê: camadas do mesmo filete, da ponta fraca ao meio forte. */
-const LAYERS: Layer[] = [
-  { length: 200, width: 1.5, opacity: 0.25 },
-  { length: 130, width: 1.5, opacity: 0.45 },
-  { length: 70, width: 1.5, opacity: 0.8 },
-];
 
 interface Props {
   /** Tamanho da área toda (a borda fica dentro, afastada por `inset`). */
@@ -40,56 +22,46 @@ interface Props {
   insetY: number;
   /** Altura da pílula (os cantos são meia altura). */
   pillHeight: number;
-  /** Sem animação (celular fraco, economia de bateria ou menu recolhido): fica parado. */
+  /** Mantido por compatibilidade: a borda agora é sempre parada. */
   still?: boolean;
+  /** Força o cinza do tema escuro (a prévia do app, sempre grafite). */
+  dark?: boolean;
 }
 
-export const GlowBorder = memo(({ width, height, insetX, insetY, pillHeight, still = false }: Props) => {
+let gradientSeq = 0;
+
+export const GlowBorder = memo(({ width, height, insetX, insetY, pillHeight, dark: forceDark }: Props) => {
   const colors = useColors();
-  const dark = colors.scheme === 'dark';
-  const run = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (still) return;
-    const loop = Animated.loop(Animated.timing(run, { toValue: 1, duration: LAP_MS, easing: Easing.linear, useNativeDriver: false }));
-    loop.start();
-    return () => loop.stop();
-  }, [run, still]);
+  const dark = forceDark ?? colors.scheme === 'dark';
+  const [id] = React.useState(() => `kc-menu-border-${++gradientSeq}`);
 
   const w = width - insetX * 2;
   const h = pillHeight;
   if (w <= h || width <= 0) return null;
   const r = h / 2;
-  // Comprimento do contorno (retas + as duas meias-voltas)
-  const perimeter = 2 * (w - 2 * r) + 2 * Math.PI * r;
   const rect = { x: insetX, y: insetY, width: w, height: h, rx: r, ry: r };
-  const line = dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(27, 30, 38, 0.16)';
-  // Dois trechos, um de cada lado do contorno (como o degradê girando da janela)
-  const half = perimeter / 2;
+  // O cinza do filete (cor e opacidade separadas: o degradê do SVG não lê rgba)
+  const gray = dark ? '#FFFFFF' : '#1B1E26';
+  const grayOpacity = 0.18;
+  // O ponto aceso: no alto, sobre o começo da pílula (onde fica o K)
+  const cx = insetX + r * 1.6;
+  const cy = insetY;
+  // Até onde o laranja chega antes de virar cinza (uma boa parte da largura, bem suave)
+  const reach = Math.max(w * 0.55, h * 3);
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={width} height={height}>
-        <Rect {...rect} fill="none" stroke={line} strokeWidth={1.5} />
-        {LAYERS.map((layer, i) => {
-          // O meio do trecho anda pelo contorno todo numa volta
-          const offset = still
-            ? layer.length / 2 - perimeter * 0.12
-            : run.interpolate({ inputRange: [0, 1], outputRange: [layer.length / 2, layer.length / 2 - perimeter] });
-          const gap = Math.max(1, half - layer.length);
-          return (
-            <AnimatedRect
-              key={i}
-              {...rect}
-              fill="none"
-              stroke={brand.coral}
-              strokeOpacity={layer.opacity}
-              strokeWidth={layer.width}
-              strokeLinecap="round"
-              strokeDasharray={[layer.length, gap, layer.length, gap]}
-              strokeDashoffset={offset as unknown as number}
-            />
-          );
-        })}
+        <Defs>
+          <RadialGradient id={id} gradientUnits="userSpaceOnUse" cx={cx} cy={cy} fx={cx} fy={cy} rx={reach} ry={reach}>
+            <Stop offset="0" stopColor={brand.coral} stopOpacity={1} />
+            <Stop offset="0.18" stopColor={brand.coral} stopOpacity={0.85} />
+            <Stop offset="0.45" stopColor={brand.coral} stopOpacity={0.4} />
+            <Stop offset="1" stopColor={gray} stopOpacity={grayOpacity} />
+          </RadialGradient>
+        </Defs>
+        {/* Longe do ponto aceso o degradê fica no cinza do fim (o resto do contorno) */}
+        <Rect {...rect} fill="none" stroke={`url(#${id})`} strokeWidth={1.5} />
       </Svg>
     </View>
   );
