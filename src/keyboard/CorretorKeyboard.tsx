@@ -38,7 +38,7 @@ import type { KeyboardSizeState } from './components/ResizeHandle';
 import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
 import { KeyconPopup } from './components/KeyconPopup';
-import { MenuToggleContext } from './components/MenuToggle';
+import { MENU_ANIMATION_MS, MENU_FADE_MS, MenuToggleContext } from './components/MenuToggle';
 import { menuTopAdjust, SystemMenuBar } from './components/SystemMenuBar';
 import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
@@ -308,12 +308,40 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       .catch(() => {});
   }, [keyboardSize]);
   useEffect(() => {
+    // Recolhendo pela setinha: o menu esmaece primeiro e só depois o teclado encolhe, de
+    // uma vez (Android e iPhone). Mudar a altura a cada quadro fazia o teclado E o app de
+    // trás (a conversa) se refazerem umas 16 vezes por animação: era o que agarrava.
+    if (menuHidden && menuMotionTimer.current) {
+      const id = setTimeout(applyTopAdjust, MENU_FADE_MS);
+      return () => clearTimeout(id);
+    }
     applyTopAdjust();
+    return undefined;
   }, [applyTopAdjust, menuHidden, compact]);
   useEffect(() => KeyboardBridge.onKeyboardShow(applyTopAdjust), [applyTopAdjust]);
+  /**
+   * Recolher/expandir sem recalcular o teclado a cada quadro: as teclas ficam travadas na
+   * altura de agora (que é a mesma antes e depois) e só a área do menu acompanha a altura
+   * do teclado, que muda uma vez só. O menu desliza e esmaece na animação nativa.
+   * Terminada a animação, tudo volta ao normal (mesmos números, nada pula).
+   */
+  const contentHeight = useRef(0);
+  const [menuMotion, setMenuMotion] = useState<number | null>(null);
+  const menuMotionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (menuMotionTimer.current) clearTimeout(menuMotionTimer.current);
+  }, []);
   const toggleMenu = useCallback(() => {
     const next = !menuHiddenRef.current;
     storage.set(MENU_HIDDEN_KEY, next);
+    if (!compactRef.current && contentHeight.current > 0) {
+      setMenuMotion(contentHeight.current);
+      if (menuMotionTimer.current) clearTimeout(menuMotionTimer.current);
+      menuMotionTimer.current = setTimeout(() => {
+        menuMotionTimer.current = null;
+        setMenuMotion(null);
+      }, (next ? MENU_FADE_MS : 0) + MENU_ANIMATION_MS + 160);
+    }
     setMenuHidden(next);
   }, []);
   // Escondeu o menu: fica só o teclado de letras (sem seção, tradução ou pergunta abertas)
@@ -673,6 +701,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       onReorder={reorderMenu}
       catalogLabel={segment.terms.catalog}
       menuHidden={menuHidden}
+      fluid={menuMotion !== null}
       lite={lite}
       // O K: na área do teclado (letras) abre a janela do KEYCON; em qualquer outra área
       // (seções, tradução) volta para o teclado
@@ -717,7 +746,16 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       {menu}
 
       {/* Área de conteúdo: teclado de letras ou área de vendas (desce com a gaveta) */}
-      <Animated.View style={[styles.content, { transform: [{ translateY: keyboardSize.offset }] }]}>
+      <Animated.View
+        style={[
+          // Travada: só a altura, SEM flex (no Android, com `flex: 1` no estilo o Yoga usa base
+          // 0 e ignora a altura: as teclas sumiam). Solta: ocupa o que sobra (flex: 1).
+          menuMotion === null ? styles.content : { height: menuMotion },
+          { transform: [{ translateY: keyboardSize.offset }] },
+        ]}
+        onLayout={e => {
+          contentHeight.current = e.nativeEvent.layout.height;
+        }}>
         {translating && <TranslatePanel onClose={() => setTranslating(false)} />}
         {confirmSwitch && (
           <SwitchConfirm
