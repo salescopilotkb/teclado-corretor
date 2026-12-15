@@ -491,6 +491,11 @@ function Browser({
       const next = now.includes(id) ? now.filter(x => x !== id) : [...now, id];
       return next.length ? next : null;
     });
+  // Segurar (1 s) marca o arquivo e abre a seleção; segurar de novo só marca (nunca desmarca)
+  const hold = (id: string) => {
+    KeyboardBridge.hapticLongPress();
+    setSelected(list => (list ? (list.includes(id) ? list : [...list, id]) : [id]));
+  };
   // Com a seleção aberta, o "voltar" do celular só desfaz a seleção
   useKeyboardBack(() => setSelected(null), selecting);
 
@@ -603,7 +608,7 @@ function Browser({
                 selecting={selecting}
                 selected={!!selected?.includes(file.id)}
                 onPress={() => (selecting ? toggle(file.id) : onOpenFile(file.id))}
-                onSelect={() => toggle(file.id)}
+                onSelect={() => hold(file.id)}
                 onUse={() => onUseFile(file)}
                 onUseLink={() => onUseFileLink(file)}
               />
@@ -695,6 +700,9 @@ function FolderLinkNotice({
  * Miniatura: a foto em si; vídeo = ícone e duração. Embaixo, "Usar" envia direto.
  * Segurar entra na seleção (vários de uma vez); selecionada, ganha o contorno e o check.
  */
+/** Quanto tempo segurar um arquivo para começar a escolher vários. */
+const HOLD_TO_SELECT_MS = 1000;
+
 function Thumb({
   file,
   selecting,
@@ -723,11 +731,13 @@ function Thumb({
         accessibilityState={selecting ? { checked: selected } : undefined}
         accessibilityHint={selecting ? undefined : t('Segure para escolher vários')}
         onPress={onPress}
-        onLongPress={selecting ? undefined : onSelect}
-        delayLongPress={350}
+        // Sempre presente: se sumisse no meio do toque (ao entrar na seleção), o soltar do
+        // dedo virava um toque e desmarcava o arquivo que acabou de ser marcado
+        onLongPress={onSelect}
+        delayLongPress={HOLD_TO_SELECT_MS}
         style={({ pressed }) => [styles.thumb, pressed && styles.pressed]}>
         {file.type === 'image' ? (
-          <Image source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
+          <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
         ) : file.type === 'video' ? (
           <VideoCover file={file} style={styles.thumbImage} iconSize={24} playSize={24} />
         ) : (
@@ -845,7 +855,7 @@ function FileDetail({
       <ScrollView contentContainerStyle={styles.detail} keyboardShouldPersistTaps="always">
         <View style={styles.previewRow}>
           {file.type === 'image' ? (
-            <Image source={{ uri: file.url }} style={styles.preview} resizeMode="cover" />
+            <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.preview} resizeMode="cover" />
           ) : file.type === 'video' ? (
             <VideoCover file={file} style={styles.preview} iconSize={32} playSize={40} />
           ) : (

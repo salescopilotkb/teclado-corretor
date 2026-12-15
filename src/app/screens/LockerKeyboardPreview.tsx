@@ -173,7 +173,7 @@ function PreviewRow({
     <View style={[styles.row, lifted && styles.rowLifted]} testID={testID}>
       {handle}
       <Pressable style={styles.rowMain} disabled={!onOpen} onPress={onOpen} accessibilityRole={onOpen ? 'button' : undefined}>
-        {image ? <Image source={{ uri: image }} style={styles.rowThumb} /> : <Icon name={icon} size={20} color="#FFB4A3" />}
+        {image ? <Image resizeMethod="resize" source={{ uri: image }} style={styles.rowThumb} /> : <Icon name={icon} size={20} color="#FFB4A3" />}
         <Text style={styles.rowTitle} numberOfLines={1}>
           {title}
         </Text>

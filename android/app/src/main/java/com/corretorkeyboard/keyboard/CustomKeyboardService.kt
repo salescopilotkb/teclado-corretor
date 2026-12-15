@@ -114,7 +114,7 @@ class CustomKeyboardService : InputMethodService() {
         private const val TALL_SCREEN_FRACTION = 0.5f
         private const val TALL_EXTRA_DP = 90
         /** Esconder/mostrar o menu: a altura desliza neste tempo (o mesmo do JS, MenuToggle). */
-        private const val HEIGHT_ANIMATION_MS = 320L
+        private const val HEIGHT_ANIMATION_MS = 260L
         /** O menor teclado possível (só as letras, com o menu escondido e teclas pequenas). */
         private const val MIN_KEYBOARD_DP = 150f
         /** Tradução: o normal + a faixa da tradução (idiomas, texto e prévia), nada além. */

@@ -18,7 +18,7 @@ export function initialsOf(name: string): string {
 export function ProfilePhoto({ uri, name, size = 40 }: { uri?: string; name: string; size?: number }) {
   const styles = useStyles();
   const box = { width: size, height: size, borderRadius: size / 2 };
-  if (uri) return <Image source={{ uri }} style={[styles.photo, box]} accessibilityIgnoresInvertColors />;
+  if (uri) return <Image resizeMethod="resize" source={{ uri }} style={[styles.photo, box]} accessibilityIgnoresInvertColors />;
   return (
     <View style={[styles.initials, box]}>
       <Text style={[styles.initialsText, { fontSize: Math.round(size * 0.36) }]}>{initialsOf(name)}</Text>

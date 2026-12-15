@@ -60,7 +60,7 @@ export function VideoCover({ file, style, iconSize, playSize = 28 }: Props) {
     <View style={[style, styles.box]}>
       {thumb ? (
         <>
-          <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <Image resizeMethod="resize" source={{ uri: thumb }} style={StyleSheet.absoluteFill} resizeMode="cover" />
           <View style={[styles.play, { width: playSize, height: playSize, borderRadius: playSize / 2 }]}>
             <Svg width={playSize * 0.5} height={playSize * 0.5} viewBox="0 0 24 24">
               <Path d="M8 5.5v13l11-6.5z" fill="#FFFFFF" />

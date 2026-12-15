@@ -34,7 +34,7 @@ export const ItemCard = memo(({ testID, title, subtitle, meta, icon, imageUri, o
       android_ripple={{ color: colors.surfaceActive }}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       {imageUri ? (
-        <Image source={{ uri: imageUri }} style={styles.thumbImage} resizeMode="cover" />
+        <Image resizeMethod="resize" source={{ uri: imageUri }} style={styles.thumbImage} resizeMode="cover" />
       ) : icon ? (
         <IconTile name={icon} size={36} />
       ) : null}

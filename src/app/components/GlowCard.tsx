@@ -11,7 +11,7 @@
 import React, { memo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { AccessibilityRole, StyleProp, ViewStyle } from 'react-native';
+import type { AccessibilityRole, AccessibilityState, StyleProp, ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { brand, useColors } from '../../keyboard/theme';
 
@@ -33,13 +33,14 @@ interface Props {
   testID?: string;
   accessibilityRole?: AccessibilityRole;
   accessibilityLabel?: string;
+  accessibilityState?: AccessibilityState;
   /** Força do halo, 0–1.5. */
   glow?: number;
   children?: ReactNode;
 }
 
 export const GlowCard = memo(
-  ({ variant = 'neutral', radius = 20, style, contentStyle, onPress, testID, accessibilityRole, accessibilityLabel, glow = 1, children }: Props) => {
+  ({ variant = 'neutral', radius = 20, style, contentStyle, onPress, testID, accessibilityRole, accessibilityLabel, accessibilityState, glow = 1, children }: Props) => {
     const colors = useColors();
     const dark = colors.scheme === 'dark';
     const [id] = useState(() => `gc-${++seq}`);
@@ -48,73 +49,64 @@ export const GlowCard = memo(
     const fill = FILLS[dark ? 'dark' : 'light'][variant];
     const coralEdge = variant !== 'neutral';
 
+    // Um desenho só por card (halo, fundo em degradê e borda no mesmo SVG): antes eram
+    // três, e numa tela com vários cards isso pesava para montar e para rolar
+    const pad = glow > 0 ? HALO : 0;
     const body = (pressed: boolean) => (
       <>
-        {/* Halo em volta (fora do corpo, sem cortar) */}
-        {size.w > 0 && glow > 0 && (
-          <View pointerEvents="none" style={[styles.halo, { left: -HALO, top: -HALO, width: size.w + HALO * 2, height: size.h + HALO * 2 }]}>
-            <Svg width={size.w + HALO * 2} height={size.h + HALO * 2}>
+        {size.w > 0 && (
+          <View pointerEvents="none" style={[styles.halo, { left: -pad, top: -pad, width: size.w + pad * 2, height: size.h + pad * 2 }]}>
+            <Svg width={size.w + pad * 2} height={size.h + pad * 2}>
               <Defs>
-                <LinearGradient id={`${id}-halo`} x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0" stopColor={coralEdge ? brand.coral : dark ? '#FFFFFF' : '#1B1E26'} stopOpacity={1} />
-                  <Stop offset="0.55" stopColor={coralEdge ? brand.coral : dark ? '#FFFFFF' : '#1B1E26'} stopOpacity={coralEdge ? 0.5 : 0.35} />
-                  <Stop offset="1" stopColor={coralEdge ? brand.coral : dark ? '#FFFFFF' : '#1B1E26'} stopOpacity={coralEdge ? 0.8 : 0.2} />
+                {pad > 0 && (
+                  <LinearGradient id={`${id}-halo`} x1="0" y1="0" x2="1" y2="1">
+                    <Stop offset="0" stopColor={coralEdge ? brand.coral : dark ? '#FFFFFF' : '#1B1E26'} stopOpacity={1} />
+                    <Stop offset="0.55" stopColor={coralEdge ? brand.coral : dark ? '#FFFFFF' : '#1B1E26'} stopOpacity={coralEdge ? 0.5 : 0.35} />
+                    <Stop offset="1" stopColor={coralEdge ? brand.coral : dark ? '#FFFFFF' : '#1B1E26'} stopOpacity={coralEdge ? 0.8 : 0.2} />
+                  </LinearGradient>
+                )}
+                <LinearGradient id={`${id}-fill`} x1={fill.dir[0]} y1={fill.dir[1]} x2={fill.dir[2]} y2={fill.dir[3]}>
+                  {fill.stops.map(([o, c, a], i) => (
+                    <Stop key={i} offset={o} stopColor={c} stopOpacity={a} />
+                  ))}
                 </LinearGradient>
-              </Defs>
-              {HALO_RINGS.map((ring, i) => (
-                <Rect
-                  key={i}
-                  x={HALO}
-                  y={HALO}
-                  width={size.w}
-                  height={size.h}
-                  rx={radius}
-                  ry={radius}
-                  fill="none"
-                  stroke={`url(#${id}-halo)`}
-                  strokeOpacity={ring.opacity * glow * (coralEdge ? 1 : dark ? 0.45 : 0.25) * (pressed ? 1.4 : 1)}
-                  strokeWidth={ring.width}
-                />
-              ))}
-            </Svg>
-          </View>
-        )}
-        {/* Antes de medir: a cor do meio do degradê (nada de fundo vazio) */}
-        <View style={[styles.body, { borderRadius: radius, backgroundColor: fill.stops[Math.floor(fill.stops.length / 2)][1] }, contentStyle]}>
-          {/* Fundo em degradê, do tamanho MEDIDO do card: no Android, o SVG com viewBox e
-              tamanho pelo estilo ficava do tamanho do primeiro desenho e não acompanhava o card */}
-          {size.w > 0 && (
-          <Svg style={StyleSheet.absoluteFill} pointerEvents="none" width={size.w} height={size.h}>
-            <Defs>
-              <LinearGradient id={`${id}-fill`} x1={fill.dir[0]} y1={fill.dir[1]} x2={fill.dir[2]} y2={fill.dir[3]}>
-                {fill.stops.map(([o, c, a], i) => (
-                  <Stop key={i} offset={o} stopColor={c} stopOpacity={a} />
-                ))}
-              </LinearGradient>
-              {fill.spot && (
-                <RadialGradient id={`${id}-spot`} cx={fill.spot.cx} cy={fill.spot.cy} rx={String(fill.spot.r)} ry={String(fill.spot.r * 1.6)}>
-                  <Stop offset="0" stopColor={brand.coral} stopOpacity={fill.spot.opacity} />
-                  <Stop offset="1" stopColor={brand.coral} stopOpacity={0} />
-                </RadialGradient>
-              )}
-            </Defs>
-            <Rect x={0} y={0} width={size.w} height={size.h} fill={`url(#${id}-fill)`} />
-            {fill.spot && <Rect x={0} y={0} width={size.w} height={size.h} fill={`url(#${id}-spot)`} />}
-          </Svg>
-          )}
-          {/* Borda fina: acesa em cima (coral nos cards coral) */}
-          {size.w > 0 && (
-            <Svg style={StyleSheet.absoluteFill} pointerEvents="none" width={size.w} height={size.h}>
-              <Defs>
+                {fill.spot && (
+                  <RadialGradient id={`${id}-spot`} cx={fill.spot.cx} cy={fill.spot.cy} rx={String(fill.spot.r)} ry={String(fill.spot.r * 1.6)}>
+                    <Stop offset="0" stopColor={brand.coral} stopOpacity={fill.spot.opacity} />
+                    <Stop offset="1" stopColor={brand.coral} stopOpacity={0} />
+                  </RadialGradient>
+                )}
                 <LinearGradient id={`${id}-edge`} x1="0" y1="0" x2="1" y2="1">
                   {fill.edge.map(([o, c, a], i) => (
                     <Stop key={i} offset={o} stopColor={c} stopOpacity={a} />
                   ))}
                 </LinearGradient>
               </Defs>
+              {/* Halo em volta (fora do card) */}
+              {pad > 0 &&
+                HALO_RINGS.map((ring, i) => (
+                  <Rect
+                    key={i}
+                    x={pad}
+                    y={pad}
+                    width={size.w}
+                    height={size.h}
+                    rx={radius}
+                    ry={radius}
+                    fill="none"
+                    stroke={`url(#${id}-halo)`}
+                    strokeOpacity={ring.opacity * glow * (coralEdge ? 1 : dark ? 0.45 : 0.25) * (pressed ? 1.4 : 1)}
+                    strokeWidth={ring.width}
+                  />
+                ))}
+              {/* Fundo em degradê, do tamanho MEDIDO do card (no Android, o SVG com viewBox e
+                  tamanho pelo estilo ficava do tamanho do primeiro desenho) */}
+              <Rect x={pad} y={pad} width={size.w} height={size.h} rx={radius} ry={radius} fill={`url(#${id}-fill)`} />
+              {fill.spot && <Rect x={pad} y={pad} width={size.w} height={size.h} rx={radius} ry={radius} fill={`url(#${id}-spot)`} />}
+              {/* Borda fina: acesa em cima (coral nos cards coral) */}
               <Rect
-                x={0.6}
-                y={0.6}
+                x={pad + 0.6}
+                y={pad + 0.6}
                 width={size.w - 1.2}
                 height={size.h - 1.2}
                 rx={radius - 0.6}
@@ -124,7 +116,10 @@ export const GlowCard = memo(
                 strokeWidth={1.2}
               />
             </Svg>
-          )}
+          </View>
+        )}
+        {/* Antes de medir: a cor do meio do degradê (nada de fundo vazio); depois, o desenho por trás */}
+        <View style={[styles.body, { borderRadius: radius }, size.w === 0 && { backgroundColor: fill.stops[Math.floor(fill.stops.length / 2)][1] }, contentStyle]}>
           {children}
         </View>
       </>
@@ -141,6 +136,7 @@ export const GlowCard = memo(
           testID={testID}
           accessibilityRole={accessibilityRole ?? 'button'}
           accessibilityLabel={accessibilityLabel}
+          accessibilityState={accessibilityState}
           onPress={onPress}
           onLayout={layout}
           style={({ pressed }) => [styles.outer, { borderRadius: radius }, style, pressed && styles.pressed]}>

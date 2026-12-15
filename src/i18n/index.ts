@@ -11,10 +11,10 @@
  *  - o de venda (do mercado, ver markets.ts): mensagens que vão para o
  *    cliente (ficha do produto, retorno do CRM, IA).
  */
-import { EN } from './en';
-import { ES } from './es';
 
 export type Lang = 'pt' | 'en' | 'es';
+
+import { loadDictionary } from './dictionaries';
 
 export const LANGUAGES: Array<{ id: Lang; label: string }> = [
   // Inglês primeiro: o lançamento é nos EUA; português e espanhol vêm em seguida
@@ -27,7 +27,13 @@ export function isLang(value: unknown): value is Lang {
   return value === 'pt' || value === 'en' || value === 'es';
 }
 
-const DICTIONARIES: Record<Exclude<Lang, 'pt'>, Record<string, string>> = { en: EN, es: ES };
+const DICTIONARIES: Partial<Record<Exclude<Lang, 'pt'>, Record<string, string>>> = {};
+/** Traduções do idioma, carregadas na primeira vez que ele é usado (ver dictionaries.ts). */
+function dictionary(lang: Exclude<Lang, 'pt'>): Record<string, string> {
+  const dict = DICTIONARIES[lang] ?? loadDictionary(lang);
+  DICTIONARIES[lang] = dict;
+  return dict;
+}
 
 // Idioma inicial do app: inglês (quem já tem perfil salvo volta ao idioma que escolheu)
 let current: Lang = 'en';
@@ -138,7 +144,7 @@ export function t(text: string, vars?: Vars): string {
 
 /** Texto num idioma específico (ex.: o de venda, para mensagens ao cliente). */
 export function tIn(lang: Lang, text: string, vars?: Vars): string {
-  const translated = lang === 'pt' ? text : DICTIONARIES[lang][text] ?? text;
+  const translated = lang === 'pt' ? text : dictionary(lang)[text] ?? text;
   return fill(translated, vars);
 }
 

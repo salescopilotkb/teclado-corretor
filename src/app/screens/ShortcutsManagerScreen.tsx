@@ -17,6 +17,7 @@ import { normalizeUrl } from '../../utils/formatters';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Icon, IconTile } from '../../keyboard/components/Icon';
 import { CoralSheen, EmptyState } from '../components/ui';
+import { GlowCard } from '../components/GlowCard';
 import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpload';
 import { canRecord, cancelRecording, RecorderError, startRecording, stopRecording } from '../../native/AudioRecorder';
 import { pickAudioFile } from '../../native/MediaPicker';
@@ -320,7 +321,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
       </View>
 
       {/* Alternador de Tipo */}
-      <View style={styles.tabToggle}>
+      <GlowCard radius={radius.md} glow={0.5} style={styles.tabToggleOuter} contentStyle={styles.tabToggle}>
         <Pressable
           style={[styles.toggleBtn, activeTab === 'text' && styles.toggleBtnActive]}
           onPress={() => switchTab('text')}>
@@ -339,11 +340,12 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
           <Text style={[styles.toggleText, activeTab === 'link' && styles.toggleTextActive]}>
             {t('Links ({length})', { length: shortcuts.links.length })}</Text>
         </Pressable>
-      </View>
+      </GlowCard>
 
       {/* Formulário de Link (criar / editar) */}
       {linkForm && (
-        <ScrollView style={styles.formContainer} keyboardShouldPersistTaps="handled">
+        <GlowCard radius={radius.xl} glow={0.6} style={styles.formContainer}>
+        <ScrollView style={styles.formScroll} contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
           <Text style={styles.sectionTitle}>{linkForm.id ? t('Editar link') : t('Novo link')}</Text>
           <Text style={styles.label}>{t('Título')}</Text>
           <TextInput
@@ -383,11 +385,13 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
             </Pressable>
           </View>
         </ScrollView>
+        </GlowCard>
       )}
 
       {/* Formulário de Texto (criar / editar) */}
       {textForm && (
-        <ScrollView style={styles.formContainer} keyboardShouldPersistTaps="handled">
+        <GlowCard radius={radius.xl} glow={0.6} style={styles.formContainer}>
+        <ScrollView style={styles.formScroll} contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
           <Text style={styles.sectionTitle}>{textForm.id ? t('Editar Atalho de Texto') : t('Novo Atalho de Texto')}</Text>
           <Text style={styles.label}>{t('Título do Atalho')}</Text>
           <TextInput
@@ -420,11 +424,13 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
             </Pressable>
           </View>
         </ScrollView>
+        </GlowCard>
       )}
 
       {/* Formulário de Áudio (criar / editar) */}
       {audioForm && (
-        <ScrollView style={styles.formContainer} keyboardShouldPersistTaps="handled">
+        <GlowCard radius={radius.xl} glow={0.6} style={styles.formContainer}>
+        <ScrollView style={styles.formScroll} contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
           <Text style={styles.sectionTitle}>{audioForm.id ? t('Editar Áudio') : t('Novo Áudio Pré-gravado')}</Text>
           <Text style={styles.label}>{t('Título do Áudio')}</Text>
           <TextInput
@@ -524,6 +530,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
             </Pressable>
           </View>
         </ScrollView>
+        </GlowCard>
       )}
 
       {/* Lista de Atalhos */}
@@ -544,7 +551,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
             )
           }
           renderItem={({ item }) => (
-            <View style={styles.itemCard}>
+            <GlowCard radius={radius.lg} glow={0.6} contentStyle={styles.itemCard}>
               <View style={styles.itemHead}>
                 <IconTile name="compartilhar" size={36} />
                 <Text style={styles.itemTitle}>{item.title}</Text>
@@ -557,7 +564,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
                 () => setLinkForm({ id: item.id, title: item.title, url: item.url, message: item.message ?? '' }),
                 () => handleDeleteLink(item),
               )}
-            </View>
+            </GlowCard>
           )}
         />
       ) : activeTab === 'text' ? (
@@ -577,7 +584,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
             )
           }
           renderItem={({ item }) => (
-            <View style={styles.itemCard}>
+            <GlowCard radius={radius.lg} glow={0.6} contentStyle={styles.itemCard}>
               <View style={styles.itemHead}>
                 <IconTile name="respostas" size={36} />
                 <Text style={styles.itemTitle}>{item.title}</Text>
@@ -587,7 +594,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
                 () => setTextForm({ id: item.id, title: item.title, text: item.text }),
                 () => handleDeleteText(item),
               )}
-            </View>
+            </GlowCard>
           )}
         />
       ) : (
@@ -607,7 +614,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
             )
           }
           renderItem={({ item }) => (
-            <View style={styles.itemCard}>
+            <GlowCard radius={radius.lg} glow={0.6} contentStyle={styles.itemCard}>
               <View style={styles.itemHead}>
                 <IconTile name="audio" size={36} />
                 <Text style={styles.itemTitle}>{item.title}</Text>
@@ -631,7 +638,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
                   }),
                 () => handleDeleteAudio(item),
               )}
-            </View>
+            </GlowCard>
           )}
         />
       )}
@@ -703,15 +710,8 @@ const useStyles = makeStyles(colors => ({
     color: colors.onPrimary,
     ...typography.button,
   },
-  tabToggle: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    padding: spacing.xs,
-    marginHorizontal: spacing.lg,
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    borderRadius: radius.md,
-  },
+  tabToggleOuter: { marginHorizontal: spacing.lg },
+  tabToggle: { flexDirection: 'row', gap: spacing.xs, padding: spacing.xs },
   toggleBtn: {
     flex: 1,
     minHeight: 40,
@@ -732,12 +732,7 @@ const useStyles = makeStyles(colors => ({
     fontWeight: '600',
   },
   list: { padding: spacing.lg, paddingBottom: TAB_BAR_SPACE, gap: spacing.sm },
-  itemCard: {
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    padding: spacing.lg,
-    borderRadius: radius.lg,
-  },
+  itemCard: { padding: spacing.lg },
   itemHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   itemTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
   itemSub: { fontSize: 14, color: colors.textMuted, marginTop: spacing.sm, lineHeight: 20 },
@@ -773,17 +768,13 @@ const useStyles = makeStyles(colors => ({
   },
   urlText: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
   formContainer: {
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    padding: spacing.lg,
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
     // O card termina acima da barra de baixo (que flutua por cima das telas)
     marginBottom: TAB_BAR_SPACE,
-    borderRadius: radius.xl,
-    gap: spacing.sm,
-    maxHeight: 380,
   },
+  formScroll: { maxHeight: 380 },
+  formBody: { padding: spacing.lg, gap: spacing.sm },
   sectionTitle: {
     ...typography.title,
     color: colors.text,

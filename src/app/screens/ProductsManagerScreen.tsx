@@ -451,7 +451,7 @@ export function ProductsManagerScreen({
 
             {productForm.imageUrl ? (
               <View style={styles.imagePreviewBox}>
-                <Image source={{ uri: productForm.imageUrl }} style={styles.imagePreview} resizeMode="cover" />
+                <Image resizeMethod="resize" source={{ uri: productForm.imageUrl }} style={styles.imagePreview} resizeMode="cover" />
                 <View style={styles.imageActionsRow}>
                   <Pressable style={styles.imageActionBtn} onPress={() => pickProductImage('gallery')}>
                     <Icon name="foto" size={16} color={colors.text} />
@@ -537,7 +537,7 @@ export function ProductsManagerScreen({
 
         <View style={styles.card}>
           {photo?.url ? (
-            <Image source={{ uri: photo.url }} style={styles.detailImage} resizeMode="cover" />
+            <Image resizeMethod="resize" source={{ uri: photo.url }} style={styles.detailImage} resizeMode="cover" />
           ) : null}
 
           <Text style={styles.badge}>{folder.name}</Text>
@@ -611,7 +611,7 @@ export function ProductsManagerScreen({
               style={styles.itemCard}
               onPress={() => openProduct(p.id)}>
               {p.photos[0]?.url ? (
-                <Image source={{ uri: p.photos[0].url }} style={styles.itemThumb} resizeMode="cover" />
+                <Image resizeMethod="resize" source={{ uri: p.photos[0].url }} style={styles.itemThumb} resizeMode="cover" />
               ) : (
                 <IconTile name="foto" size={40} />
               )}

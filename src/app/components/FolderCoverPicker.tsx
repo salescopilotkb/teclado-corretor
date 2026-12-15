@@ -57,7 +57,7 @@ export function FolderCoverPicker({
     <View style={styles.wrap}>
       <Text style={styles.label}>{t('Capa da página do link (opcional)')}</Text>
       <Pressable testID="folder-cover-pick" accessibilityRole="button" onPress={pick} disabled={busy} style={styles.cover}>
-        {value ? <Image source={{ uri: value.url }} style={styles.img} resizeMode="cover" /> : <View style={[styles.img, styles.empty]} />}
+        {value ? <Image resizeMethod="resize" source={{ uri: value.url }} style={styles.img} resizeMode="cover" /> : <View style={[styles.img, styles.empty]} />}
         {/* O degradê da página do link: preto à esquerda indo para o transparente */}
         <Svg style={styles.img} width="100%" height="100%">
           <Defs>

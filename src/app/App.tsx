@@ -48,6 +48,7 @@ import { ProfileSettingsScreen } from './screens/ProfileSettingsScreen';
 import type { AccountSection } from './screens/ProfileSettingsScreen';
 import { AgendaScreen } from './screens/AgendaScreen';
 import { ClientsScreen } from './screens/ClientsScreen';
+import { ScreenFade } from './components/ScreenFade';
 import { FilesManagerScreen } from './screens/FilesManagerScreen';
 import { TutorialScreen } from './screens/TutorialScreen';
 import { KeyboardActivationScreen } from './screens/KeyboardActivationScreen';
@@ -487,6 +488,8 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
         )}
         {/* Escondida (não desmontada) atrás dos planos: ao voltar, a tela está como estava */}
         <View style={showPlans || plan.status === 'blocked' ? styles.hidden : styles.fill}>
+        {/* Cada troca de tela entra esmaecendo (animação nativa, não pesa no JS) */}
+        <ScreenFade key={`${currentTab}-${tabVisit}`} style={styles.fill}>
         {currentTab === 'home' && (
           <HomeScreen
             key={tabVisit}
@@ -537,6 +540,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             }}
           />
         )}
+        </ScreenFade>
         </View>
       </View>
 

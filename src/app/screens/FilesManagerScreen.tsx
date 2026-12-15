@@ -480,7 +480,7 @@ function Thumb({ file, onPress }: { file: SavedFile; onPress: () => void }) {
   return (
     <Pressable testID={`file-${file.id}`} accessibilityRole="button" accessibilityLabel={file.title} style={({ pressed }) => [styles.thumb, pressed && styles.pressed]} onPress={onPress}>
       {file.type === 'image' ? (
-        <Image source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
+        <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
       ) : file.type === 'video' ? (
         <VideoCover file={file} style={styles.thumbImage} iconSize={28} />
       ) : (
@@ -596,7 +596,7 @@ function FileDetail({
     <Page>
       <SubHeader title={file.title} onBack={onBack} />
       {file.type === 'image' ? (
-        <Image source={{ uri: file.url }} style={styles.preview} resizeMode="contain" />
+        <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.preview} resizeMode="contain" />
       ) : file.type === 'video' ? (
         // Toque na capa: o vídeo abre no player do celular
         <Pressable accessibilityRole="button" accessibilityLabel={t('Assistir')} onPress={() => Linking.openURL(file.url).catch(() => {})}>

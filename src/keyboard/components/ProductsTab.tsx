@@ -437,7 +437,7 @@ function ProductDetail({
         )}
         {photo?.url ? (
           <View style={styles.photoContainer}>
-            <Image source={{ uri: photo.url }} style={styles.productPhoto} resizeMode="cover" />
+            <Image resizeMethod="resize" source={{ uri: photo.url }} style={styles.productPhoto} resizeMode="cover" />
             <Pressable
               style={styles.sendPhotoBtn}
               onPress={() => onSendImage(photo.url, photo.title)}
@@ -647,7 +647,7 @@ function ProductForm({
         <Text style={styles.section}>{t('Imagem do produto')}</Text>
         <View style={styles.imageRow}>
           {image.url ? (
-            <Image source={{ uri: image.url }} style={styles.imagePreview} resizeMode="cover" />
+            <Image resizeMethod="resize" source={{ uri: image.url }} style={styles.imagePreview} resizeMode="cover" />
           ) : (
             <View style={[styles.imagePreview, styles.imageEmpty]}>
               <Icon name="foto" size={22} color={colors.textMuted} />

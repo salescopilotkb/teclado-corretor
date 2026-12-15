@@ -32,6 +32,7 @@ import { TagChip, TagFilter, TagList, TagPicker } from '../../keyboard/component
 import { PhoneField } from '../components/PhoneField';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { CoralSheen, Button, Card, CardText, CardTitle, EmptyState, Page, ScreenTitle, SubHeader } from '../components/ui';
+import { GlowCard } from '../components/GlowCard';
 import { useStoredList } from '../hooks/useStoredList';
 
 interface Props {
@@ -224,17 +225,21 @@ function LeadList({
         {[null, ...stages].map((s, i) => {
           const active = stage === s;
           return (
-            <Pressable
+            <GlowCard
               key={s ?? 'all'}
+              variant={active ? 'coral' : 'neutral'}
+              radius={radius.lg}
+              glow={0.5}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              style={[styles.stage, active && styles.stageActive]}
+              style={styles.stage}
+              contentStyle={styles.stageBody}
               onPress={() => setStage(s)}>
               <Text style={[styles.stageCount, active && styles.stageTextActive]}>{s ? counts.get(s) ?? 0 : leads.length}</Text>
               <Text style={[styles.stageLabel, active && styles.stageTextActive]} numberOfLines={1}>
                 {s ? `${i}. ${t(s)}` : t('Todos')}
               </Text>
-            </Pressable>
+            </GlowCard>
           );
         })}
       </ScrollView>
@@ -247,7 +252,7 @@ function LeadList({
       <View style={styles.list}>
         {shown.length === 0 && <CardText>{t('Nenhum cliente encontrado.')}</CardText>}
         {shown.map(l => (
-          <Pressable key={l.id} testID={`lead-${l.id}`} style={({ pressed }) => [styles.leadCard, pressed && styles.pressed]} onPress={() => onOpen(l.id)}>
+          <GlowCard key={l.id} testID={`lead-${l.id}`} radius={radius.lg} glow={0.6} contentStyle={styles.leadCard} onPress={() => onOpen(l.id)}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{initials(l.clientName)}</Text>
             </View>
@@ -265,7 +270,7 @@ function LeadList({
             ) : (
               <Icon name="avancar" size={18} color={colors.textMuted} />
             )}
-          </Pressable>
+          </GlowCard>
         ))}
       </View>
     </Page>
@@ -601,32 +606,15 @@ const useStyles = makeStyles(colors => ({
     fontSize: 15,
   },
   funnel: { gap: spacing.sm },
-  stage: {
-    minWidth: 96,
-    maxWidth: 160,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-  },
-  stageActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  stage: { minWidth: 96, maxWidth: 160 },
+  stageBody: { padding: spacing.md },
   stageCount: { fontSize: 22, fontWeight: '700', color: colors.text },
   stageLabel: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   stageTextActive: { color: colors.primaryText },
   // Mais respiro entre busca, funil, etiquetas e clientes (além do espaço da página)
   section: { marginTop: spacing.xs, marginBottom: spacing.xs },
   list: { gap: spacing.md, marginTop: spacing.xs },
-  leadCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    borderRadius: radius.lg,
-    padding: spacing.md,
-  },
+  leadCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   avatarLarge: { width: 56, height: 56, borderRadius: 28 },
   avatarText: { fontSize: 15, fontWeight: '700', color: colors.primaryText },

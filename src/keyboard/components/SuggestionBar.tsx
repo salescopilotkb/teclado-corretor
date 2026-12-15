@@ -126,7 +126,7 @@ export const SuggestionBar = memo(
             android_ripple={{ color: colors.surfaceActive }}
             style={({ pressed }) => [styles.clip, compact && styles.cellCompact, pressed && styles.cellPressed]}>
             <Icon name="notas" size={16} color={colors.primaryText} />
-            {clip.kind === 'image' && clip.preview && !clip.sensitive ? <Image source={{ uri: clip.preview }} style={styles.clipThumb} /> : null}
+            {clip.kind === 'image' && clip.preview && !clip.sensitive ? <Image resizeMethod="resize" source={{ uri: clip.preview }} style={styles.clipThumb} /> : null}
             <Text numberOfLines={1} style={styles.clipText}>
               {label}
             </Text>
