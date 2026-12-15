@@ -14,12 +14,7 @@ import { t } from '../../i18n';
 import { brand, makeStyles } from '../theme';
 
 /** Tempo de recolher/expandir o menu (o mesmo do Android: HEIGHT_ANIMATION_MS). */
-export const MENU_ANIMATION_MS = 260;
-/**
- * iPhone (e web), recolhendo: o menu esmaece neste tempo e só então o teclado encolhe,
- * de uma vez (lá a altura do teclado não desliza; no Android desliza junto).
- */
-export const MENU_FADE_MS = 170;
+export const MENU_ANIMATION_MS = 320;
 /** A mesma curva do Android (PathInterpolator 0.4, 0, 0.2, 1): sai e chega devagar, sem tranco. */
 export const MENU_EASING = Easing.bezier(0.4, 0, 0.2, 1);
 /** Tamanho do círculo. */
