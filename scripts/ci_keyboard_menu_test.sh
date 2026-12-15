@@ -12,7 +12,8 @@ echo "APK: $APK"
 adb install -r "$APK" || { echo "falhou ao instalar"; exit 1; }
 
 # Teclado KEYCON ligado e escolhido; o emulador tem teclado físico: mostra o da tela assim mesmo
-IME=$(adb shell ime list -a -s | tr -d '\r' | grep -i "$PKG" | head -1)
+sleep 10 # o Android demora a listar o teclado
+IME=$(adb shell ime list -a -s | tr -d "\r" | grep -i "$PKG" | head -1)
 echo "IME: $IME"
 adb shell ime enable "$IME"
 adb shell ime set "$IME"
