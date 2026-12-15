@@ -150,7 +150,9 @@ export const SuggestionBar = memo(
     return (
       <View ref={barRef} style={[styles.bar, compact && styles.barCompact]} testID="suggestion-bar" onLayout={reportArea}>
         {items.map((item, i) => (
-          <React.Fragment key={`${i}-${item.text}`}>
+          // Chave pelo lugar: a cada letra só o texto muda. Com o texto na chave, as três casas
+          // eram apagadas e criadas de novo a cada tecla (pesava no iPhone)
+          <React.Fragment key={i}>
             {i > 0 && <View style={styles.divider} />}
             <Pressable
               {...WEB_NO_PRESS_DELAY}

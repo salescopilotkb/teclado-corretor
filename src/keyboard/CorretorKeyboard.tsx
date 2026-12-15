@@ -12,6 +12,7 @@ import { VoiceTyping } from '../native/VoiceTyping';
 import { KeyboardBridge } from '../native/KeyboardBridge';
 import { applyKeyboardSettings } from './keyboardSettings';
 import { isLiteMode, refreshLiteMode, runWhenIdle } from './utils/idle';
+import { measureMemory } from './utils/keyboardPerf';
 import { useLiteMode } from './hooks/useLiteMode';
 import { keyboardBack, useKeyboardBack } from '../navigation/back';
 import type { HeightMode } from '../native/KeyboardBridge';
@@ -179,8 +180,13 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   }, [loggedIn, onDataChanged]);
   // Avisa o app que o teclado está ativo (no iPhone, o app só sabe por aqui)
   useEffect(() => {
-    Repo.markKeyboardSeen();
-    return KeyboardBridge.onKeyboardShow(() => Repo.markKeyboardSeen());
+    const seen = () => {
+      Repo.markKeyboardSeen();
+      // iPhone: memória do teclado e o limite (aparece em Configurações do teclado, no app)
+      measureMemory();
+    };
+    seen();
+    return KeyboardBridge.onKeyboardShow(seen);
   }, []);
   useLanguage();
   const styles = useStyles();

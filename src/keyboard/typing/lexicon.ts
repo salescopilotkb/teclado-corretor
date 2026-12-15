@@ -239,20 +239,131 @@ function keyboardDistance(typed: string, word: string, limit: number): number {
 /** Erro aceito na busca ampla: ampliado para capturar palavras muito erradas. */
 const fuzzyLimit = (length: number) => Math.min(4.2, 1.2 + length * 0.35);
 
-/** Palavras da busca ampla por letra inicial e tamanho da chave (montado uma vez, na 1ª busca). */
-let fuzzyIndexCache: Map<string, Entry[][]> | null = null;
+/**
+ * Palavras da busca ampla, por letra inicial e em ordem alfabética (montado uma vez, na 1ª
+ * busca). `shared[i]` = quantas letras do começo a palavra i tem iguais às da anterior: a
+ * conta de distância continua dali, em vez de recomeçar a cada palavra.
+ */
+interface FuzzyGroup {
+  entries: Entry[];
+  shared: Uint8Array;
+  /** Letras de todas as palavras, uma atrás da outra (a–z = 0–25), e onde cada uma começa. */
+  letters: Uint8Array;
+  starts: Int32Array;
+}
+let fuzzyIndexCache: Map<string, FuzzyGroup> | null = null;
 
-function fuzzyIndex(lex: Lexicon): Map<string, Entry[][]> {
+function fuzzyIndex(lex: Lexicon): Map<string, FuzzyGroup> {
   if (fuzzyIndexCache) return fuzzyIndexCache;
-  const index = new Map<string, Entry[][]>();
+  const groups = new Map<string, Entry[]>();
   for (const e of lex.sorted) {
     if (e.rank > FUZZY_RANK || !e.key) continue;
-    let byLength = index.get(e.key[0]);
-    if (!byLength) index.set(e.key[0], (byLength = []));
-    (byLength[e.key.length] ??= []).push(e);
+    const list = groups.get(e.key[0]);
+    if (list) list.push(e);
+    else groups.set(e.key[0], [e]);
   }
+  const index = new Map<string, FuzzyGroup>();
+  groups.forEach((entries, first) => {
+    const starts = new Int32Array(entries.length + 1);
+    for (let i = 0; i < entries.length; i++) starts[i + 1] = starts[i] + entries[i].key.length;
+    const letters = new Uint8Array(starts[entries.length]);
+    const shared = new Uint8Array(entries.length);
+    for (let i = 0; i < entries.length; i++) {
+      const { key } = entries[i];
+      const before = i ? entries[i - 1].key : '';
+      let same = 0;
+      while (same < key.length && same < before.length && key.charCodeAt(same) === before.charCodeAt(same)) same++;
+      shared[i] = Math.min(same, 255);
+      for (let k = 0; k < key.length; k++) letters[starts[i] + k] = codeIndex(key.charCodeAt(k));
+    }
+    index.set(first, { entries, shared, letters, starts });
+  });
   fuzzyIndexCache = index;
   return index;
+}
+
+/** Colunas da conta de distância, uma por letra da palavra do dicionário (reaproveitadas). */
+let columns = new Float32Array(0);
+
+/**
+ * A mesma conta de `keyboardDistance` (mesmos pesos) para um grupo inteiro em ordem
+ * alfabética. Coluna j = a palavra até a letra j contra todo o digitado: palavras com o
+ * mesmo começo dividem as colunas, e um começo que já passou do limite elimina de uma vez
+ * todas as palavras que começam assim. No iPhone (JS sem JIT) é a diferença entre travar e
+ * não travar a tecla seguinte.
+ */
+function matchGroup(
+  group: FuzzyGroup,
+  typed: string,
+  limit: number,
+  minLen: number,
+  maxLen: number,
+  hits: Array<{ e: Entry; distance: number }>,
+): void {
+  const n = typed.length;
+  const size = n + 1;
+  if (columns.length < size * (maxLen + 1)) columns = new Float32Array(size * (maxLen + 4));
+  const cols = columns;
+  if (n > typedIdx.length) typedIdx = new Uint8Array(n + 8);
+  const cost = costTable(currentLexiconLang);
+  const codes = typedIdx;
+  for (let i = 0; i < n; i++) codes[i] = codeIndex(typed.charCodeAt(i));
+  // Letra a mais: 0,8 se for vizinha da anterior (soma fixa por linha)
+  const extra = new Float32Array(size);
+  cols[0] = 0;
+  for (let i = 1; i <= n; i++) {
+    extra[i] = i > 1 && cost[codes[i - 1] * 27 + codes[i - 2]] <= 0.7 ? 0.8 : 1.0;
+    cols[i] = i * 0.9;
+  }
+  const { entries, shared, letters, starts } = group;
+  /** Até que coluna a conta da palavra anterior ainda vale. */
+  let valid = 0;
+  for (let w = 0; w < entries.length; w++) {
+    if (shared[w] < valid) valid = shared[w];
+    const at = starts[w];
+    const m = starts[w + 1] - at;
+    if (m < minLen || m > maxLen) continue;
+    let j = valid + 1;
+    let dead = 0;
+    for (; j <= m; j++) {
+      const c = letters[at + j - 1];
+      const before = j > 1 ? letters[at + j - 2] : -1;
+      // "qu": o "u" esquecido custa pouco
+      const missing = c === 20 && before === 16 ? 0.4 : 0.9;
+      const cur = j * size;
+      const prev = cur - size;
+      const prev2 = prev - size;
+      let min = j * 0.9;
+      cols[cur] = min;
+      for (let i = 1; i <= n; i++) {
+        const t = codes[i - 1];
+        let v = cols[prev + i - 1] + cost[t * 27 + c];
+        const drop = cols[cur + i - 1] + extra[i];
+        if (drop < v) v = drop;
+        const miss = cols[prev + i] + missing;
+        if (miss < v) v = miss;
+        if (t === before && i > 1 && codes[i - 2] === c) {
+          const swap = cols[prev2 + i - 2] + 0.7;
+          if (swap < v) v = swap;
+        }
+        cols[cur + i] = v;
+        if (v < min) min = v;
+      }
+      if (min > limit) {
+        dead = j;
+        break;
+      }
+    }
+    if (dead) {
+      // As colunas até aqui valem; quem começa com estas mesmas letras também passou do limite
+      valid = dead;
+      while (w + 1 < entries.length && shared[w + 1] >= dead) w++;
+      continue;
+    }
+    valid = m;
+    const distance = cols[m * size + n];
+    if (distance <= limit) hits.push({ e: entries[w], distance });
+  }
 }
 
 /** Última busca ampla (a mesma palavra é consultada várias vezes: barra, espaço...). */
@@ -281,17 +392,8 @@ function fuzzyMatches(lex: Lexicon, key: string): Array<{ e: Entry; distance: nu
   for (const first of candidatesFirst) {
     if (!first || triedFirst.has(first)) continue;
     triedFirst.add(first);
-    const byLength = index.get(first);
-    if (!byLength) continue;
-    for (let len = minLen; len <= maxLen && len < byLength.length; len++) {
-      const bucket = byLength[len];
-      if (!bucket) continue;
-      for (let i = 0; i < bucket.length; i++) {
-        const e = bucket[i];
-        const distance = keyboardDistance(key, e.key, limit);
-        if (distance <= limit) hits.push({ e, distance });
-      }
-    }
+    const group = index.get(first);
+    if (group) matchGroup(group, key, limit, minLen, maxLen, hits);
   }
   fuzzyCache = { lang: currentLexiconLang, key, hits };
   return hits;
@@ -419,7 +521,14 @@ const morphLexicon: MorphLexicon = {
 /** Posição das palavras de venda (supplementWords): comuns, mas não tanto quanto "que". */
 const SUPPLEMENT_RANK = 6000;
 
-function createLexicon(target: Lang): Lexicon {
+/** Quantas palavras cada fatia da montagem lê (ver prepareLexicon): alguns milésimos por fatia. */
+const BUILD_SLICE = 1500;
+
+/**
+ * Monta o dicionário em fatias (cada `yield` é um ponto de parada). Quem tem pressa roda
+ * tudo de uma vez (buildLexicon); ao abrir o teclado, as fatias dão lugar aos toques.
+ */
+function* createLexicon(target: Lang): Generator<void, Lexicon, void> {
   const list = loadWords(target).split(' ');
   const byKey = new Map<string, Entry>();
   const entries: Entry[] = [];
@@ -443,7 +552,11 @@ function createLexicon(target: Lang): Lexicon {
     last.next = entry;
     entries.push(entry);
   };
-  for (let rank = 0; rank < list.length; rank++) addForm(list[rank], rank, 15);
+  yield;
+  for (let rank = 0; rank < list.length; rank++) {
+    addForm(list[rank], rank, 15);
+    if (rank % BUILD_SLICE === BUILD_SLICE - 1) yield;
+  }
 
   // Injeta marcas famosas, nomes populares e termos sagrados com alta relevância (nos 3 idiomas)
   const properEntries: string[] = properEntriesFor(target);
@@ -452,7 +565,21 @@ function createLexicon(target: Lang): Lexicon {
   // Palavras de venda que as listas de frequência não têm (boleto, parcelamento...)
   for (const word of SUPPLEMENT_BY_LANG[target].split(' ')) if (word) addForm(word, SUPPLEMENT_RANK, null);
 
-  const sorted = entries.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.rank - b.rank));
+  // Em ordem alfabética, uma letra inicial por vez (ordenar tudo junto travava uma fatia só)
+  const byFirst = new Map<number, Entry[]>();
+  for (const e of entries) {
+    const first = e.key ? e.key.charCodeAt(0) : -1;
+    const group = byFirst.get(first);
+    if (group) group.push(e);
+    else byFirst.set(first, [e]);
+  }
+  yield;
+  const sorted: Entry[] = [];
+  for (const first of [...byFirst.keys()].sort((a, b) => a - b)) {
+    const group = byFirst.get(first)!.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.rank - b.rank));
+    for (const e of group) sorted.push(e);
+    yield;
+  }
   const cumulative = new Float64Array(sorted.length + 1);
   for (let i = 0; i < sorted.length; i++) cumulative[i + 1] = cumulative[i] + weightOf(sorted[i].rank);
   return { lang: target, sorted, cumulative, byKey };
@@ -474,11 +601,59 @@ export function buildLexicon(targetLang?: Lang): void {
   const target = targetLang ?? getTypingLanguage();
   currentLexiconLang = target;
   if (lexicon && lexicon.lang === target) return;
+  if (building?.lang !== target) startBuild(target);
+  while (building) stepBuild();
+}
+
+/** Montagem em andamento (em fatias). */
+let building: { lang: Lang; steps: Generator<void, Lexicon, void> } | null = null;
+
+function startBuild(target: Lang): void {
   // Só o idioma em uso fica na memória: o anterior sai junto com os índices dele
   lexicon = null;
   resetIndexes();
   if (bigramIndex && bigramIndex.lang !== target) bigramIndex = null;
-  lexicon = createLexicon(target);
+  building = { lang: target, steps: createLexicon(target) };
+}
+
+function stepBuild(): void {
+  const step = building?.steps.next();
+  if (!step?.done) return;
+  lexicon = step.value;
+  building = null;
+}
+
+/**
+ * Ao abrir o teclado: monta o dicionário aos poucos, entre um toque e outro. Antes a
+ * montagem inteira segurava o JS, e as primeiras letras esperavam por ela (no iPhone, onde
+ * o JS roda sem JIT, dava para sentir). Enquanto não fica pronto, as letras entram
+ * normalmente, só sem sugestões. `onReady` roda no fim; devolve o cancelamento do aviso.
+ */
+export function prepareLexicon(onReady: () => void): () => void {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const target = getTypingLanguage();
+  currentLexiconLang = target;
+  if (!(lexicon && lexicon.lang === target) && building?.lang !== target) startBuild(target);
+  const tick = () => {
+    if (cancelled) return;
+    if (!building) {
+      onReady();
+      return;
+    }
+    stepBuild();
+    timer = setTimeout(tick, 0);
+  };
+  timer = setTimeout(tick, 0);
+  return () => {
+    cancelled = true;
+    if (timer) clearTimeout(timer);
+  };
+}
+
+/** Deixa pronta a lista da busca ampla (a 1ª palavra errada não espera por ela). */
+export function warmLexicon(): void {
+  if (lexicon) fuzzyIndex(lexicon);
 }
 
 // Troca o dicionário junto com o idioma de digitação (mercado novo ou espaço segurado)
@@ -488,6 +663,8 @@ onTypingLanguageChange(lang => {
 
 function ensureLexicon(): Lexicon | null {
   const desired = getTypingLanguage();
+  // Ainda montando, em fatias: segue sem dicionário (não segura a tecla para terminar)
+  if (building?.lang === desired) return null;
   if (!lexicon || lexicon.lang !== desired) {
     buildLexicon(desired);
   }

@@ -13,7 +13,7 @@
  */
 import { t } from '../../i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { cancelRecording, canRecord, startRecording, stopRecording } from '../../native/AudioRecorder';
 import { AudioPlayButton } from './AudioPlayButton';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
@@ -22,6 +22,7 @@ import { formatDuration } from '../../services/mediaUpload';
 import type { LocalMedia } from '../../services/mediaUpload';
 import { audioLink, deleteShortcut, linkMessage, saveAudioShortcut, saveLinkShortcut, saveTextShortcut } from '../../shortcuts/shortcuts';
 import type { AudioDraft, ShortcutKind } from '../../shortcuts/shortcuts';
+import { Repo } from '../../storage/storage';
 import type { AudioShortcut, LinkShortcut, SellerProfile, ShortcutsData, TextShortcut } from '../../types';
 import { applyTemplate } from '../../utils/formatters';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
@@ -29,6 +30,7 @@ import { makeStyles, radius, spacing, useColors } from '../theme';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
 import { ItemCard } from './ItemCard';
+import { ReorderFlatList } from './Reorder';
 import { ResizeHandle } from './ResizeHandle';
 import { ActionButton, AppOnlyNote, BarButton, ConfirmDelete, UseButton } from './KeyboardButtons';
 import { canOpenInApp, openInApp } from '../utils/openInApp';
@@ -172,6 +174,11 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
     link: shortcuts.links.length,
   };
   const edit = (id: string) => setScreen({ name: 'form', kind: filter, id });
+  /** Segurou e arrastou um atalho: grava a ordem nova. */
+  const reorder = (field: keyof ShortcutsData, next: ShortcutsData[keyof ShortcutsData]) => {
+    Repo.reorderShortcuts(field, next);
+    onChanged();
+  };
 
   return (
     <View style={styles.container} testID="shortcuts-tab">
@@ -211,14 +218,15 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
       </View>
 
       {filter === 'text' && (
-        <FlatList
+        <ReorderFlatList
           data={shortcuts.texts}
-          keyExtractor={item => item.id}
+          onReorder={list => reorder('texts', list)}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="always"
           ListEmptyComponent={<Text style={styles.empty}>{t('Nenhum texto ainda. Toque em + para criar uma mensagem pronta.')}</Text>}
-          renderItem={({ item }) => (
+          renderRow={(item, lift) => (
             <ItemCard
+              {...lift}
               testID={`shortcut-text-${item.id}`}
               icon="respostas"
               title={item.title}
@@ -230,17 +238,18 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
         />
       )}
       {filter === 'audio' && (
-        <FlatList
+        <ReorderFlatList
           data={shortcuts.audios}
-          keyExtractor={item => item.id}
+          onReorder={list => reorder('audios', list)}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="always"
           ListEmptyComponent={<Text style={styles.empty}>{t('Nenhum áudio ainda. Toque em + para gravar ou escolher um áudio do celular.')}</Text>}
           ListHeaderComponent={
             shortcuts.audios.length > 0 ? <Text style={styles.hint}>{t('Usar: envia o áudio • Segure o Usar: envia só o link')}</Text> : null
           }
-          renderItem={({ item }) => (
+          renderRow={(item, lift) => (
             <ItemCard
+              {...lift}
               testID={`shortcut-audio-${item.id}`}
               icon="audio"
               title={item.title}
@@ -259,14 +268,15 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
         />
       )}
       {filter === 'link' && (
-        <FlatList
+        <ReorderFlatList
           data={shortcuts.links}
-          keyExtractor={item => item.id}
+          onReorder={list => reorder('links', list)}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="always"
           ListEmptyComponent={<Text style={styles.empty}>{t('Nenhum link ainda. Toque em + para salvar um link de envio rápido.')}</Text>}
-          renderItem={({ item }) => (
+          renderRow={(item, lift) => (
             <ItemCard
+              {...lift}
               testID={`shortcut-link-${item.id}`}
               icon="compartilhar"
               title={item.title}

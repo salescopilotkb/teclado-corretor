@@ -8,7 +8,7 @@ import { t } from '../../i18n';
  * aviso (notificação). Grava no mesmo lugar que a Agenda do app.
  */
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
   TIME_SLOTS,
   addDays,
@@ -24,6 +24,7 @@ import {
 import { DEFAULT_REMINDER, syncReminders } from '../../agenda/reminders';
 import { whatsappLink } from '../../crm/crm';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
+import { orderAgenda } from '../../storage/order';
 import { Repo } from '../../storage/storage';
 import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../types';
 import { glassBorder, makeStyles, radius, spacing, touchTarget, useColors } from '../theme';
@@ -34,6 +35,7 @@ import type { FormFieldSpec } from './KeyboardForm';
 import { MonthCalendar, monthOf } from './MonthCalendar';
 import type { CalendarMonth } from './MonthCalendar';
 import { ReminderPicker } from './ReminderPicker';
+import { ReorderFlatList } from './Reorder';
 import { ResizeHandle } from './ResizeHandle';
 
 interface Props {
@@ -140,6 +142,10 @@ export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onC
           onChanged();
         }}
         onInsert={onInsert}
+        onReorder={list => {
+          Repo.reorderAgenda(list);
+          onChanged();
+        }}
       />
     </View>
   );
@@ -160,6 +166,7 @@ function AgendaCalendar({
   onEdit,
   onToggle,
   onInsert,
+  onReorder,
 }: {
   agenda: ScheduleItem[];
   leads: CRMLead[];
@@ -173,6 +180,8 @@ function AgendaCalendar({
   onEdit: (item: ScheduleItem) => void;
   onToggle: (item: ScheduleItem) => void;
   onInsert: (text: string) => void;
+  /** Segurou e arrastou: os compromissos da tela na ordem nova. */
+  onReorder: (items: ScheduleItem[]) => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
@@ -180,10 +189,11 @@ function AgendaCalendar({
   const busy = useMemo(() => busyDays(safeAgenda), [safeAgenda]);
   // Mês (tudo do mês), Reuniões e Tarefas (do dia tocado, ou do mês sem dia escolhido)
   const [tab, setTab] = useState<ListTab>('month');
-  const byTime = (x: ScheduleItem, y: ScheduleItem) => x.date.localeCompare(y.date) || (x.time ?? '').localeCompare(y.time ?? '');
+  // Por dia e hora, ou na ordem que a pessoa escolheu arrastando
+  const ordered = useMemo(() => orderAgenda(safeAgenda), [safeAgenda]);
   const monthPrefix = `${view.year}-${String(view.month + 1).padStart(2, '0')}-`;
-  const monthItems = safeAgenda.filter(i => i.date.startsWith(monthPrefix)).sort(byTime);
-  const scope = (day ? itemsOn(safeAgenda, day) : monthItems).sort(byTime);
+  const monthItems = ordered.filter(i => i.date.startsWith(monthPrefix));
+  const scope = day ? itemsOn(ordered, day) : monthItems;
   const count: Record<ListTab, number> = {
     month: monthItems.length,
     meeting: scope.filter(i => i.kind === 'meeting').length,
@@ -221,9 +231,9 @@ function AgendaCalendar({
   return (
     <View style={styles.flex}>
       <Header title={t('Agenda')} onBack={onClose} actionLabel={t('Novo')} onAction={onNew} />
-      <FlatList
+      <ReorderFlatList
         data={shown}
-        keyExtractor={i => i.id}
+        onReorder={onReorder}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="always"
         ListHeaderComponent={
@@ -271,7 +281,7 @@ function AgendaCalendar({
           </View>
         }
         ListEmptyComponent={<Text style={styles.empty}>{empty}</Text>}
-        renderItem={({ item }) => {
+        renderRow={(item, lift) => {
           // Com WhatsApp: o ícone abre a conversa já com a mensagem do compromisso
           const phone = phoneOf(item);
           const chat = whatsappLink(phone);
@@ -285,7 +295,7 @@ function AgendaCalendar({
                 onPress={() => onToggle(item)}>
                 {item.done && <Icon name="check" size={14} color={colors.onPrimary} />}
               </Pressable>
-              <Pressable style={styles.flex} onPress={() => onEdit(item)}>
+              <Pressable {...lift} style={styles.flex} onPress={() => onEdit(item)}>
                 <Text style={[styles.itemTitle, item.done && styles.itemTitleDone]} numberOfLines={1}>
                   {item.title}
                 </Text>

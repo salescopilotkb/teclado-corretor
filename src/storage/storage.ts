@@ -9,12 +9,14 @@ import { MMKV } from 'react-native-mmkv';
 import { isSegmentId } from '../segments/segments';
 import { isLang } from '../i18n';
 import { isMarketId } from '../i18n/markets';
+import { mergeOrder, numbered, orderAgenda, orderLeads, positionedFirst } from './order';
 import type {
   AudioShortcut,
   CRMLead,
   FileFolder,
   FilesData,
   KeyboardData,
+  KeyboardPerf,
   LinkShortcut,
   MenuTab,
   MediaItem,
@@ -65,6 +67,8 @@ const KEYS = {
    * (compartilhado pelo App Group) com o Acesso Total ligado.
    */
   keyboardSeenAt: 'keyboard.seenAt',
+  /** Memória e resposta das teclas medidas pelo teclado do iPhone (src/keyboard/utils/keyboardPerf.ts). */
+  keyboardPerf: 'keyboard.perf',
 } as const;
 
 /** Ordem padrão do menu do teclado. */
@@ -79,7 +83,7 @@ export const KEYBOARD_ACCOUNT_KEYS = {
 /** Prefixos das Configurações do teclado e do dicionário (src/keyboard/keyboardSettings.ts). */
 const KEYBOARD_SETTING_PREFIXES = ['typing.userWords.', 'keyboard.'];
 /** Do aparelho, não da conta: não sai ao trocar de conta. */
-const DEVICE_KEYBOARD_KEYS: string[] = [KEYS.keyboardSeenAt];
+const DEVICE_KEYBOARD_KEYS: string[] = [KEYS.keyboardSeenAt, KEYS.keyboardPerf];
 
 /** Dados do usuário (apagados ao criar conta ou ao trocar de conta). */
 const USER_DATA_KEYS = [
@@ -156,20 +160,22 @@ export const Repo = {
   getFolders: (): ProductFolder[] => {
     const list = getJSON<StoredFolder[]>(KEYS.folders, []);
     if (!Array.isArray(list)) return [];
-    return list.map(({ neighborhood, ...f }) => ({
-      ...f,
-      description: f.description ?? neighborhood,
-    }));
+    return positionedFirst(
+      list.map(({ neighborhood, ...f }) => ({
+        ...f,
+        description: f.description ?? neighborhood,
+      })),
+    );
   },
   setFolders: (f: ProductFolder[]) => setJSON(KEYS.folders, f),
 
   getShortcuts: (): ShortcutsData => {
     const sc = getJSON<ShortcutsData>(KEYS.shortcuts, EMPTY_SHORTCUTS);
     return {
-      texts: Array.isArray(sc?.texts) ? sc.texts : [],
-      audios: Array.isArray(sc?.audios) ? sc.audios : [],
+      texts: Array.isArray(sc?.texts) ? positionedFirst(sc.texts) : [],
+      audios: Array.isArray(sc?.audios) ? positionedFirst(sc.audios) : [],
       // Atalhos salvos antes dos links não têm a lista
-      links: Array.isArray(sc?.links) ? sc.links.filter(l => l && l.id && l.url) : [],
+      links: Array.isArray(sc?.links) ? positionedFirst(sc.links.filter(l => l && l.id && l.url)) : [],
     };
   },
   setShortcuts: (s: ShortcutsData) => setJSON(KEYS.shortcuts, s),
@@ -290,6 +296,9 @@ export const Repo = {
 
   /** O teclado abriu: grava a hora (o app usa para saber que ele está ativo). */
   markKeyboardSeen: () => storage.set(KEYS.keyboardSeenAt, Date.now()),
+  /** O que o teclado do iPhone mediu (null = ainda não mediu, ou Android). */
+  getKeyboardPerf: (): KeyboardPerf | null => getJSON<KeyboardPerf | null>(KEYS.keyboardPerf, null),
+  setKeyboardPerf: (p: KeyboardPerf) => setJSON(KEYS.keyboardPerf, p),
   getKeyboardSeenAt: (): number => storage.getNumber(KEYS.keyboardSeenAt) ?? 0,
 
   isTutorialSeen: (): boolean => storage.getBoolean(KEYS.tutorialSeen) === true,
@@ -306,8 +315,10 @@ export const Repo = {
   /** Cria ou atualiza o cliente (pelo id). */
   saveLead(lead: CRMLead): void {
     const list = this.getCRM();
-    const exists = list.some(l => l.id === lead.id);
-    this.setCRM(exists ? list.map(l => (l.id === lead.id ? lead : l)) : [lead, ...list]);
+    const previous = list.find(l => l.id === lead.id);
+    // Os cadastros montam o cliente do zero: a ordem escolhida arrastando continua
+    const saved = { ...lead, position: lead.position ?? previous?.position };
+    this.setCRM(previous ? list.map(l => (l.id === lead.id ? saved : l)) : [lead, ...list]);
   },
 
   /** Exclui o cliente e solta os compromissos ligados a ele (eles continuam na agenda). */
@@ -319,12 +330,40 @@ export const Repo = {
   /** Cria ou atualiza o compromisso (pelo id). */
   saveAgendaItem(item: ScheduleItem): void {
     const list = this.getAgenda();
-    const exists = list.some(a => a.id === item.id);
-    this.setAgenda(exists ? list.map(a => (a.id === item.id ? item : a)) : [...list, item]);
+    const previous = list.find(a => a.id === item.id);
+    // Mesmo dia e hora: fica onde a pessoa arrastou. Mudou o dia ou a hora: volta para o lugar da data
+    const same = !!previous && previous.date === item.date && (previous.time ?? '') === (item.time ?? '');
+    const saved = { ...item, position: same ? item.position ?? previous.position : undefined };
+    this.setAgenda(previous ? list.map(a => (a.id === item.id ? saved : a)) : [...list, saved]);
   },
 
   deleteAgendaItem(id: string): void {
     this.setAgenda(this.getAgenda().filter(a => a.id !== id));
+  },
+
+  // ── Ordem escolhida arrastando (src/storage/order.ts) ────────────────
+  // Recebem só a parte que estava na tela (uma etapa, um mês...): o resto fica no lugar
+
+  reorderFolders(list: ProductFolder[]): void {
+    this.setFolders(numbered(mergeOrder(this.getFolders(), list)));
+  },
+
+  /** Produtos dentro da pasta: a ordem é a da própria lista da pasta. */
+  reorderProducts(folderId: string, list: Product[]): void {
+    this.setFolders(this.getFolders().map(f => (f.id === folderId ? { ...f, products: mergeOrder(f.products, list) } : f)));
+  },
+
+  reorderShortcuts(field: keyof ShortcutsData, list: ShortcutsData[keyof ShortcutsData]): void {
+    const sc = this.getShortcuts();
+    this.setShortcuts({ ...sc, [field]: numbered(mergeOrder<{ id: string; position?: number }>(sc[field], list)) });
+  },
+
+  reorderAgenda(list: ScheduleItem[]): void {
+    this.setAgenda(numbered(mergeOrder(orderAgenda(this.getAgenda()), list)));
+  },
+
+  reorderLeads(list: CRMLead[]): void {
+    this.setCRM(numbered(mergeOrder(orderLeads(this.getCRM()), list)));
   },
 
   // ── Arquivos: o app e o teclado gravam no mesmo lugar ────────────────
@@ -448,7 +487,7 @@ export const Repo = {
     const sc = this.getShortcuts();
     this.setShortcuts({
       ...sc,
-      texts: sc.texts.map(t => (t.id === shortcut.id ? shortcut : t)),
+      texts: sc.texts.map(t => (t.id === shortcut.id ? { ...shortcut, position: t.position } : t)),
     });
   },
 
@@ -469,7 +508,7 @@ export const Repo = {
     const sc = this.getShortcuts();
     this.setShortcuts({
       ...sc,
-      audios: sc.audios.map(a => (a.id === shortcut.id ? shortcut : a)),
+      audios: sc.audios.map(a => (a.id === shortcut.id ? { ...shortcut, position: a.position } : a)),
     });
   },
 
@@ -482,7 +521,7 @@ export const Repo = {
   saveLinkShortcut(link: LinkShortcut): void {
     const sc = this.getShortcuts();
     const exists = sc.links.some(l => l.id === link.id);
-    this.setShortcuts({ ...sc, links: exists ? sc.links.map(l => (l.id === link.id ? link : l)) : [...sc.links, link] });
+    this.setShortcuts({ ...sc, links: exists ? sc.links.map(l => (l.id === link.id ? { ...link, position: l.position } : l)) : [...sc.links, link] });
   },
 
   deleteLinkShortcut(id: string): void {

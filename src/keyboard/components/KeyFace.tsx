@@ -38,6 +38,14 @@ const LIGHT_ACTIVE: Record<KeyFaceKind, Face> = {
   enter: DARK_ACTIVE.enter,
 };
 
+/** Cor lisa da tecla apertada (o meio do degradê dela): aparece e some a cada toque. */
+const PRESSED: Record<'dark' | 'light', Record<KeyFaceKind, string>> = {
+  dark: { char: '#4D5362', func: '#404654', enter: '#D65C45' },
+  light: { char: '#DEE1E7', func: '#C5C9D2', enter: '#D65C45' },
+};
+export const pressedColor = (kind: KeyFaceKind | 'space', dark: boolean): string =>
+  PRESSED[dark ? 'dark' : 'light'][kind === 'space' ? 'char' : kind];
+
 export const KeyFace = memo(({ kind, active = false, radius }: { kind: KeyFaceKind; active?: boolean; radius: number }) => {
   const colors = useColors();
   const dark = colors.scheme === 'dark';

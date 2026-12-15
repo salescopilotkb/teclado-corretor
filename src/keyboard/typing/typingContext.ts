@@ -13,6 +13,8 @@ import type { InputContext, SelectionChangeEvent } from '../../native/KeyboardBr
 const MAX_CONTEXT = 800;
 /** No iOS o aviso de mudança vem sem posição: relê depois de uma pausa. */
 const RESYNC_DELAY_MS = 120;
+/** O iPhone devolve no máximo este tanto do texto antes do cursor (KeyboardViewController.inputContext). */
+const PARTIAL_CONTEXT = 200;
 
 const LETTER = /[A-Za-zÀ-ÖØ-öø-ÿ]/;
 
@@ -275,6 +277,9 @@ export class TypingContext {
 
   // ── Sincronização com o campo de texto ────────────────────────────────
 
+  /** O campo atual já foi lido ao menos uma vez. */
+  private read = false;
+
   /** Relê o campo (teclado abriu, trocou de campo ou o cursor mudou por fora). */
   resync() {
     const asked = this.version;
@@ -282,9 +287,17 @@ export class TypingContext {
       .then(ctx => {
         // Digitou enquanto a resposta vinha: a cópia local é mais nova
         if (this.version !== asked) return;
-        this.before = (ctx.before ?? '').slice(-MAX_CONTEXT);
-        this.after = ctx.after ?? '';
-        this.inputType = ctx.inputType ?? CLASS_TEXT;
+        const before = (ctx.before ?? '').slice(-MAX_CONTEXT);
+        const after = ctx.after ?? '';
+        const inputType = ctx.inputType ?? CLASS_TEXT;
+        // O campo está como a cópia local (o iPhone avisa até das nossas letras, e devolve só
+        // o fim do texto): nada a refazer, nem maiúscula nem sugestões
+        const same = before === this.before || (before.length >= PARTIAL_CONTEXT && this.before.endsWith(before));
+        if (same && this.read && after === this.after && inputType === this.inputType) return;
+        this.read = true;
+        if (!same) this.before = before;
+        this.after = after;
+        this.inputType = inputType;
         this.onChange();
       })
       .catch(() => {});
@@ -292,6 +305,7 @@ export class TypingContext {
 
   /** Campo novo (o teclado abriu): esquece o que sabia do campo anterior. */
   reset() {
+    this.read = false;
     this.before = '';
     this.after = '';
     this.cursor = null;

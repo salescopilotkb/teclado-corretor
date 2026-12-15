@@ -48,6 +48,8 @@ export interface Product {
 /** Pasta / categoria de produtos (ex.: "Linha Verão", "Acessórios"). */
 export interface ProductFolder {
   id: string;
+  /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
+  position?: number;
   name: string;
   /** Descrição curta da pasta (opcional). */
   description?: string;
@@ -56,12 +58,16 @@ export interface ProductFolder {
 
 export interface TextShortcut {
   id: string;
+  /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
+  position?: number;
   title: string;
   text: string;
 }
 
 export interface AudioShortcut {
   id: string;
+  /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
+  position?: number;
   title: string;
   duration: string;
   audioUrl: string;
@@ -73,6 +79,8 @@ export interface AudioShortcut {
 /** Link para envio rápido (site, catálogo, agenda online, Pix...). */
 export interface LinkShortcut {
   id: string;
+  /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
+  position?: number;
   title: string;
   url: string;
   /** Texto que vai em negrito na linha de cima do link na mensagem (opcional). */
@@ -160,6 +168,8 @@ export type ReminderOption = 'none' | 'at' | '15m' | '30m' | '1h' | '1d' | 'cust
 /** Compromisso da agenda: reunião (com hora) ou tarefa. Mesmo dado no app e no teclado. */
 export interface ScheduleItem {
   id: string;
+  /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
+  position?: number;
   kind: AgendaKind;
   title: string;
   /** Dia no formato AAAA-MM-DD. */
@@ -187,6 +197,8 @@ export interface ScheduleItem {
 /** Cliente no funil de vendas (CRM). */
 export interface CRMLead {
   id: string;
+  /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
+  position?: number;
   clientName: string;
   phone: string;
   /** Uma das etapas do funil do ramo (SegmentProfile.crmStages). */
@@ -271,6 +283,18 @@ export type MenuTab = 'files' | 'products' | 'shortcuts' | 'agenda' | 'crm' | 'm
 export type MainSystemTab = MenuTab | 'keyboard';
 
 export type MoreSubMenu = 'settings' | null;
+
+/** Medidas do teclado do iPhone, feitas por ele mesmo (em MB e em ms). */
+export interface KeyboardPerf {
+  at: number;
+  /** Memória em uso agora, o pico desde que abriu e o máximo que o iPhone deixa. */
+  usedMb: number;
+  peakMb: number;
+  limitMb: number;
+  /** Do dedo soltar a tecla até a letra entrar no campo: o normal e os 10% piores. */
+  keyMs?: number;
+  keySlowMs?: number;
+}
 
 export interface KeyboardData {
   seller: SellerProfile;

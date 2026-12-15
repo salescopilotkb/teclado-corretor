@@ -11,19 +11,21 @@
 import { t, tSell } from '../../i18n';
 import { useKeyboardBack } from '../../navigation/back';
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { deleteFolder, deleteProduct, draftFromProduct, emptyDraft, saveFolder, saveProductDraft } from '../../catalog/catalog';
 import type { ProductDraft } from '../../catalog/catalog';
 import { currentMarketInfo, formatMoney, moneyFromDigits } from '../../i18n/markets';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { KeyboardPickSource } from '../../native/KeyboardBridge';
 import type { SegmentProfile } from '../../segments/segments';
+import { Repo } from '../../storage/storage';
 import type { MediaItem, Product, ProductFolder } from '../../types';
 import { formatPrice, formatProductMessage } from '../../utils/formatters';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../theme';
 import { CoralSheen } from './Glass';
 import { Icon } from './Icon';
+import { ReorderFlatList } from './Reorder';
 import { ResizeHandle } from './ResizeHandle';
 import { ItemCard } from './ItemCard';
 import { ActionButton, AppOnlyNote, BarButton, ConfirmDelete, UseButton } from './KeyboardButtons';
@@ -274,6 +276,14 @@ export function ProductsTab({ folders, segment, onInsert, onSendImage, onShareWi
       onEditFolder={() => folder && setScreen({ name: 'folder-form', id: folder.id })}
       onSearch={() => setScreen({ name: 'search' })}
       onUseProduct={useProduct}
+      onReorderFolders={list => {
+        Repo.reorderFolders(list);
+        onChanged();
+      }}
+      onReorderProducts={(inFolder, list) => {
+        Repo.reorderProducts(inFolder, list);
+        onChanged();
+      }}
     />
     </View>
   );
@@ -293,6 +303,8 @@ function Browser({
   onEditFolder,
   onSearch,
   onUseProduct,
+  onReorderFolders,
+  onReorderProducts,
 }: {
   folders: ProductFolder[];
   folder?: ProductFolder;
@@ -305,6 +317,9 @@ function Browser({
   onEditFolder: () => void;
   onSearch: () => void;
   onUseProduct: (p: Product, f: ProductFolder) => void;
+  /** Segurou e arrastou: a lista na ordem nova. */
+  onReorderFolders: (folders: ProductFolder[]) => void;
+  onReorderProducts: (folderId: string, products: Product[]) => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
@@ -336,16 +351,18 @@ function Browser({
       <SearchLauncher testID="products-search-open" placeholder={t('Buscar {items}', { items })} onPress={onSearch} />
 
       {folder ? (
-        <FlatList
+        <ReorderFlatList
+          key={folder.id}
           data={folder.products}
-          keyExtractor={p => p.id}
+          onReorder={list => onReorderProducts(folder.id, list)}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="always"
           ListEmptyComponent={
             <Text style={styles.empty}>{t('Nenhum {item} nesta pasta. Toque em + para cadastrar.', { item })}</Text>
           }
-          renderItem={({ item: p }) => (
+          renderRow={(p, lift) => (
             <ItemCard
+              {...lift}
               testID={`product-${p.id}`}
               title={p.title}
               subtitle={p.shortDescription}
@@ -358,9 +375,10 @@ function Browser({
           )}
         />
       ) : (
-        <FlatList
+        <ReorderFlatList
+          key="folders"
           data={folders}
-          keyExtractor={f => f.id}
+          onReorder={onReorderFolders}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="always"
           ListEmptyComponent={
@@ -368,8 +386,9 @@ function Browser({
               {t('Nada por aqui ainda. Toque em + para cadastrar seus {items} aqui mesmo, ou pelo app KEYCON.', { items })}
             </Text>
           }
-          renderItem={({ item: f }) => (
+          renderRow={(f, lift) => (
             <ItemCard
+              {...lift}
               testID={`folder-${f.id}`}
               title={f.name}
               subtitle={f.description}

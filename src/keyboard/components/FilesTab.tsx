@@ -10,6 +10,9 @@
  * Vários de uma vez: segurar uma miniatura entra na seleção; os toques seguintes marcam
  * e desmarcam, e "Enviar" manda todos juntos para o cliente (no Android, um
  * compartilhamento só com todos os arquivos; no iPhone, copia todos ou abre o app).
+ *
+ * Mudar a ordem: segurar uma pasta ou um arquivo e arrastar. No arquivo, segurar parado
+ * (1 segundo) escolhe vários; arrastar antes disso muda o lugar dele.
  */
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -27,6 +30,7 @@ import {
   newFileFolderId,
   savedFileFrom,
   subfolders,
+  withPositions,
   LOCKER_NAME,
 } from '../../files/files';
 import { lockerDeleteFile, lockerDeleteFolder, lockerFolderLink, lockerReplaceFile, lockerSaveFile, lockerSaveFolder, uploadToLocker } from '../../files/locker';
@@ -43,6 +47,8 @@ import { usePlan } from '../../plans/usePlan';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, useColors } from '../theme';
 import { CoralSheen } from './Glass';
 import { fileIcon, Icon } from './Icon';
+import { HOLD_TO_LIFT_MS, liftProps, ReorderArea, ReorderItem, useDragScroll, useReorder } from './Reorder';
+import type { LiftProps } from './Reorder';
 import { ResizeHandle } from './ResizeHandle';
 import type { IconName } from './Icon';
 import { VideoCover } from './VideoCover';
@@ -425,6 +431,14 @@ export function FilesTab({ files, onSendImage, onShare, onInsert, onExpandedChan
       }}
       onFolderOptions={() => setScreen({ name: 'folder-options' })}
       onSearch={() => setScreen({ name: 'search' })}
+      onReorderFolders={list => {
+        withPositions(list).forEach(f => lockerSaveFolder(f));
+        onChanged();
+      }}
+      onReorderFiles={list => {
+        withPositions(list).forEach(f => lockerSaveFile(f));
+        onChanged();
+      }}
     />
     </View>
   );
@@ -449,6 +463,8 @@ function Browser({
   onNewFolder,
   onFolderOptions,
   onSearch,
+  onReorderFolders,
+  onReorderFiles,
 }: {
   files: FilesData;
   folderId: string | null;
@@ -469,6 +485,9 @@ function Browser({
   onNewFolder: () => void;
   onFolderOptions: () => void;
   onSearch: () => void;
+  /** Segurou e arrastou: as pastas (ou os arquivos) deste nível na ordem nova. */
+  onReorderFolders: (folders: FileFolder[]) => void;
+  onReorderFiles: (files: SavedFile[]) => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
@@ -476,6 +495,10 @@ function Browser({
   // Dentro de uma pasta, o "voltar" do celular sobe uma pasta
   useKeyboardBack(onUp, folderId !== null);
   const items = filesIn(files, folderId);
+  // Arrastar muda a ordem (o Locker da empresa é só para mandar: não muda)
+  const scroll = useDragScroll();
+  const folderDrag = useReorder({ items: folders, onReorder: onReorderFolders, scroll, disabled: readOnly });
+  const fileDrag = useReorder({ items, onReorder: onReorderFiles, scroll, grid: true, disabled: readOnly });
   const path = folderPath(files, folderId);
   const current = path[path.length - 1];
 
@@ -583,37 +606,52 @@ function Browser({
         </View>
       )}
 
-      <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="always">
-        {folders.map(f => (
-          <ItemCard
-            key={f.id}
-            testID={`ffolder-${f.id}`}
-            title={f.name}
-            meta={folderSummary(files, f.id)}
-            icon="pasta"
-            onPress={() => onOpenFolder(f.id)}
-            trailing={<FolderLinkButton folder={f} onPress={() => onSendFolder(f)} />}
-          />
-        ))}
+      <View ref={scroll.boxRef} collapsable={false} style={styles.flex}>
+      <ScrollView {...(scroll.props as object)} contentContainerStyle={styles.list} keyboardShouldPersistTaps="always">
+        {folders.length > 0 && (
+          <ReorderArea reorder={folderDrag}>
+            {folderDrag.items.map(f => (
+              <ReorderItem key={f.id} id={f.id}>
+                <ItemCard
+                  {...liftProps(folderDrag, f.id)}
+                  testID={`ffolder-${f.id}`}
+                  title={f.name}
+                  meta={folderSummary(files, f.id)}
+                  icon="pasta"
+                  onPress={() => onOpenFolder(f.id)}
+                  trailing={<FolderLinkButton folder={f} onPress={() => onSendFolder(f)} />}
+                />
+              </ReorderItem>
+            ))}
+          </ReorderArea>
+        )}
 
         {items.length > 1 && !selecting ? (
-          <Text style={styles.selectHint}>{t('Segure um arquivo para escolher vários e enviar juntos.')}</Text>
+          <Text style={styles.selectHint}>
+            {readOnly ? t('Segure um arquivo para escolher vários e enviar juntos.') : t('Segure e arraste para mudar a ordem. Segure parado para escolher vários.')}
+          </Text>
         ) : null}
         {items.length > 0 && (
-          <View style={styles.grid}>
-            {items.map(file => (
-              <Thumb
-                key={file.id}
-                file={file}
-                selecting={selecting}
-                selected={!!selected?.includes(file.id)}
-                onPress={() => (selecting ? toggle(file.id) : onOpenFile(file.id))}
-                onSelect={() => hold(file.id)}
-                onUse={() => onUseFile(file)}
-                onUseLink={() => onUseFileLink(file)}
-              />
+          <ReorderArea reorder={fileDrag} style={styles.grid}>
+            {fileDrag.items.map(file => (
+              <ReorderItem key={file.id} id={file.id}>
+                <Thumb
+                  file={file}
+                  selecting={selecting}
+                  selected={!!selected?.includes(file.id)}
+                  onPress={() => (selecting ? toggle(file.id) : onOpenFile(file.id))}
+                  onSelect={() => hold(file.id)}
+                  lift={
+                    selecting || readOnly
+                      ? undefined
+                      : liftProps(fileDrag, file.id, { ms: HOLD_TO_SELECT_MS - HOLD_TO_LIFT_MS, run: () => hold(file.id) })
+                  }
+                  onUse={() => onUseFile(file)}
+                  onUseLink={() => onUseFileLink(file)}
+                />
+              </ReorderItem>
             ))}
-          </View>
+          </ReorderArea>
         )}
 
         {folders.length === 0 && items.length === 0 && (
@@ -624,6 +662,7 @@ function Browser({
           </Text>
         )}
       </ScrollView>
+      </View>
     </View>
   );
 }
@@ -709,6 +748,7 @@ function Thumb({
   selected,
   onPress,
   onSelect,
+  lift,
   onUse,
   onUseLink,
 }: {
@@ -717,6 +757,8 @@ function Thumb({
   selected: boolean;
   onPress: () => void;
   onSelect: () => void;
+  /** Segurar levanta para arrastar (parado, entra na seleção). */
+  lift?: LiftProps;
   onUse: () => void;
   onUseLink: () => void;
 }) {
@@ -729,12 +771,13 @@ function Thumb({
         accessibilityRole={selecting ? 'checkbox' : 'button'}
         accessibilityLabel={file.title}
         accessibilityState={selecting ? { checked: selected } : undefined}
-        accessibilityHint={selecting ? undefined : t('Segure para escolher vários')}
+        accessibilityHint={selecting ? undefined : t('Segure para escolher vários ou arraste para mudar a ordem')}
         onPress={onPress}
         // Sempre presente: se sumisse no meio do toque (ao entrar na seleção), o soltar do
         // dedo virava um toque e desmarcava o arquivo que acabou de ser marcado
-        onLongPress={onSelect}
-        delayLongPress={HOLD_TO_SELECT_MS}
+        onLongPress={lift?.onLongPress ?? onSelect}
+        onPressOut={lift?.onPressOut}
+        delayLongPress={lift?.delayLongPress ?? HOLD_TO_SELECT_MS}
         style={({ pressed }) => [styles.thumb, pressed && styles.pressed]}>
         {file.type === 'image' ? (
           <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
