@@ -115,6 +115,8 @@ class CustomKeyboardService : InputMethodService() {
         private const val TALL_EXTRA_DP = 90
         /** Esconder/mostrar o menu: a altura desliza neste tempo (o mesmo do JS, MenuToggle). */
         private const val HEIGHT_ANIMATION_MS = 320L
+        /** Até esta diferença de altura (a do menu, com folga) o conteúdo fica encostado embaixo. */
+        private const val ANCHOR_LIMIT_DP = 90f
         /** O menor teclado possível (só as letras, com o menu escondido e teclas pequenas). */
         private const val MIN_KEYBOARD_DP = 150f
         /** Tradução: o normal + a faixa da tradução (idiomas, texto e prévia), nada além. */
@@ -452,12 +454,15 @@ class CustomKeyboardService : InputMethodService() {
     /**
      * A janela muda de altura na hora, e o React Native só refaz o conteúdo um quadro depois.
      * Nesse quadro o conteúdo fica encostado embaixo: as teclas não saem do lugar (só a área
-     * do menu aparece ou some). Com as alturas iguais, o deslocamento é zero.
+     * do menu aparece ou some). Com as alturas iguais, o deslocamento é zero. Só para o menu:
+     * abrir uma tela grande (CRM, Agenda) muda muito mais a altura e continua pelo topo.
      */
     private fun anchorToBottom(rootView: ReactRootView) {
+        val limit = ANCHOR_LIMIT_DP * resources.displayMetrics.density
         val align = {
             rootView.getChildAt(0)?.let { content ->
-                val gap = if (content.height > 0 && rootView.height > 0) (rootView.height - content.height).toFloat() else 0f
+                val diff = (rootView.height - content.height).toFloat()
+                val gap = if (content.height > 0 && rootView.height > 0 && kotlin.math.abs(diff) <= limit) diff else 0f
                 if (content.translationY != gap) content.translationY = gap
             }
             Unit
