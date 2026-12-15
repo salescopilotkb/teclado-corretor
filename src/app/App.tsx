@@ -6,6 +6,7 @@
  * os detalhes ficam em submenus dentro dela.
  */
 import React, { useEffect, useState } from 'react';
+import { getLaunchUrl } from '../native/launchUrl';
 import { appBack, useAppBack } from '../navigation/back';
 import {
   Alert,
@@ -99,7 +100,7 @@ export default function App() {
   // keycon://glass-test: tela de teste do vidro (teste automático no emulador, sem login)
   const [glassTest, setGlassTest] = useState(false);
   useEffect(() => {
-    Linking.getInitialURL()
+    getLaunchUrl()
       .then(url => setGlassTest(!!url && url.startsWith('keycon://glass-test')))
       .catch(() => {});
   }, []);

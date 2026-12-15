@@ -1,5 +1,6 @@
 package com.corretorkeyboard
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.ViewCompat
@@ -28,6 +29,7 @@ class MainActivity : ReactActivity() {
    * A cor dessas faixas segue o tema do app (KeyboardBridge.setAppBackground).
    */
   override fun onCreate(savedInstanceState: Bundle?) {
+    launchUrl = if (intent?.action == Intent.ACTION_VIEW) intent?.dataString else null
     super.onCreate(savedInstanceState)
     WindowCompat.setDecorFitsSystemWindows(window, false)
     val content = findViewById<View>(android.R.id.content)
@@ -37,5 +39,16 @@ class MainActivity : ReactActivity() {
       view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
       WindowInsetsCompat.CONSUMED
     }
+  }
+
+  companion object {
+    /**
+     * Link que abriu o app (null = aberto pelo ícone). O JS lê daqui, e não de
+     * Linking.getInitialURL: com o teclado já ativo no processo, o React Native o chama
+     * antes de ter a tela e fecha o app (ConcurrentModificationException no IntentModule).
+     */
+    @Volatile
+    var launchUrl: String? = null
+      private set
   }
 }

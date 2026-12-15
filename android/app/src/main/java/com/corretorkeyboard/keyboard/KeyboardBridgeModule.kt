@@ -58,6 +58,11 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
     }
 
     /** Injeta texto/link formatado no campo ativo. */
+    /** Link que abriu o app (ver MainActivity.launchUrl). */
+    @ReactMethod
+    fun getLaunchUrl(promise: Promise) =
+        promise.resolve(com.corretorkeyboard.MainActivity.launchUrl)
+
     @ReactMethod
     fun insertText(text: String, promise: Promise) =
         withService(promise) { it.commitText(text) }
