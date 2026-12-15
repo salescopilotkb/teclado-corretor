@@ -4,6 +4,7 @@
 import { getLanguage, t } from '../i18n';
 import { currentMarketInfo, DIALING } from '../i18n/markets';
 import type { SegmentProfile } from '../segments/segments';
+import { orderLeads } from '../storage/order';
 import type { CRMLead } from '../types';
 import { parseISODate, toISODate, todayISO } from '../agenda/agenda';
 
@@ -151,8 +152,5 @@ export function countByStage(leads: CRMLead[] = []): Map<string, number> {
   return out;
 }
 
-/** Mais recentes primeiro (último contato, depois criação). */
-export function sortLeads(leads: CRMLead[]): CRMLead[] {
-  const key = (l: CRMLead) => l.lastContactAt ?? l.createdAt ?? '';
-  return [...leads].sort((a, b) => key(b).localeCompare(key(a)));
-}
+/** A ordem que a pessoa escolheu arrastando; sem ela, o contato mais recente primeiro. */
+export const sortLeads = (leads: CRMLead[]): CRMLead[] => orderLeads(leads);

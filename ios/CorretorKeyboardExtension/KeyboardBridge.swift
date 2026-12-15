@@ -41,13 +41,16 @@ final class KeyboardBridge: RCTEventEmitter {
     private func onMain(_ resolve: @escaping RCTPromiseResolveBlock,
                         _ reject: @escaping RCTPromiseRejectBlock,
                         _ block: @escaping (KeyboardViewController) -> Any?) {
-        DispatchQueue.main.async {
+        let run = {
             guard let vc = KeyboardViewController.shared else {
                 reject("E_IME_INACTIVE", "O teclado KEYCON não está ativo.", nil)
                 return
             }
             resolve(block(vc))
         }
+        // O módulo já roda na fila principal (methodQueue em KeyboardBridge.m): a letra entra
+        // no campo na hora, sem esperar outra volta da fila
+        if Thread.isMainThread { run() } else { DispatchQueue.main.async(execute: run) }
     }
 
     @objc func insertText(_ text: String,

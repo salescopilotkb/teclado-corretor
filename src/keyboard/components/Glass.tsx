@@ -3,7 +3,7 @@
  * Glass"): a aurora do fundo e o reflexo dos botões coral.
  */
 import React, { memo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { radius as radii, useColors } from '../theme';
@@ -24,6 +24,13 @@ const SPOTS = [
 ] as const;
 
 /**
+ * iPhone: a aurora é desenhada 3 vezes menor e esticada. São só manchas desfocadas (não dá
+ * para ver a diferença) e o desenho ocupa 9 vezes menos memória: em tela cheia eram uns
+ * 9 MB, muito para o limite de memória que a Apple dá aos teclados.
+ */
+const AURORA_SHRINK = 3;
+
+/**
  * Fundo com aurora, atrás de tudo. `intensity` (0–1) suaviza as manchas: o
  * teclado usa menos, para não competir com as teclas.
  *
@@ -39,10 +46,14 @@ export const Aurora = memo(({ intensity = 1 }: { intensity?: number }) => {
     const height = Math.round(e.nativeEvent.layout.height);
     setSize(s => (s && s.width === width && s.height === height ? s : { width, height }));
   };
+  const small = Platform.OS === 'ios';
+  const w = size ? size.width / (small ? AURORA_SHRINK : 1) : 0;
+  const h = size ? size.height / (small ? AURORA_SHRINK : 1) : 0;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]} pointerEvents="none" onLayout={onLayout}>
       {size && (
-        <Svg key={`${size.width}x${size.height}`} width={size.width} height={size.height}>
+        <View style={small && { position: 'absolute', left: (size.width - w) / 2, top: (size.height - h) / 2, width: w, height: h, transform: [{ scale: AURORA_SHRINK }] }}>
+        <Svg key={`${size.width}x${size.height}`} width={w} height={h}>
           <Defs>
             {SPOTS.map(s => (
               <RadialGradient key={s.id} id={`aurora-${s.id}`} cx={s.cx} cy={s.cy} rx={s.rx} ry={s.ry} fx={s.cx} fy={s.cy}>
@@ -56,9 +67,10 @@ export const Aurora = memo(({ intensity = 1 }: { intensity?: number }) => {
             ))}
           </Defs>
           {SPOTS.map(s => (
-            <Rect key={s.id} width={size.width} height={size.height} fill={`url(#aurora-${s.id})`} />
+            <Rect key={s.id} width={w} height={h} fill={`url(#aurora-${s.id})`} />
           ))}
         </Svg>
+        </View>
       )}
     </View>
   );

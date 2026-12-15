@@ -7,6 +7,7 @@ import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 're
 import { TIME_SLOTS, addDays, busyDays, confirmationMessage, formatDayLong, itemsOn, newAgendaId, todayISO } from '../../agenda/agenda';
 import { DEFAULT_REMINDER, ensureReminderPermission } from '../../agenda/reminders';
 import { phoneInputDigits, whatsappLink } from '../../crm/crm';
+import { orderAgenda } from '../../storage/order';
 import { Repo } from '../../storage/storage';
 import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../types';
 import { Icon } from '../../keyboard/components/Icon';
@@ -61,9 +62,8 @@ export function AgendaScreen({ presetClientId }: Props) {
   }
 
   // Reuniões primeiro, depois as tarefas; em cada grupo, pela hora (dia todo antes)
-  const dayItems = itemsOn(agenda, selected).sort(
-    (x, y) => (x.kind === y.kind ? 0 : x.kind === 'meeting' ? -1 : 1) || (x.time ?? '').localeCompare(y.time ?? ''),
-  );
+  // (ou na ordem que a pessoa escolheu arrastando no teclado)
+  const dayItems = itemsOn(orderAgenda(agenda), selected).sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'meeting' ? -1 : 1));
   return (
     <Page>
       <ScreenTitle title={t('Agenda')} subtitle={t('Reuniões e tarefas, também no teclado.')} />

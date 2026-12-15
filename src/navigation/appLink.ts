@@ -11,6 +11,7 @@
  * serve para quem chamar keycon://locker de fora).
  */
 import { AppState, Linking } from 'react-native';
+import { getLaunchUrl } from '../native/launchUrl';
 import { storage } from '../storage/storage';
 
 /** Abas do app que o teclado pode abrir. 'shortcuts' = Atalhos (submenu do Início). */
@@ -110,7 +111,7 @@ function handleUrl(url: string | null) {
 
 /** Liga os links keycon://... e confere o pedido guardado ao abrir e ao voltar para o app. */
 export function startAppLinks(): () => void {
-  Linking.getInitialURL()
+  getLaunchUrl()
     .then(handleUrl)
     .catch(() => {});
   const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));

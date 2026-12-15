@@ -4,7 +4,7 @@ import type { GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent } from 
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { ClipInfo, InputContext } from '../../native/KeyboardBridge';
 import { makeStyles, onCoralText, radius, useColors } from '../theme';
-import { buildLexicon, isKnownWord, predictNext, suggest } from '../typing/lexicon';
+import { isKnownWord, predictNext, prepareLexicon, suggest, warmLexicon } from '../typing/lexicon';
 import type { Suggestions } from '../typing/lexicon';
 import { acceptWord, flushUserWords, isElongated, learnWord, reloadUserWords } from '../typing/userWords';
 import { autocorrectOn, suggestionsOn, syncUserWordsOwner } from '../typing/userWordsStore';
@@ -16,10 +16,11 @@ import { emailPrefix, rememberEmailsIn, suggestEmail } from '../typing/emailMemo
 import type { KeyRect } from '../typing/keyResolver';
 import { TypingContext } from '../typing/typingContext';
 import { createDeleteRepeater } from '../utils/deleteRepeater';
-import { noteTyping } from '../utils/idle';
+import { cancelIdle, noteTyping, runWhenIdle } from '../utils/idle';
+import { sampleKey } from '../utils/keyboardPerf';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
-import { KeyFace } from './KeyFace';
+import { KeyFace, pressedColor } from './KeyFace';
 import { LANGUAGES, getTypingLanguage, t, onTypingLanguageChange } from '../../i18n';
 import type { Lang } from '../../i18n';
 import { useLanguage } from '../../i18n/useLanguage';
@@ -166,6 +167,8 @@ const CURSOR_LINE_STEP = 26;
 
 /** Teclas com menos que isto entre elas são uma "rajada": a barra espera a última. */
 const BURST_MS = 120;
+/** Confere de novo onde o teclado está na tela, no máximo a cada tanto. */
+const REMEASURE_MS = 1500;
 /** Espera da barra numa rajada (imperceptível, e poupa as contas das letras do meio). */
 const BAR_DELAY_BURST_MS = 40;
 /** Pausa antes da busca ampla (erros de várias letras): é a conta mais pesada. */
@@ -613,13 +616,16 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     };
   }, [rememberEmails]);
 
-  // Dicionário montado logo depois de abrir (fora do caminho do 1º toque)
+  // Dicionário montado logo depois de abrir, em fatias (as primeiras letras não esperam)
   useEffect(() => {
-    const t = setTimeout(() => {
-      buildLexicon();
+    const cancel = prepareLexicon(() => {
       refresh.current();
-    }, 0);
-    return () => clearTimeout(t);
+      runWhenIdle('warmLexicon', warmLexicon, 500);
+    });
+    return () => {
+      cancel();
+      cancelIdle('warmLexicon');
+    };
   }, []);
 
   useEffect(() => {
@@ -967,7 +973,9 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const scale = useRef(1);
   const touches = useRef(new Map<string, ActiveTouch>());
 
+  const measuredAt = useRef(0);
   const measureOrigin = useCallback((e?: LayoutChangeEvent) => {
+    measuredAt.current = Date.now();
     if (e) areaWidth.current = e.nativeEvent.layout.width;
     if (Platform.OS === 'web') {
       // Na web a página pode reduzir o teclado (zoom do simulador): mede na tela,
@@ -1210,7 +1218,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       if (active.cursor?.active) setTrackpad(false);
       if (active.key.action.t === 'delete') stopDelete();
       finish(active);
-      if (touches.current.size === 0) measureOrigin();
+      // Só de vez em quando: medir a cada letra era uma ida e volta ao sistema por tecla
+      if (touches.current.size === 0 && Date.now() - measuredAt.current > REMEASURE_MS) measureOrigin();
     },
     [finish, measureOrigin, stopDelete],
   );
@@ -1237,10 +1246,12 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       },
       onResponderEnd: (e: GestureResponderEvent) => {
         for (const t of pointsOf(e)) onTouchUp(String(t.identifier));
+        // iPhone: de vez em quando mede quanto a letra demorou do dedo ao campo
+        if (!internal) sampleKey(e.nativeEvent.timestamp);
       },
       onResponderTerminate: cancelAll,
     }),
-    [cancelAll, onTouchDown, onTouchMove, onTouchUp],
+    [cancelAll, internal, onTouchDown, onTouchMove, onTouchUp],
   );
 
   const onRowLayout = (i: number) => (e: LayoutChangeEvent) => {
@@ -1448,8 +1459,13 @@ const PressFeedback = memo(
           return (
             <React.Fragment key={id}>
               <View
-                style={[styles.key, styles.keyClear, styles.feedbackKey, { left: box.x, top: box.y, width: box.w, height: box.h }]}>
-                <KeyFace kind={key.kind === 'enter' ? 'enter' : key.kind === 'func' ? 'func' : 'char'} active radius={radius.key + 2} />
+                style={[
+                  styles.key,
+                  styles.feedbackKey,
+                  // Cor lisa: um degradê (SVG) criado e apagado a cada toque pesava no iPhone
+                  { backgroundColor: pressedColor(key.kind, colors.scheme === 'dark') },
+                  { left: box.x, top: box.y, width: box.w, height: box.h },
+                ]}>
                 {key.icon ? (
                   <View>
                     <Icon name={key.icon} size={Math.round(22 * scale)} color={key.kind === 'enter' ? colors.onPrimary : colors.text} />

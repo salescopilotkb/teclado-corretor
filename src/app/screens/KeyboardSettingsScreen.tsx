@@ -1,13 +1,13 @@
 /**
  * Conta › Configurações do teclado.
+ *  - Ordem das abas do menu (a primeira): uma prévia do teclado onde a pessoa arrasta os
+ *    ícones para o lado e, tocando numa aba, arrasta também os itens de dentro dela.
  *  - Digitação: correção automática, sugestões, maiúscula automática e ponto com
  *    dois espaços (todos ligados por padrão, como o teclado sempre foi).
  *  - Tamanho das teclas: compacto, normal (padrão), grande e muito grande. O teclado
  *    cresce junto (mais fácil para quem enxerga ou acerta menos as teclas).
  *  - Vibração e som ao tocar (desligados por padrão).
  *  - Idiomas que o botão de idioma do teclado alterna.
- *  - Ordem das abas do menu do teclado: uma prévia do teclado onde a pessoa arrasta os
- *    ícones para o lado (também dá para arrastar no próprio teclado).
  *  - Prévia do que foi copiado (Android), assinatura e tom de pele dos emojis.
  *  - Meu dicionário: as palavras que a pessoa marcou como certas (ou que o teclado
  *    aprendeu de tanto ela usar) e que não estão no dicionário do idioma. Dá para
@@ -87,6 +87,36 @@ function SwitchRow({
         thumbColor="#FFFFFF"
       />
     </View>
+  );
+}
+
+/** iPhone: o que o próprio teclado mediu (memória contra o limite da Apple e tempo de resposta). */
+function PerfCard() {
+  const styles = useStyles();
+  const [perf] = useState(Repo.getKeyboardPerf);
+  if (Platform.OS !== 'ios' || !perf) return null;
+  const limit = perf.limitMb;
+  const used = limit ? Math.min(1, perf.peakMb / limit) : 0;
+  return (
+    <Card>
+      <CardTitle>{t('Desempenho do teclado')}</CardTitle>
+      <CardText>{t('Medido pelo teclado neste iPhone, na última vez que ele abriu.')}</CardText>
+      <Text style={styles.rowTitle}>
+        {limit
+          ? t('Memória: {used} MB agora, pico de {peak} MB, limite de {limit} MB', { used: perf.usedMb, peak: perf.peakMb, limit })
+          : t('Memória: {used} MB agora, pico de {peak} MB', { used: perf.usedMb, peak: perf.peakMb })}
+      </Text>
+      {limit ? (
+        <View style={styles.perfTrack}>
+          <View style={[styles.perfFill, { width: `${Math.round(used * 100)}%` }]} />
+        </View>
+      ) : null}
+      {perf.keyMs !== undefined ? (
+        <Text style={styles.rowText}>
+          {t('Resposta das teclas: {ms} ms (nas mais lentas, {slow} ms)', { ms: perf.keyMs, slow: perf.keySlowMs ?? perf.keyMs })}
+        </Text>
+      ) : null}
+    </Card>
   );
 }
 
@@ -203,6 +233,17 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
       <SubHeader title={t('Configurações do teclado')} onBack={onBack} />
 
       <Card>
+        <CardTitle>{t('Ordem das abas do menu')}</CardTitle>
+        <CardText>{t('Arraste um ícone para o lado para mudar a ordem das abas. Toque numa aba para ver o que tem dentro e arraste os itens. Vale na hora no teclado, onde também dá para segurar e arrastar.')}</CardText>
+        <MenuOrderPreview
+          order={menuOrder}
+          onChange={setMenuOrder}
+          catalogLabel={getSegment(Repo.getSegment()).terms.catalog}
+          onDragChange={setDragging}
+        />
+      </Card>
+
+      <Card>
         <CardTitle>{t('Digitação')}</CardTitle>
         <SwitchRow
           testID="kbset-autocorrect"
@@ -304,16 +345,7 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
         ))}
       </Card>
 
-      <Card>
-        <CardTitle>{t('Ordem das abas do menu')}</CardTitle>
-        <CardText>{t('Arraste um ícone para o lado e solte no lugar que quiser. O teclado fica nesta ordem na hora. No teclado, também dá para segurar uma aba e arrastar.')}</CardText>
-        <MenuOrderPreview
-          order={menuOrder}
-          onChange={setMenuOrder}
-          catalogLabel={getSegment(Repo.getSegment()).terms.catalog}
-          onDragChange={setDragging}
-        />
-      </Card>
+      <PerfCard />
 
       {Platform.OS === 'android' ? (
         <Card>
@@ -452,6 +484,8 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
 }
 
 const useStyles = makeStyles(colors => ({
+  perfTrack: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.surfaceActive },
+  perfFill: { height: 8, borderRadius: 4, backgroundColor: colors.primary },
   flex: { flex: 1 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md },
   rowTitle: { fontSize: 15, fontWeight: '600', color: colors.text },

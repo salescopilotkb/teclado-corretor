@@ -16,6 +16,9 @@ interface Props {
   imageUri?: string;
   onPress: () => void;
   onLongPress?: () => void;
+  /** Quanto segurar até o onLongPress (arrastar para mudar a ordem: src/keyboard/components/Reorder.tsx). */
+  delayLongPress?: number;
+  onPressOut?: () => void;
   /** Ação à direita (ex.: botão "Usar"), embaixo do meta. */
   trailing?: ReactNode;
 }
@@ -23,7 +26,7 @@ interface Props {
 /**
  * Card de lista do KEYCON: superfície branca/grafite, sem bordas, raio de 12.
  */
-export const ItemCard = memo(({ testID, title, subtitle, meta, icon, imageUri, onPress, onLongPress, trailing }: Props) => {
+export const ItemCard = memo(({ testID, title, subtitle, meta, icon, imageUri, onPress, onLongPress, delayLongPress, onPressOut, trailing }: Props) => {
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -31,6 +34,8 @@ export const ItemCard = memo(({ testID, title, subtitle, meta, icon, imageUri, o
       testID={testID}
       onPress={onPress}
       onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
+      onPressOut={onPressOut}
       android_ripple={{ color: colors.surfaceActive }}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       {imageUri ? (

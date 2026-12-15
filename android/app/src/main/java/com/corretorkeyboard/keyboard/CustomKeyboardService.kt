@@ -115,6 +115,8 @@ class CustomKeyboardService : InputMethodService() {
         private const val TALL_EXTRA_DP = 90
         /** Esconder/mostrar o menu: a altura desliza neste tempo (o mesmo do JS, MenuToggle). */
         private const val HEIGHT_ANIMATION_MS = 320L
+        /** Até esta diferença de altura (a do menu, com folga) o conteúdo fica encostado embaixo. */
+        private const val ANCHOR_LIMIT_DP = 90f
         /** O menor teclado possível (só as letras, com o menu escondido e teclas pequenas). */
         private const val MIN_KEYBOARD_DP = 150f
         /** Tradução: o normal + a faixa da tradução (idiomas, texto e prévia), nada além. */
@@ -449,6 +451,32 @@ class CustomKeyboardService : InputMethodService() {
         return layout
     }
 
+    /**
+     * A janela muda de altura na hora, e o React Native só refaz o conteúdo um quadro depois.
+     * Nesse quadro o conteúdo fica encostado embaixo: as teclas não saem do lugar (só a área
+     * do menu aparece ou some). Com as alturas iguais, o deslocamento é zero. Só para o menu:
+     * abrir uma tela grande (CRM, Agenda) muda muito mais a altura e continua pelo topo.
+     */
+    private fun anchorToBottom(rootView: ReactRootView) {
+        val limit = ANCHOR_LIMIT_DP * resources.displayMetrics.density
+        val align = {
+            rootView.getChildAt(0)?.let { content ->
+                val diff = (rootView.height - content.height).toFloat()
+                val gap = if (content.height > 0 && rootView.height > 0 && kotlin.math.abs(diff) <= limit) diff else 0f
+                if (content.translationY != gap) content.translationY = gap
+            }
+            Unit
+        }
+        rootView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> align() }
+        rootView.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) {
+                child?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> align() }
+            }
+
+            override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+        })
+    }
+
     private fun attachReactRootView(container: FrameLayout) {
         try {
             // ATENÇÃO: pegar o manager FORA do apply. Dentro dele, "reactInstanceManager"
@@ -462,6 +490,7 @@ class CustomKeyboardService : InputMethodService() {
                 Bundle().apply { putString("platform", "android-ime") }
             )
             reactRootView = rootView
+            anchorToBottom(rootView)
             container.addView(rootView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         } catch (t: Throwable) {
             lastJsError = "Falha ao iniciar a view do teclado: ${t.message}"
@@ -1037,8 +1066,10 @@ class CustomKeyboardService : InputMethodService() {
         if (value == topAdjust()) return true
         topAdjustDp = value
         getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).edit().putFloat("topAdjustDp", value).apply()
-        // Esconder/mostrar o menu: a altura desliza (o menu encolhe junto, no JS)
-        applyKeyboardHeight(animate = true)
+        // Esconder/mostrar o menu: a altura muda de uma vez (o menu desliza e esmaece no JS,
+        // com as teclas travadas). Deslizar a altura refazia o teclado e a conversa de trás
+        // a cada quadro e a animação agarrava.
+        applyKeyboardHeight(animate = false)
         return true
     }
 

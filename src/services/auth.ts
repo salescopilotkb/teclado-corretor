@@ -5,6 +5,7 @@
  * do Supabase: é gravado ao entrar / renovar o token e apagado ao sair.
  */
 import { Linking } from 'react-native';
+import { getLaunchUrl } from '../native/launchUrl';
 import { t } from '../i18n';
 import type { Session } from '@supabase/supabase-js';
 import { isSegmentId } from '../segments/segments';
@@ -116,7 +117,7 @@ export function startAuthSync(): () => void {
   if (DEMO_MODE) return () => {};
   const { data } = supabase.auth.onAuthStateChange((_event, session) => applySession(session));
   const sub = Linking.addEventListener('url', ({ url }) => handleAuthUrl(url));
-  Linking.getInitialURL().then(url => {
+  getLaunchUrl().then(url => {
     if (url) handleAuthUrl(url);
   });
   return () => {

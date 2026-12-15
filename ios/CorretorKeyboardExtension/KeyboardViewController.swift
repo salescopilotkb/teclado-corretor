@@ -11,8 +11,9 @@ import AudioToolbox
  *   • Dados do app são compartilhados via App Group (MMKV com AppGroup).
  *   • Info.plist da extensão: RequestsOpenAccess = YES (rede + clipboard).
  *
- * ⚠️ Limite de memória de extensões de teclado (~50–70 MB). Use Hermes,
- *    bundle enxuto (sem libs de mapa/vídeo) e evite imagens grandes.
+ * ⚠️ O iPhone fecha o teclado que passa do limite de memória (~50–80 MB; a Apple não
+ *    publica o número, KeyconPerf.m mede no aparelho). Use Hermes, bundle enxuto (sem
+ *    libs de mapa/vídeo) e evite imagens grandes.
  */
 final class KeyboardViewController: UIInputViewController {
 
@@ -97,6 +98,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         KeyboardViewController.shared = self
+        _ = Self.limitCaches
         // A altura é a das nossas constraints (sem a faixa do teclado do sistema por cima)
         inputView?.allowsSelfSizing = true
 
@@ -174,6 +176,32 @@ final class KeyboardViewController: UIInputViewController {
         ])
     }
 
+    /**
+     * O iPhone segura os toques perto das bordas da tela para ver se são um gesto do
+     * sistema (voltar, ir para a tela inicial). No teclado isso atrasa as teclas das
+     * pontas (Q, A, shift, espaço, apagar) e faz a digitação rápida parecer travada: aqui
+     * o toque chega na hora, e os gestos do sistema continuam funcionando.
+     */
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+    }
+
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { [.left, .right, .bottom] }
+
+    /// Caches menores que os padrões do React Native (20 MB de fotos abertas): memória no
+    /// teclado é pouca, e as miniaturas do Locker e dos produtos são pequenas.
+    private static let limitCaches: Void = {
+        RCTSetImageCacheLimits(1024 * 1024, 6 * 1024 * 1024)
+        URLCache.shared.memoryCapacity = 1024 * 1024
+    }()
+
+    /// O iPhone avisou que a memória está acabando: solta o que dá para baixar de novo.
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        URLCache.shared.removeAllCachedResponses()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         // Ao reabrir, o teclado volta no tamanho normal (o JS pede de novo o da tela aberta)
@@ -185,9 +213,18 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - (B) Interação com o campo de texto — textDocumentProxy
     // UITextDocumentProxy é o equivalente iOS do InputConnection.
 
-    func insert(_ text: String) { textDocumentProxy.insertText(text) }
-    func deleteBackward() { textDocumentProxy.deleteBackward() }
-    func sendEnter() { textDocumentProxy.insertText("\n") }
+    /// Última edição feita pelo próprio teclado (ver fieldChanged).
+    private var lastOwnEdit: CFTimeInterval = 0
+
+    func insert(_ text: String) {
+        lastOwnEdit = CACurrentMediaTime()
+        textDocumentProxy.insertText(text)
+    }
+    func deleteBackward() {
+        lastOwnEdit = CACurrentMediaTime()
+        textDocumentProxy.deleteBackward()
+    }
+    func sendEnter() { insert("\n") }
     /// Espaço arrastado: anda com o cursor (negativo = para a esquerda).
     func moveCursor(_ offset: Int) { textDocumentProxy.adjustTextPosition(byCharacterOffset: offset) }
 
@@ -296,9 +333,10 @@ final class KeyboardViewController: UIInputViewController {
             AudioServicesPlaySystemSound(sound == "delete" ? 1155 : (sound == "space" || sound == "enter") ? 1156 : 1104)
         }
         switch level {
-        case 1: tapLight.impactOccurred()
-        case 2: haptic.impactOccurred()
-        case 3: tapHeavy.impactOccurred()
+        // prepare: deixa o motor pronto para a próxima tecla (sem ele, a vibração atrasa)
+        case 1: tapLight.impactOccurred(); tapLight.prepare()
+        case 2: haptic.impactOccurred(); haptic.prepare()
+        case 3: tapHeavy.impactOccurred(); tapHeavy.prepare()
         default: break
         }
     }
@@ -323,6 +361,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Troca os `count` caracteres antes do cursor por `text` (sugestões).
     func replaceTextBeforeCursor(_ count: Int, _ text: String) {
+        lastOwnEdit = CACurrentMediaTime()
         for _ in 0..<max(0, count) { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(text)
     }
@@ -330,13 +369,33 @@ final class KeyboardViewController: UIInputViewController {
     // O app mudou o texto ou o cursor: o JS confere o contexto da digitação
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
-        KeyboardBridge.emit("onSelectionChange", body: [:])
-        checkClipboardChange()
+        fieldChanged()
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
-        KeyboardBridge.emit("onSelectionChange", body: [:])
+        fieldChanged()
+    }
+
+    private var pendingFieldChange: DispatchWorkItem?
+
+    /**
+     * O iPhone avisa duas vezes por letra, até das que o próprio teclado digitou. Antes cada
+     * aviso ia para o JS (que relia o campo no outro app) e ainda consultava a área de
+     * transferência: muito trabalho por tecla. Agora os avisos se juntam num só, e os que
+     * vêm logo depois de uma letra nossa esperam a pessoa parar de digitar.
+     */
+    private func fieldChanged() {
+        pendingFieldChange?.cancel()
+        let own = CACurrentMediaTime() - lastOwnEdit < 0.25
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.pendingFieldChange = nil
+            KeyboardBridge.emit("onSelectionChange", body: [:])
+            self.checkClipboardChange()
+        }
+        pendingFieldChange = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (own ? 0.45 : 0.03), execute: work)
     }
 }
 

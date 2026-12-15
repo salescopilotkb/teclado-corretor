@@ -4,11 +4,14 @@
  * A pessoa arrasta um ícone para o lado e solta no lugar novo; a ordem vale na hora no
  * teclado de verdade (é a mesma configuração que o teclado lê).
  *
+ * Tocar numa aba abre ali embaixo os itens dela (pastas, produtos, atalhos, compromissos,
+ * clientes), que também se arrastam; tocar de novo mostra o teclado outra vez.
+ *
  * O gesto só começa quando o dedo anda para o lado (para cima e para baixo a página
  * rola normalmente). Leitor de tela: cada aba tem "mover para a esquerda/direita".
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Text, View } from 'react-native';
+import { PanResponder, Pressable, Text, View } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 import { t } from '../../i18n';
 import { Icon } from '../../keyboard/components/Icon';
@@ -17,6 +20,7 @@ import { GlowBorder } from '../../keyboard/components/GlowBorder';
 import { MENU_BUTTONS } from '../../keyboard/components/SystemMenuBar';
 import { brand, makeStyles, radius } from '../../keyboard/theme';
 import type { MenuTab } from '../../types';
+import { KeyboardTabPanel } from './KeyboardTabPanel';
 
 /** Medidas da pílula do menu (as do teclado). */
 const PILL_HEIGHT = 50;
@@ -43,6 +47,8 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange }
   useEffect(() => setItems(order), [order]);
   const [dragging, setDragging] = useState<MenuTab | null>(null);
   const [dragX, setDragX] = useState(0);
+  /** Aba aberta para organizar o que tem dentro. */
+  const [selected, setSelected] = useState<MenuTab | null>(null);
   /** A barra das abas: tamanho no layout e na tela (na web o simulador pode estar reduzido). */
   const tabsRef = useRef<View>(null);
   const box = useRef({ x: 0, width: 0, layoutWidth: 0 });
@@ -152,14 +158,17 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange }
               const btn = MENU_BUTTONS[key];
               const label = key === 'products' && catalogLabel ? catalogLabel : t(btn.label);
               const lifted = key === dragging;
+              const open = key === selected;
+              const lit = lifted || open;
               return (
-                <View
+                <Pressable
                   key={key}
                   testID={`menu-order-${key}`}
-                  accessible
-                  accessibilityRole="adjustable"
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: open }}
+                  onPress={() => setSelected(now => (now === key ? null : key))}
                   accessibilityLabel={label}
-                  accessibilityHint={t('Arraste para o lado para mudar a ordem')}
+                  accessibilityHint={t('Toque para organizar o que tem dentro; arraste para o lado para mudar a ordem')}
                   accessibilityActions={[
                     { name: 'decrement', label: t('Mover para a esquerda') },
                     { name: 'increment', label: t('Mover para a direita') },
@@ -167,49 +176,56 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange }
                   onAccessibilityAction={e => step(key, e.nativeEvent.actionName === 'increment' ? 1 : -1)}
                   style={[
                     styles.tab,
+                    open && styles.tabOpen,
                     lifted && styles.tabLifted,
                     lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
                     !!dragging && !lifted && styles.tabWaiting,
                   ]}>
-                  <Icon name={btn.icon} size={19} color={lifted ? '#FFFFFF' : '#EDEFF3'} strokeWidth={1.8} />
-                  <Text style={[styles.label, lifted && styles.labelLifted]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                  <Icon name={btn.icon} size={19} color={lit ? '#FFFFFF' : '#EDEFF3'} strokeWidth={1.8} />
+                  <Text style={[styles.label, lit && styles.labelLifted]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                     {label}
                   </Text>
-                </View>
+                </Pressable>
               );
             })}
           </View>
         </View>
       </View>
 
-      {/* O resto do teclado, só para mostrar como fica */}
-      <View style={styles.suggestions} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {['Olá', 'Bom dia', 'Obrigado'].map(w => (
-          <Text key={w} style={styles.suggestion} numberOfLines={1}>
-            {t(w)}
-          </Text>
-        ))}
-      </View>
-      <View style={styles.keys} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {KEY_ROWS.map(row => (
-          <View key={row} style={styles.keyRow}>
-            {row.split('').map(k => (
-              <View key={k} style={styles.key}>
-                <Text style={styles.keyLabel}>{k}</Text>
-              </View>
+      {/* Aba aberta: os itens dela, para organizar. Nenhuma: o resto do teclado, como ele fica */}
+      {selected ? (
+        <KeyboardTabPanel key={selected} tab={selected} onDragChange={onDragChange} />
+      ) : (
+        <>
+          <View style={styles.suggestions} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {['Olá', 'Bom dia', 'Obrigado'].map(w => (
+              <Text key={w} style={styles.suggestion} numberOfLines={1}>
+                {t(w)}
+              </Text>
             ))}
           </View>
-        ))}
-        <View style={styles.keyRow}>
-          <View style={[styles.key, styles.keyWide]}>
-            <Text style={styles.keyLabel}>123</Text>
+          <View style={styles.keys} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {KEY_ROWS.map(row => (
+              <View key={row} style={styles.keyRow}>
+                {row.split('').map(k => (
+                  <View key={k} style={styles.key}>
+                    <Text style={styles.keyLabel}>{k}</Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+            <View style={styles.keyRow}>
+              <View style={[styles.key, styles.keyWide]}>
+                <Text style={styles.keyLabel}>123</Text>
+              </View>
+              <View style={[styles.key, styles.space]} />
+              <View style={[styles.key, styles.keyWide, styles.keyCoral]}>
+                <Icon name="seta" size={16} color="#FFFFFF" strokeWidth={2} />
+              </View>
+            </View>
           </View>
-          <View style={[styles.key, styles.space]} />
-          <View style={[styles.key, styles.keyWide, styles.keyCoral]}>
-            <Icon name="seta" size={16} color="#FFFFFF" strokeWidth={2} />
-          </View>
-        </View>
-      </View>
+        </>
+      )}
     </View>
   );
 }
@@ -240,6 +256,7 @@ const useStyles = makeStyles(() => ({
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
+  tabOpen: { backgroundColor: 'rgba(233, 104, 78, 0.55)', borderColor: 'rgba(255, 168, 146, 0.6)' },
   tabWaiting: { opacity: 0.6 },
   label: { color: '#EDEFF3', fontSize: 10, fontWeight: '500' },
   labelLifted: { color: '#FFFFFF', fontWeight: '600' },

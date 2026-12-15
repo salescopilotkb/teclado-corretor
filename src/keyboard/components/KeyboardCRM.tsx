@@ -7,7 +7,7 @@ import { PHONE_COUNTRIES, countryName, detectPhoneCountry, joinPhone, refineByAr
 import type { PhoneCountry } from '../../crm/phoneCountry';
 import { t } from '../../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { formatDayLong, upcoming } from '../../agenda/agenda';
 import {
   allTags,
@@ -30,6 +30,8 @@ import { Repo } from '../../storage/storage';
 import type { CRMLead, ScheduleItem } from '../../types';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, useColors } from '../theme';
 import { CoralSheen } from './Glass';
+import { ReorderFlatList } from './Reorder';
+import type { LiftProps } from './Reorder';
 import { ResizeHandle } from './ResizeHandle';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
@@ -168,6 +170,10 @@ export function KeyboardCRM({ segment, leads = [], agenda = [], onInsert, onClos
       onNew={() => setView({ name: 'form', id: null })}
       onSearch={() => setView({ name: 'search' })}
       onTalk={talk}
+      onReorder={list => {
+        Repo.reorderLeads(list);
+        onChanged();
+      }}
     />
     </View>
   );
@@ -183,6 +189,7 @@ function LeadList({
   onNew,
   onSearch,
   onTalk,
+  onReorder,
 }: {
   segment: SegmentProfile;
   leads: CRMLead[];
@@ -191,6 +198,8 @@ function LeadList({
   onNew: () => void;
   onSearch: () => void;
   onTalk: (lead: CRMLead) => void;
+  /** Segurou e arrastou: os clientes da tela na ordem nova. */
+  onReorder: (leads: CRMLead[]) => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
@@ -228,9 +237,9 @@ function LeadList({
         </View>
       )}
 
-      <FlatList
+      <ReorderFlatList
         data={shown}
-        keyExtractor={l => l.id}
+        onReorder={onReorder}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="always"
         ListEmptyComponent={
@@ -245,7 +254,9 @@ function LeadList({
             </Text>
           </View>
         }
-        renderItem={({ item }) => <LeadRow lead={item} testID={`lead-${item.id}`} onPress={() => onOpen(item.id)} onTalk={() => onTalk(item)} />}
+        renderRow={(item, lift) => (
+          <LeadRow lead={item} lift={lift} testID={`lead-${item.id}`} onPress={() => onOpen(item.id)} onTalk={() => onTalk(item)} />
+        )}
       />
     </View>
   );
@@ -255,11 +266,11 @@ function LeadList({
  * Cliente na lista (e nos resultados da busca): iniciais, nome, etapa, último
  * contato e etiquetas. "Conversar" abre a conversa no WhatsApp.
  */
-function LeadRow({ lead, onPress, onTalk, testID }: { lead: CRMLead; onPress: () => void; onTalk: () => void; testID?: string }) {
+function LeadRow({ lead, onPress, onTalk, lift, testID }: { lead: CRMLead; onPress: () => void; onTalk: () => void; lift?: LiftProps; testID?: string }) {
   const styles = useStyles();
   const canTalk = !!whatsappLink(lead.phone);
   return (
-    <Pressable testID={testID} style={({ pressed }) => [styles.leadCard, pressed && styles.pressed]} onPress={onPress}>
+    <Pressable {...lift} testID={testID} style={({ pressed }) => [styles.leadCard, pressed && styles.pressed]} onPress={onPress}>
       <View style={styles.avatar}>
         <Text style={styles.avatarText}>{initials(lead.clientName)}</Text>
       </View>
