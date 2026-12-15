@@ -9,7 +9,7 @@ import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyconLogo, KeyconMark } from './KeyconLogo';
 import { GlowBorder } from './GlowBorder';
-import { MENU_ANIMATION_MS, MENU_EASING } from './MenuToggle';
+import { MENU_ANIMATION_MS, MENU_EASING, MENU_FADE_MS } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 
 /** Ícone e nome de cada aba (também usados na prévia do app, em Configurações do teclado). */
@@ -64,6 +64,11 @@ interface Props {
   catalogLabel?: string;
   /** Abas recolhidas pela setinha: fica só o K, o idioma e a setinha. */
   menuHidden?: boolean;
+  /**
+   * O menu está recolhendo/expandindo: a área ocupa o espaço que sobra acima das teclas
+   * (que ficam travadas), acompanhando a altura do teclado sem animar nada no JS.
+   */
+  fluid?: boolean;
   /** Tocar no K: abre a janela do KEYCON (idioma, tradutor, ditado). Sem ela, volta às letras. */
   onLogoPress?: () => void;
   /** A janela do KEYCON está aberta. */
@@ -84,13 +89,13 @@ interface Props {
  * Segurar um botão por 1 segundo: o teclado vibra, o botão descola do fundo
  * e acompanha o dedo; soltar em outra posição muda a ordem (fica salva).
  */
-export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, onLogoPress, logoOpen, lite = false }: Props) => {
+export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, fluid = false, onLogoPress, logoOpen, lite = false }: Props) => {
   const colors = useColors();
   const styles = useStyles();
   const compact = useCompactKeyboard();
-  // Recolher/mostrar: a altura da área desliza junto com a do teclado (no Android, no
-  // mesmo tempo e curva); a pílula NÃO muda de tamanho, só desliza e esmaece
-  const heightAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
+  // Recolher/mostrar: a pílula NÃO muda de tamanho, só desliza e esmaece (animação nativa,
+  // fora do JS). A altura da área não é animada aqui: enquanto o menu anda (`fluid`), ela
+  // ocupa o que sobra entre o teclado (que muda de altura no nativo) e as teclas (travadas)
   const showAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
   const [tabsMounted, setTabsMounted] = useState(!menuHidden);
   const firstTabsRun = useRef(true);
@@ -101,13 +106,12 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     }
     setTabsMounted(true);
     const to = menuHidden ? 0 : 1;
-    Animated.parallel([
-      Animated.timing(heightAnim, { toValue: to, duration: MENU_ANIMATION_MS, easing: MENU_EASING, useNativeDriver: false }),
-      Animated.timing(showAnim, { toValue: to, duration: MENU_ANIMATION_MS, easing: MENU_EASING, useNativeDriver: true }),
-    ]).start(({ finished }) => {
+    // Recolhendo, o teclado só encolhe depois que o menu sumiu: esmaece mais rápido
+    const duration = menuHidden ? MENU_FADE_MS : MENU_ANIMATION_MS;
+    Animated.timing(showAnim, { toValue: to, duration, easing: MENU_EASING, useNativeDriver: Platform.OS !== 'web' }).start(({ finished }) => {
       if (finished && menuHidden) setTabsMounted(false);
     });
-  }, [menuHidden, heightAnim, showAnim]);
+  }, [menuHidden, showAnim]);
 
   // Ordem na tela: acompanha o dedo enquanto arrasta; salva ao soltar
   const [items, setItems] = useState<MenuTab[]>(order);
@@ -275,7 +279,12 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     </View>
   );
 
-  const height = compact ? MENU_HEIGHT_COMPACT : heightAnim.interpolate({ inputRange: [0, 1], outputRange: [MENU_HEIGHT_HIDDEN, MENU_HEIGHT] });
+  // Parado: a altura certa. Andando: o que sobra acima das teclas (no máximo a do menu)
+  const height = compact
+    ? { height: MENU_HEIGHT_COMPACT }
+    : fluid
+      ? { flex: 1, minHeight: 0, maxHeight: MENU_HEIGHT }
+      : { height: menuHidden ? MENU_HEIGHT_HIDDEN : MENU_HEIGHT };
   const pillHeight = compact ? PILL_HEIGHT_COMPACT : PILL_HEIGHT;
   const padY = compact ? (MENU_HEIGHT_COMPACT - PILL_HEIGHT_COMPACT) / 2 : PAD_Y;
   // Largo (tablet, celular deitado): o K com o nome KEYCON, como no layout
@@ -289,14 +298,13 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     : {
         opacity: showAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.35, 1] }),
         transform: [
-          { translateY: showAnim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) },
-          { scale: showAnim.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
+          { translateY: showAnim.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) },
         ],
       };
 
   return (
     <Animated.View
-      style={[styles.wrap, { height }]}
+      style={[styles.wrap, height]}
       testID="system-menu-bar"
       onLayout={e => {
         const w = e.nativeEvent.layout.width;

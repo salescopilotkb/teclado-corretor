@@ -1037,8 +1037,10 @@ class CustomKeyboardService : InputMethodService() {
         if (value == topAdjust()) return true
         topAdjustDp = value
         getSharedPreferences(PREFS_KEY_SIZE, Context.MODE_PRIVATE).edit().putFloat("topAdjustDp", value).apply()
-        // Esconder/mostrar o menu: a altura desliza (o menu encolhe junto, no JS)
-        applyKeyboardHeight(animate = true)
+        // Esconder/mostrar o menu: a altura muda de uma vez (o menu desliza e esmaece no JS,
+        // com as teclas travadas). Deslizar a altura refazia o teclado e a conversa de trás
+        // a cada quadro e a animação agarrava.
+        applyKeyboardHeight(animate = false)
         return true
     }
 
