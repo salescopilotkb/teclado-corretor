@@ -157,13 +157,18 @@ const isLetter = (c: string) => /^[a-zà-ÿç]$/i.test(c);
  * Segurar o espaço e arrastar anda com o cursor no campo ("modo cursor", como um
  * trackpad): depois de CURSOR_START px para o lado (ou CURSOR_START_V para cima/baixo)
  * o espaço não é mais digitado, as teclas ficam vazias (o teclado inteiro vira área
- * de arrastar) e o dedo anda livre: cada CURSOR_STEP px na horizontal = 1 caractere,
- * cada CURSOR_LINE_STEP px na vertical = 1 linha.
+ * de arrastar) e o dedo anda livre, como um mouse: devagar, cada CURSOR_STEP px na
+ * horizontal = 1 caractere e cada CURSOR_LINE_STEP px na vertical = 1 linha; rápido,
+ * anda mais (aceleração). O dedo pode sair do teclado e subir pela tela: continua andando.
  */
 const CURSOR_START = 14;
 const CURSOR_STEP = 9;
 const CURSOR_START_V = 20;
 const CURSOR_LINE_STEP = 26;
+/** Aceleração: abaixo desta velocidade (px/ms) anda 1 para 1; acima, cresce até CURSOR_MAX_GAIN. */
+const CURSOR_SLOW = 0.25;
+const CURSOR_FAST = 1.6;
+const CURSOR_MAX_GAIN = 3;
 
 /** Teclas com menos que isto entre elas são uma "rajada": a barra espera a última. */
 const BURST_MS = 120;
@@ -267,7 +272,20 @@ interface ActiveTouch {
   /** Segurando uma letra: opções de acento abertas acima dela. */
   accent?: AccentSession;
   /** Espaço: de onde o dedo partiu e quantos caracteres (e linhas) o cursor já andou. */
-  cursor?: { startX: number; startY: number; moved: number; lines: number; active: boolean };
+  cursor?: {
+    startX: number;
+    startY: number;
+    moved: number;
+    lines: number;
+    active: boolean;
+    /** Onde o dedo estava no último movimento (o cursor anda pelo quanto ele andou desde então). */
+    lastX: number;
+    lastY: number;
+    lastAt: number;
+    /** Sobra de caractere/linha ainda não andada (o cursor anda fino, sem degraus fixos). */
+    restX: number;
+    restY: number;
+  };
 }
 
 interface AccentSession {
@@ -1084,7 +1102,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         deleteRepeater.start();
       } else if (key.action.t === 'space') {
         // Arrastar o espaço para os lados anda com o cursor (onTouchMove)
-        if (out.current.moveCursor) active.cursor = { startX: x, startY: y, moved: 0, lines: 0, active: false };
+        if (out.current.moveCursor) active.cursor = { startX: x, startY: y, moved: 0, lines: 0, active: false, lastX: x, lastY: y, lastAt: 0, restX: 0, restY: 0 };
       } else if (key.letter && ACCENTS[key.letter] && modeRef.current === 'alpha') {
         const letter = key.letter;
         active.timer = setTimeout(() => {
@@ -1140,15 +1158,15 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     });
   }, []);
   /**
-   * Um passo do cursor: tique leve de vibração (como no iPhone), no máximo um a cada
-   * CURSOR_TICK_MS. Vale mesmo com a vibração das teclas desligada.
+   * Um passo do cursor. Sem vibração a cada caractere (dava a sensação de degraus,
+   * de o cursor "grudar" nas letras): só um tique leve ao trocar de linha.
    */
   const cursorStep = useCallback((chars: number, lines: number) => {
     const q = cursorQueue.current;
     q.chars += chars;
     q.lines += lines;
     const now = Date.now();
-    if (now - lastTickAt.current >= CURSOR_TICK_MS) {
+    if (lines && now - lastTickAt.current >= CURSOR_TICK_MS) {
       lastTickAt.current = now;
       KeyboardBridge.hapticTick();
     }
@@ -1171,10 +1189,10 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         // Virou "modo cursor": soltar não digita o espaço, e as teclas ficam vazias
         cursor.active = true;
         active.done = true;
-        if (sideways) cursor.startX += dx > 0 ? CURSOR_START : -CURSOR_START;
-        else cursor.startX = p.x;
-        if (vertical) cursor.startY += dy > 0 ? CURSOR_START_V : -CURSOR_START_V;
-        else cursor.startY = p.y;
+        // Anda a partir daqui (o trecho até virar modo cursor não conta)
+        cursor.lastX = p.x;
+        cursor.lastY = p.y;
+        cursor.lastAt = Date.now();
         // Vibração firme (vale mesmo com a vibração das teclas desligada): o modo cursor ligou
         KeyboardBridge.hapticCursorMode();
         lastTickAt.current = Date.now();
@@ -1183,15 +1201,24 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       }
       autoSpace.current = null;
       lastFix.current = null;
-      const steps = Math.trunc((p.x - cursor.startX) / CURSOR_STEP);
-      const delta = steps - cursor.moved;
-      cursor.moved = steps;
+      // Como um mouse: o quanto o dedo andou desde o último movimento, acelerado pela velocidade
+      const now = Date.now();
+      const mx = p.x - cursor.lastX;
+      const my = p.y - cursor.lastY;
+      const speed = Math.hypot(mx, my) / Math.max(8, now - cursor.lastAt);
+      const gain = 1 + (CURSOR_MAX_GAIN - 1) * Math.min(1, Math.max(0, (speed - CURSOR_SLOW) / (CURSOR_FAST - CURSOR_SLOW)));
+      cursor.lastX = p.x;
+      cursor.lastY = p.y;
+      cursor.lastAt = now;
+      cursor.restX += (mx * gain) / CURSOR_STEP;
+      const delta = Math.trunc(cursor.restX);
+      cursor.restX -= delta;
       // Para cima e para baixo: linha a linha, mantendo a coluna
       let deltaLines = 0;
       if (out.current.moveCursorLines) {
-        const lines = Math.trunc((p.y - cursor.startY) / CURSOR_LINE_STEP);
-        deltaLines = lines - cursor.lines;
-        cursor.lines = lines;
+        cursor.restY += (my * gain) / CURSOR_LINE_STEP;
+        deltaLines = Math.trunc(cursor.restY);
+        cursor.restY -= deltaLines;
       }
       if (delta !== 0 || deltaLines !== 0) cursorStep(delta, deltaLines);
       return;

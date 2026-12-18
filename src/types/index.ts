@@ -237,6 +237,13 @@ export interface FileFolder {
   coverUrl?: string;
   /** Caminho da capa no bucket (para apagar quando trocar). */
   coverPath?: string;
+  /** "Com estrela" (como no Locker web). */
+  starred?: boolean;
+  /**
+   * Conta empresa: o funcionário que pôs o item (o espaço dele dentro do Locker da
+   * empresa: só ele e a empresa veem). Sem valor = da empresa.
+   */
+  memberId?: string;
 }
 
 /** Tipo de arquivo do Locker (o Locker web aceita também PDF, áudio e documentos). */
@@ -268,6 +275,13 @@ export interface SavedFile {
   inKeyboard?: boolean;
   /** Ordem escolhida pela pessoa (no teclado e no Locker); sem valor = ordem padrão. */
   position?: number;
+  /** "Com estrela" (como no Locker web). */
+  starred?: boolean;
+  /**
+   * Conta empresa: o funcionário que pôs o item (o espaço dele dentro do Locker da
+   * empresa: só ele e a empresa veem). Sem valor = da empresa.
+   */
+  memberId?: string;
 }
 
 /** Seção Arquivos: pastas, subpastas e os arquivos (mesmo dado no app e no teclado). */

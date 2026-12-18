@@ -1,4 +1,5 @@
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import AudioToolbox
 // React Native: cabeçalhos pelo CorretorKeyboardExtension-Bridging-Header.h
 
@@ -185,12 +186,43 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+        if !(view.gestureRecognizers ?? []).contains(where: { $0 is TouchWatcher }) {
+            view.addGestureRecognizer(TouchWatcher { [weak self] in self?.boostRefreshRate() })
+        }
     }
 
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { [.left, .right, .bottom] }
 
     /// Caches menores que os padrões do React Native (20 MB de fotos abertas): memória no
     /// teclado é pouca, e as miniaturas do Locker e dos produtos são pequenas.
+    // MARK: 120 Hz (ProMotion)
+
+    /// Enquanto o dedo está no teclado (e um pouco depois), pede a tela a 120 Hz: o
+    /// iPhone também lê os toques nesse ritmo (menos atraso) e as animações ficam lisas,
+    /// como no teclado da Apple. Com CADisableMinimumFrameDurationOnPhone no Info.plist.
+    private var refreshLink: CADisplayLink?
+    private var refreshUntil: CFTimeInterval = 0
+
+    private func boostRefreshRate() {
+        refreshUntil = CACurrentMediaTime() + 1.5
+        guard refreshLink == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(refreshTick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        } else {
+            link.preferredFramesPerSecond = 120
+        }
+        link.add(to: .main, forMode: .common)
+        refreshLink = link
+    }
+
+    @objc private func refreshTick(_ link: CADisplayLink) {
+        if link.timestamp > refreshUntil {
+            link.invalidate()
+            refreshLink = nil
+        }
+    }
+
     private static let limitCaches: Void = {
         RCTSetImageCacheLimits(1024 * 1024, 6 * 1024 * 1024)
         URLCache.shared.memoryCapacity = 1024 * 1024
@@ -478,4 +510,25 @@ final class KeyconBridgeDelegate: NSObject, RCTBridgeDelegate {
         return Bundle.main.url(forResource: "main", withExtension: "jsbundle")
         #endif
     }
+}
+
+/// Só observa: avisa que um dedo encostou no teclado, sem atrasar nem tomar o toque de ninguém.
+private final class TouchWatcher: UIGestureRecognizer {
+    private let onTouch: () -> Void
+
+    init(onTouch: @escaping () -> Void) {
+        self.onTouch = onTouch
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch()
+        state = .failed
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }

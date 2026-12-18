@@ -51,7 +51,7 @@ export function KeyboardActivationScreen({ onFinish }: { onFinish: () => void })
           <Text style={styles.skip}>{t('Fazer depois')}</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
         <View style={styles.header}>
           <IconTile name="teclado" size={72} />
           <Text style={styles.title}>{t('Ative o teclado KEYCON')}</Text>

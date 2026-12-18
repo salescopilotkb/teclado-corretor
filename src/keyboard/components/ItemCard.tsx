@@ -1,9 +1,10 @@
 import React, { memo } from 'react';
 import type { ReactNode } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { glassBorder, makeStyles, radius, spacing, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { IconTile } from './Icon';
+import { FitImage } from './FitImage';
 
 interface Props {
   testID?: string;
@@ -39,7 +40,7 @@ export const ItemCard = memo(({ testID, title, subtitle, meta, icon, imageUri, o
       android_ripple={{ color: colors.surfaceActive }}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       {imageUri ? (
-        <Image resizeMethod="resize" source={{ uri: imageUri }} style={styles.thumbImage} resizeMode="cover" />
+        <FitImage uri={imageUri} style={styles.thumbImage} />
       ) : icon ? (
         <IconTile name={icon} size={36} />
       ) : null}

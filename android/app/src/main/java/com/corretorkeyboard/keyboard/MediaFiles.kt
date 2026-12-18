@@ -30,6 +30,7 @@ import java.security.MessageDigest
  */
 object MediaFiles {
     private const val DIR = "keyboard_media"
+    private const val DOCS_DIR = "keyboard_docs"
     /** Teto técnico do Locker (sem limite por arquivo, só os 5 GB do armazenamento: ver src/files/limits.ts). */
     private const val MAX_BYTES = 5L * 1024 * 1024 * 1024
     private const val MAX_CACHE_BYTES = 150L * 1024 * 1024
@@ -146,7 +147,13 @@ object MediaFiles {
      * o app em foco (ex.: WhatsApp); se ele não aceitar, mostra a lista de apps.
      * Retorna "direct" ou "chooser".
      */
-    fun share(context: Context, files: List<Downloaded>, preferredPackage: String?, caption: String? = null): String {
+    fun share(
+        context: Context,
+        files: List<Downloaded>,
+        preferredPackage: String?,
+        caption: String? = null,
+        asDocument: Boolean = false,
+    ): String {
         val uris = ArrayList(files.map { uriFor(context, it.file) })
         val intent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
@@ -155,7 +162,8 @@ object MediaFiles {
         }
         // Legenda: o WhatsApp manda a foto e o texto juntos, numa mensagem só
         if (!caption.isNullOrEmpty()) intent.putExtra(Intent.EXTRA_TEXT, caption)
-        intent.type = commonMimeType(files.map { it.mimeType })
+        // Como arquivo (documento): o WhatsApp manda o original, sem comprimir a foto ou o vídeo
+        intent.type = if (asDocument) "application/octet-stream" else commonMimeType(files.map { it.mimeType })
         // ClipData garante a permissão de leitura de TODOS os arquivos para o app de destino
         intent.clipData = ClipData.newRawUri("", uris[0]).apply {
             uris.drop(1).forEach { addItem(ClipData.Item(it)) }
@@ -174,6 +182,23 @@ object MediaFiles {
             Intent.createChooser(intent, "Enviar com").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         return "chooser"
+    }
+
+    /**
+     * Cópia do arquivo baixado com o nome de verdade (ex.: "Planta do apê.jpg"): enviado
+     * como documento, é esse o nome que aparece na conversa. Cópias antigas são apagadas.
+     */
+    fun named(context: Context, downloaded: Downloaded, name: String): Downloaded {
+        val root = File(context.cacheDir, DOCS_DIR).apply { mkdirs() }
+        val old = System.currentTimeMillis() - 60 * 60 * 1000
+        root.listFiles()?.filter { it.lastModified() < old }?.forEach { it.deleteRecursively() }
+        val ext = downloaded.file.extension
+        val clean = name.replace(Regex("[\\\\/:*?\"<>|\n\r]"), " ").trim().take(80).ifEmpty { "arquivo" }
+        val fileName = if (ext.isNotEmpty() && !clean.lowercase().endsWith(".${ext.lowercase()}")) "$clean.$ext" else clean
+        val dir = File(root, sha1(downloaded.file.name)).apply { mkdirs() }
+        val target = File(dir, fileName)
+        if (!target.exists() || target.length() != downloaded.file.length()) downloaded.file.copyTo(target, overwrite = true)
+        return Downloaded(target, downloaded.mimeType)
     }
 
     /** Já está no cache (o envio vai ser instantâneo)? */

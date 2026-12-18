@@ -15,7 +15,7 @@
  * (1 segundo) escolhe vários; arrastar antes disso muda o lugar dele.
  */
 import React, { useEffect, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { t, tSell } from '../../i18n';
 import { useKeyboardBack } from '../../navigation/back';
 import {
@@ -33,12 +33,11 @@ import {
   withPositions,
   LOCKER_NAME,
 } from '../../files/files';
-import { lockerDeleteFile, lockerDeleteFolder, lockerFolderLink, lockerReplaceFile, lockerSaveFile, lockerSaveFolder, uploadToLocker } from '../../files/locker';
+import { lockerTrashFile, lockerTrashFolder, lockerFolderLink, lockerReplaceFile, lockerSaveFile, lockerSaveFolder, uploadToLocker } from '../../files/locker';
 import type { FileFolder } from '../../types';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { LOCKER_APP_LINK, requestAppTab } from '../../navigation/appLink';
 import type { KeyboardPickSource } from '../../native/KeyboardBridge';
-import { deleteUploadedMedia } from '../../services/mediaUpload';
 import { Repo } from '../../storage/storage';
 import type { FilesData, SavedFile } from '../../types';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
@@ -59,6 +58,7 @@ import { Header } from './KeyboardCRM';
 import { MAX_RESULTS, NoResults, ResultsSection, SearchLauncher, SearchPanel, matches } from './KeyboardSearch';
 import { KeyboardFormField, KeyboardFormKeys, useKeyboardForm } from './KeyboardForm';
 import type { FormFieldSpec } from './KeyboardForm';
+import { FitImage } from './FitImage';
 
 /**
  * Abre o app KEYCON na aba Locker. O pedido fica gravado antes (o app o consome ao
@@ -83,6 +83,8 @@ interface Props {
   onSendImage: (url: string, title: string) => void;
   /** Compartilhamento do Android (vídeos); fallbackText é inserido se falhar. */
   onShare: (urls: string[], fallbackText: string) => void;
+  /** Fotos e vídeos como arquivo (documento), na qualidade original. */
+  onShareFiles?: (urls: string[], names: string[], fallbackText: string) => void;
   onInsert: (text: string) => void;
   /** Os formulários (nome da pasta...) abrem com o teclado em tela grande. */
   onExpandedChange: (expanded: boolean) => void;
@@ -103,7 +105,7 @@ type Screen =
   | { name: 'move'; kind: 'file' | 'folder'; id: string }
   | { name: 'name'; kind: 'new-folder' | 'rename-folder' | 'rename-file'; id?: string };
 
-export function FilesTab({ files, onSendImage, onShare, onInsert, onExpandedChange, onCollapse, onChanged }: Props) {
+export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, onExpandedChange, onCollapse, onChanged }: Props) {
   /** Pasta aberta (null = início). */
   const [folderId, setFolderId] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>({ name: 'browse' });
@@ -322,8 +324,8 @@ export function FilesTab({ files, onSendImage, onShare, onInsert, onExpandedChan
         onRename={() => setScreen({ name: 'name', kind: 'rename-folder' })}
         onMove={() => setScreen({ name: 'move', kind: 'folder', id: folder.id })}
         onDelete={() => {
-          const removed = lockerDeleteFolder(folder.id);
-          removed.forEach(f => deleteUploadedMedia(f.storagePath));
+          // Para a lixeira (volta pelo Locker no app ou no computador)
+          lockerTrashFolder(folder.id);
           setFolderId(folder.parentId);
           browse();
           onChanged();
@@ -383,12 +385,16 @@ export function FilesTab({ files, onSendImage, onShare, onInsert, onExpandedChan
           onBack={browse}
           onSend={() => send(file)}
           onSendLink={() => onInsert(fileLink(file))}
+          onSendAsFile={
+            onShareFiles && (file.type === 'image' || file.type === 'video')
+              ? () => onShareFiles([file.url], [file.title], fileLink(file))
+              : undefined
+          }
           onRename={() => setScreen({ name: 'name', kind: 'rename-file', id: file.id })}
           onMove={() => setScreen({ name: 'move', kind: 'file', id: file.id })}
           onReplace={KeyboardBridge.canPickMedia ? () => replace(file) : undefined}
           onDelete={() => {
-            lockerDeleteFile(file.id);
-            deleteUploadedMedia(file.storagePath);
+            lockerTrashFile(file.id);
             browse();
             onChanged();
           }}
@@ -780,7 +786,7 @@ function Thumb({
         delayLongPress={lift?.delayLongPress ?? HOLD_TO_SELECT_MS}
         style={({ pressed }) => [styles.thumb, pressed && styles.pressed]}>
         {file.type === 'image' ? (
-          <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
+          <FitImage uri={file.url} style={styles.thumbImage} />
         ) : file.type === 'video' ? (
           <VideoCover file={file} style={styles.thumbImage} iconSize={24} playSize={24} />
         ) : (
@@ -873,6 +879,7 @@ function FileDetail({
   onBack,
   onSend,
   onSendLink,
+  onSendAsFile,
   onRename,
   onMove,
   onReplace,
@@ -883,6 +890,8 @@ function FileDetail({
   onBack: () => void;
   onSend: () => void;
   onSendLink: () => void;
+  /** Foto ou vídeo como arquivo (documento), sem perder qualidade. */
+  onSendAsFile?: () => void;
   onRename: () => void;
   onMove: () => void;
   /** Trocar por uma nova versão (só onde o teclado escolhe arquivos: Android). */
@@ -898,7 +907,7 @@ function FileDetail({
       <ScrollView contentContainerStyle={styles.detail} keyboardShouldPersistTaps="always">
         <View style={styles.previewRow}>
           {file.type === 'image' ? (
-            <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.preview} resizeMode="cover" />
+            <FitImage uri={file.url} style={styles.preview} />
           ) : file.type === 'video' ? (
             <VideoCover file={file} style={styles.preview} iconSize={32} playSize={40} />
           ) : (
@@ -919,6 +928,16 @@ function FileDetail({
               <Icon name="compartilhar" size={18} color={colors.onPrimary} />
               <Text style={styles.sendText}>{file.type === 'image' ? t('Enviar foto') : file.type === 'video' ? t('Enviar vídeo') : t('Enviar arquivo')}</Text>
             </Pressable>
+            {onSendAsFile ? (
+              <Pressable
+                testID="file-send-as-file"
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.sendFileBtn, pressed && styles.pressed]}
+                onPress={onSendAsFile}>
+                <Icon name="arquivos" size={16} color={colors.text} />
+                <Text style={styles.sendFileText}>{t('Enviar como arquivo')}</Text>
+              </Pressable>
+            ) : null}
             <Text style={styles.hint}>{t('Segure para enviar só o link.')}</Text>
           </View>
         </View>
@@ -926,7 +945,7 @@ function FileDetail({
         {readOnly ? null : confirming ? (
           <ConfirmDelete
             testID="file-delete-confirm"
-            message={t('Excluir este arquivo do app e do teclado?')}
+            message={t('Mover este arquivo para a lixeira? Dá para restaurar pela Lixeira do Locker.')}
             onCancel={() => setConfirming(false)}
             onConfirm={onDelete}
           />
@@ -970,7 +989,7 @@ function FolderOptions({
         {confirming ? (
           <ConfirmDelete
             testID="folder-delete-confirm"
-            message={t('Excluir a pasta com tudo o que tem dentro (subpastas, fotos e vídeos)?')}
+            message={t('Mover a pasta para a lixeira, com tudo o que tem dentro? Dá para restaurar pela Lixeira do Locker.')}
             onCancel={() => setConfirming(false)}
             onConfirm={onDelete}
           />
@@ -1191,6 +1210,18 @@ const useStyles = makeStyles(colors => ({
     ...coralGlass(colors, { pill: false }),
   },
   sendText: { ...onCoralText, color: colors.onPrimary, fontSize: 15, fontWeight: '600' },
+  sendFileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: touchTarget - 6,
+    borderRadius: radius.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  sendFileText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   row: { flexDirection: 'row', gap: spacing.sm },
   moveRow: {
     flexDirection: 'row',

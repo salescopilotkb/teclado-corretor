@@ -20,6 +20,7 @@ import { GlowBorder } from '../../keyboard/components/GlowBorder';
 import { MENU_BUTTONS } from '../../keyboard/components/SystemMenuBar';
 import { brand, makeStyles, radius } from '../../keyboard/theme';
 import type { MenuTab } from '../../types';
+import type { DragScroll } from '../../keyboard/components/Reorder';
 import { KeyboardTabPanel } from './KeyboardTabPanel';
 
 /** Medidas da pílula do menu (as do teclado). */
@@ -37,9 +38,11 @@ interface Props {
   catalogLabel?: string;
   /** Arrastando: a página não rola. */
   onDragChange?: (dragging: boolean) => void;
+  /** A rolagem da página em volta (a lista da aba fica no fluxo dela). */
+  scroll?: DragScroll;
 }
 
-export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange }: Props) {
+export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, scroll }: Props) {
   const styles = useStyles();
   const [width, setWidth] = useState(0);
   // A ordem na tela acompanha o dedo; grava ao soltar
@@ -194,7 +197,7 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange }
 
       {/* Aba aberta: os itens dela, para organizar. Nenhuma: o resto do teclado, como ele fica */}
       {selected ? (
-        <KeyboardTabPanel key={selected} tab={selected} onDragChange={onDragChange} />
+        <KeyboardTabPanel key={selected} tab={selected} onDragChange={onDragChange} scroll={scroll} />
       ) : (
         <>
           <View style={styles.suggestions} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

@@ -81,7 +81,9 @@ export async function fetchLocker(userId: string): Promise<LockerData> {
   ]);
   if (folders.error) throw folders.error;
   if (files.error) throw files.error;
-  return { folders: (folders.data ?? []) as LockerFolder[], files: (files.data ?? []) as LockerFile[] };
+  // O espaço de cada funcionário (member_id) fica no app, à parte: aqui, só o Locker da empresa
+  const company = <T,>(rows: T[] | null) => (rows ?? []).filter(r => !(r as { member_id?: string | null }).member_id);
+  return { folders: company(folders.data) as LockerFolder[], files: company(files.data) as LockerFile[] };
 }
 
 /**

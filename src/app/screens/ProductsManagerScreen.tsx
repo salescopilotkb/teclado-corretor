@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Image,
   Pressable,
   ScrollView,
   Text,
@@ -27,6 +26,7 @@ import { deleteUploadedMedia } from '../../services/mediaUpload';
 import { limitError } from '../../plans/plan';
 import { alertPlanLimit } from '../components/planAlert';
 import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
+import { FitImage } from '../../keyboard/components/FitImage';
 
 /** Formulário de pasta (categoria): id null = criando uma pasta nova. */
 interface FolderForm {
@@ -334,7 +334,9 @@ export function ProductsManagerScreen({
         <ScrollView
           style={styles.formScroll}
           contentContainerStyle={styles.formScrollContent}
-          keyboardShouldPersistTaps="handled">
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets>
 
           {/* 1. Categoria */}
           <View style={styles.fieldBlock}>
@@ -451,7 +453,7 @@ export function ProductsManagerScreen({
 
             {productForm.imageUrl ? (
               <View style={styles.imagePreviewBox}>
-                <Image resizeMethod="resize" source={{ uri: productForm.imageUrl }} style={styles.imagePreview} resizeMode="cover" />
+                <FitImage uri={productForm.imageUrl} style={styles.imagePreview} shape />
                 <View style={styles.imageActionsRow}>
                   <Pressable style={styles.imageActionBtn} onPress={() => pickProductImage('gallery')}>
                     <Icon name="foto" size={16} color={colors.text} />
@@ -529,7 +531,7 @@ export function ProductsManagerScreen({
   if (folder && product) {
     const photo = product.photos[0];
     return (
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
         <Pressable style={styles.backBtn} onPress={() => openProduct(null)}>
           <Icon name="voltar" size={18} color={colors.textMuted} />
           <Text style={styles.backBtnText}>{t('Voltar aos {items} de {name}', { items, name: folder.name })}</Text>
@@ -537,7 +539,7 @@ export function ProductsManagerScreen({
 
         <View style={styles.card}>
           {photo?.url ? (
-            <Image resizeMethod="resize" source={{ uri: photo.url }} style={styles.detailImage} resizeMode="cover" />
+            <FitImage uri={photo.url} style={styles.detailImage} shape />
           ) : null}
 
           <Text style={styles.badge}>{folder.name}</Text>
@@ -593,9 +595,12 @@ export function ProductsManagerScreen({
           </Pressable>
         </View>
 
-        {folderForm && renderFolderForm(folderForm)}
-
         <FlatList
+          // O formulário da pasta rola junto com a lista (o teclado não o esconde)
+          ListHeaderComponent={folderForm ? renderFolderForm(folderForm) : null}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets
           data={folder.products}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
@@ -611,7 +616,7 @@ export function ProductsManagerScreen({
               style={styles.itemCard}
               onPress={() => openProduct(p.id)}>
               {p.photos[0]?.url ? (
-                <Image resizeMethod="resize" source={{ uri: p.photos[0].url }} style={styles.itemThumb} resizeMode="cover" />
+                <FitImage uri={p.photos[0].url} style={styles.itemThumb} />
               ) : (
                 <IconTile name="foto" size={40} />
               )}
@@ -668,9 +673,12 @@ export function ProductsManagerScreen({
         </View>
       </View>
 
-      {folderForm && renderFolderForm(folderForm)}
-
       <FlatList
+        // O formulário da pasta rola junto com a lista (o teclado não o esconde)
+        ListHeaderComponent={folderForm ? renderFolderForm(folderForm) : null}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
         data={folders}
         keyExtractor={item => item.id}
         contentContainerStyle={styles.list}

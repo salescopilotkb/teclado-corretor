@@ -46,6 +46,7 @@ interface KeyboardBridgeNative {
   commitImage?(url: string, description: string): Promise<CommitImageResult>;
   shareMedia?(urls: string[]): Promise<ShareResult>;
   shareWithCaption?(urls: string[], caption: string): Promise<ShareResult>;
+  shareAsFiles?(urls: string[], names: string[]): Promise<ShareResult>;
   // Só no iPhone: o teclado precisa do "Acesso Total" para internet, dados do app e copiar fotos
   hasFullAccess?(): Promise<boolean>;
   prefetchMedia?(urls: string[]): Promise<number>;
@@ -293,6 +294,17 @@ export const KeyboardBridge = {
     Native?.shareMedia
       ? Native.shareMedia(urls)
       : Promise.reject(new Error('Compartilhamento indisponível neste aparelho.')),
+
+  /**
+   * Fotos e vídeos como ARQUIVO (documento), na qualidade original, com o nome de cada um.
+   * Sem o recurso nativo (versão antiga), vai como o envio normal.
+   */
+  shareAsFiles: (urls: string[], names: string[]): Promise<ShareResult> =>
+    Native?.shareAsFiles
+      ? Native.shareAsFiles(urls, names)
+      : Native?.shareMedia
+        ? Native.shareMedia(urls)
+        : Promise.reject(new Error('Compartilhamento indisponível neste aparelho.')),
 
   /** O teclado consegue abrir a galeria e a câmera (Android)? No iPhone, só pelo app. */
   canPickMedia: !!Native?.pickMedia,

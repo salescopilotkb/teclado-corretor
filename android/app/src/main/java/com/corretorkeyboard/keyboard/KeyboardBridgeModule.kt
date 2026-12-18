@@ -539,7 +539,17 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
     @ReactMethod
     fun shareWithCaption(urls: ReadableArray, caption: String, promise: Promise) = share(urls, caption, promise)
 
-    private fun share(urls: ReadableArray, caption: String?, promise: Promise) {
+    /**
+     * Fotos e vídeos como ARQUIVO (documento), na qualidade original. `names` = o nome
+     * de cada arquivo (o que aparece na conversa).
+     */
+    @ReactMethod
+    fun shareAsFiles(urls: ReadableArray, names: ReadableArray, promise: Promise) {
+        val titles = (0 until names.size()).map { names.getString(it) ?: "" }
+        share(urls, null, promise, titles)
+    }
+
+    private fun share(urls: ReadableArray, caption: String?, promise: Promise, documentNames: List<String>? = null) {
         val list = (0 until urls.size()).mapNotNull { urls.getString(it) }
         if (list.isEmpty()) {
             promise.reject("E_EMPTY", "Nenhum arquivo para enviar.")
@@ -547,7 +557,11 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
         }
         downloads.execute {
             val files = try {
-                list.map { MediaFiles.download(reactApplicationContext, it) }
+                list.mapIndexed { i, url ->
+                    val file = MediaFiles.download(reactApplicationContext, url)
+                    if (documentNames == null) file
+                    else MediaFiles.named(reactApplicationContext, file, documentNames.getOrNull(i) ?: "")
+                }
             } catch (t: Throwable) {
                 promise.reject("E_DOWNLOAD", t.message ?: "Não foi possível baixar o arquivo.", t)
                 return@execute
@@ -556,7 +570,7 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
                 try {
                     val service = CustomKeyboardService.instance
                     val context = service ?: reactApplicationContext
-                    promise.resolve(MediaFiles.share(context, files, service?.targetPackage, caption))
+                    promise.resolve(MediaFiles.share(context, files, service?.targetPackage, caption, documentNames != null))
                 } catch (t: Throwable) {
                     promise.reject("E_SHARE", t.message ?: "Não foi possível abrir o compartilhamento.", t)
                 }

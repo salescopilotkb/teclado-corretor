@@ -6,7 +6,7 @@
  * Arrasta pelas listrinhas (na hora) ou segurando a linha, como no teclado.
  */
 import React, { useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { formatDayShort, todayISO } from '../../agenda/agenda';
 import { lastContactLabel, sortLeads } from '../../crm/crm';
 import { filesIn, folderPath, folderSummary, keyboardView, LOCKER_NAME, subfolders, withPositions } from '../../files/files';
@@ -23,6 +23,7 @@ import { orderAgenda } from '../../storage/order';
 import { Repo } from '../../storage/storage';
 import type { AgendaKind, MenuTab, ShortcutsData } from '../../types';
 import { formatPrice } from '../../utils/formatters';
+import { FitImage } from '../../keyboard/components/FitImage';
 
 interface Row {
   id: string;
@@ -51,9 +52,19 @@ const pick = <T extends { id: string }>(items: T[], rows: Row[]): T[] => {
   return rows.map(r => byId.get(r.id)).filter((x): x is T => !!x);
 };
 
-export function KeyboardTabPanel({ tab, onDragChange }: { tab: MenuTab; onDragChange?: (dragging: boolean) => void }) {
+export function KeyboardTabPanel({
+  tab,
+  onDragChange,
+  scroll: pageScroll,
+}: {
+  tab: MenuTab;
+  onDragChange?: (dragging: boolean) => void;
+  /** A rolagem da página: a lista fica no fluxo dela, sem caixa com rolagem própria. */
+  scroll?: DragScroll;
+}) {
   const styles = useStyles();
-  const scroll = useDragScroll();
+  const ownScroll = useDragScroll();
+  const scroll = pageScroll ?? ownScroll;
   const readOnlyLocker = usePlan().role === 'dependent';
   /** Relê os dados depois de gravar. */
   const [, setVersion] = useState(0);
@@ -223,9 +234,9 @@ export function KeyboardTabPanel({ tab, onDragChange }: { tab: MenuTab; onDragCh
           })}
         </View>
       ) : null}
-      {/* Lista longa: rola aqui dentro, como no teclado */}
-      <View ref={scroll.boxRef} collapsable={false} style={styles.listBox}>
-        <ScrollView {...(scroll.props as object)} nestedScrollEnabled keyboardShouldPersistTaps="always" contentContainerStyle={styles.list}>
+      {pageScroll ? (
+        // Na página de configurações: a lista fica no fluxo dela (uma rolagem só)
+        <View style={styles.list}>
           {filled.length === 0 ? <Text style={styles.empty}>{empty}</Text> : null}
           {filled.map(s => (
             <DragSection
@@ -240,8 +251,28 @@ export function KeyboardTabPanel({ tab, onDragChange }: { tab: MenuTab; onDragCh
               }}
             />
           ))}
-        </ScrollView>
-      </View>
+        </View>
+      ) : (
+        // Fora de uma página que rola: a lista rola aqui dentro, como no teclado
+        <View ref={scroll.boxRef} collapsable={false} style={styles.listBox}>
+          <ScrollView {...(scroll.props as object)} nestedScrollEnabled keyboardShouldPersistTaps="always" contentContainerStyle={styles.list}>
+          {filled.length === 0 ? <Text style={styles.empty}>{empty}</Text> : null}
+          {filled.map(s => (
+            <DragSection
+              key={s.key}
+              section={s}
+              scroll={scroll}
+              disabled={disabled}
+              onDragChange={onDragChange}
+              onReorder={rows => {
+                s.onReorder(rows);
+                changed();
+              }}
+            />
+          ))}
+          </ScrollView>
+        </View>
+      )}
     </View>
   );
 }
@@ -272,7 +303,7 @@ function DragSection({
               style={[styles.rowMain, disabled && styles.rowAlone]}
               onPress={row.onOpen}
               accessibilityRole={row.onOpen ? 'button' : undefined}>
-              {row.image ? <Image resizeMethod="resize" source={{ uri: row.image }} style={styles.thumb} /> : <Icon name={row.icon} size={20} color="#FFB4A3" />}
+              {row.image ? <FitImage uri={row.image} style={styles.thumb} /> : <Icon name={row.icon} size={20} color="#FFB4A3" />}
               <View style={styles.flex}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
                   {row.title}
