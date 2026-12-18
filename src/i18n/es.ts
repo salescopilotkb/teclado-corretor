@@ -1845,5 +1845,10 @@ export const ES: Record<string, string> = {
   "Mover este arquivo para a lixeira? Dá para restaurar pela Lixeira do Locker.": "¿Mover este archivo a la papelera? Puedes restaurarlo desde la Papelera del Locker.",
   "Mover a pasta para a lixeira, com tudo o que tem dentro? Dá para restaurar pela Lixeira do Locker.": "¿Mover la carpeta a la papelera, con todo lo que tiene dentro? Puedes restaurarla desde la Papelera del Locker.",
   "Seu armazenamento está cheio. Libere espaço ou mude de plano para enviar mais arquivos.": "Tu almacenamiento está lleno. Libera espacio o cambia de plan para subir más archivos.",
-  'Ativar e organizar': 'Activar y organizar',
+  "Ativar e organizar": "Activar y organizar",
+  "{who} quer excluir:": "{who} quiere eliminar:",
+  "pedido em {date}": "pedido el {date}",
+  "Ver {name}": "Ver {name}",
+  "Em {place}": "En {place}",
+  "Ver o arquivo": "Ver el archivo",
 };

@@ -1845,5 +1845,10 @@ export const EN: Record<string, string> = {
   "Mover este arquivo para a lixeira? Dá para restaurar pela Lixeira do Locker.": "Move this file to the trash? You can restore it from the Locker Trash.",
   "Mover a pasta para a lixeira, com tudo o que tem dentro? Dá para restaurar pela Lixeira do Locker.": "Move this folder and everything in it to the trash? You can restore it from the Locker Trash.",
   "Seu armazenamento está cheio. Libere espaço ou mude de plano para enviar mais arquivos.": "Your storage is full. Free up space or change plans to upload more files.",
-  'Ativar e organizar': 'Activate and organize',
+  "Ativar e organizar": "Activate and organize",
+  "{who} quer excluir:": "{who} wants to delete:",
+  "pedido em {date}": "requested {date}",
+  "Ver {name}": "View {name}",
+  "Em {place}": "In {place}",
+  "Ver o arquivo": "View file",
 };
