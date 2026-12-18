@@ -622,6 +622,10 @@ const useStyles = makeStyles(colors => ({
   fill: { flex: 1 },
   screenBody: {
     flex: 1,
+    // Teclado KEYCON em tela grande (Agenda, CRM) dentro do próprio app: a área das telas
+    // chegava a altura 0 e o Android tira o foco de um campo dentro de uma caixa de tamanho
+    // 0, fechando o teclado. Com um mínimo, o campo segue em foco (o teclado cobre o resto).
+    minHeight: 160,
   },
   /** A barra flutua no pé da tela, por cima do conteúdo. */
   overlay: {
