@@ -1,6 +1,7 @@
 import { getLanguage, LANGUAGES, t } from '../../i18n';
 import type { Lang } from '../../i18n';
-import { COUNTRIES, CURRENCIES, deduceFromMarketId, resolveMarketId, TARGET_AUDIENCES } from '../../i18n/markets';
+import { COUNTRIES, CURRENCIES, currentMarketInfo, deduceFromMarketId, resolveMarketId, TARGET_AUDIENCES } from '../../i18n/markets';
+import { marketPhoneIso, maskPhoneInput } from '../../crm/phoneCountry';
 import type { MarketId } from '../../i18n/markets';
 import { applyProfileLanguages } from '../../i18n/profile';
 import { forgetTypingLanguage } from '../../keyboard/keyboardSettings';
@@ -450,7 +451,7 @@ function DataSection({
         <CardText>{t('Usados nas mensagens prontas: {{nome}}, {{empresa}} e {{telefone}}.')}</CardText>
         {field(t('Nome completo'), name, setName, t('Seu nome'))}
         {field(t('Nome do negócio'), business, setBusiness, t('Nome da sua empresa ou loja'))}
-        {field(t('WhatsApp'), phone, setPhone, t('Seu número com DDD'), true)}
+        {field(t('WhatsApp'), phone, text => setPhone(prev => maskPhoneInput(marketPhoneIso(currentMarketInfo().id), prev, text)), t('Seu número com DDD'), true)}
       </Card>
       <Button testID="data-save" label={t('Salvar')} onPress={save} />
     </Page>

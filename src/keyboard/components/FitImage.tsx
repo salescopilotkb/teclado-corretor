@@ -56,8 +56,12 @@ export function FitImage({ uri, style, shape = false }: Props) {
   const aspect = useImageAspect(shape ? uri : null);
   if (!shape) return <Image resizeMethod="resize" source={{ uri }} style={style} resizeMode="contain" />;
   const ratio = aspect ? Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, aspect)) : undefined;
+  // A altura sai do estilo quando a proporção é conhecida. "height: undefined" numa lista de
+  // estilos não apaga a altura de antes (React Native ignora o undefined): com altura fixa e
+  // aspectRatio juntos, o Android alargava a caixa para fora do card.
+  const { height, ...rest } = (StyleSheet.flatten(style) ?? {}) as ImageStyle;
   return (
-    <View style={[style as object, ratio ? { height: undefined, aspectRatio: ratio } : null, styles.clip]}>
+    <View style={[rest as object, ratio ? { aspectRatio: ratio } : { height }, styles.clip]}>
       <Image resizeMethod="resize" source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
     </View>
   );

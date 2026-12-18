@@ -13,6 +13,7 @@ import {
   countryName,
   detectPhoneCountry,
   joinPhone,
+  maskPhoneInput,
   refineByAreaCode,
   splitPhone,
 } from '../../crm/phoneCountry';
@@ -45,8 +46,13 @@ export function PhoneField({ label, value, onChange, placeholder, testID }: Prop
     // Colou (vários caracteres de uma vez) ou digitou com "+": acha o país pelo código
     const pasted = text.length - national.length >= 3;
     const found = detectPhoneCountry(text, country, pasted);
-    if (found) apply(refineByAreaCode(found.country, found.national), found.national);
-    else apply(refineByAreaCode(country, text), text);
+    if (found) {
+      const c = refineByAreaCode(found.country, found.national);
+      apply(c, maskPhoneInput(c.iso, '', found.national));
+    } else {
+      const c = refineByAreaCode(country, text);
+      apply(c, maskPhoneInput(c.iso, national, text));
+    }
   };
 
   return (

@@ -54,7 +54,13 @@ export const KeycapsArt = memo(() => {
   const side = KEY_DEPTH(8);
   const slab = KEY_DEPTH(14);
   return (
-    <View pointerEvents="none" style={artStyles.keysStage}>
+    <View
+      pointerEvents="none"
+      // Desenho parado: vira uma imagem pronta na placa de vídeo. Sem isso, a perspectiva 3D
+      // com sombras era redesenhada a cada quadro e o Início travava ao rolar (Android)
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={artStyles.keysStage}>
       <View style={artStyles.keysPlane}>
         {/* Espessura do corpo do teclado (embaixo) e o corpo */}
         <View style={[artStyles.chassisSide, { left: slab.x, top: slab.y }]} />
@@ -100,7 +106,13 @@ const PHONE_LAYERS = Array.from({ length: PHONE_THICK }, (_, i) => {
  * lateral com a borda coral aparece embaixo; na tela, o que vier em `children`.
  */
 const PhoneArt = ({ children }: { children: React.ReactNode }) => (
-  <View pointerEvents="none" style={artStyles.phoneStage}>
+  <View
+      pointerEvents="none"
+      // Desenho parado: vira uma imagem pronta na placa de vídeo. Sem isso, a perspectiva 3D
+      // com sombras era redesenhada a cada quadro e o Início travava ao rolar (Android)
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={artStyles.phoneStage}>
     <View style={artStyles.phonePlane}>
       {/* Espessura: camadas empilhadas (a de baixo mais escura), para o celular ter corpo */}
       {PHONE_LAYERS.map((layer, i) => (
@@ -193,9 +205,14 @@ const tileStyles = StyleSheet.create({
   },
 });
 
+/** Folga do palco dos desenhos 3D (ver keysStage). */
+const ART_ROOM = 110;
+
 const artStyles = StyleSheet.create({
   // ── Teclado em isometria ──
-  keysStage: { position: 'absolute', right: -112, top: -62, width: 230, height: 300 },
+  // Folga em volta (ART_ROOM): o desenho vira uma imagem pronta do tamanho do palco, e a
+  // perspectiva passa do tamanho do plano; sem folga, ele saía cortado reto
+  keysStage: { position: 'absolute', right: -112 - ART_ROOM, top: -62 - ART_ROOM, width: 230 + ART_ROOM * 2, height: 300 + ART_ROOM * 2, padding: ART_ROOM },
   keysPlane: {
     width: 230,
     height: 300,
@@ -245,7 +262,7 @@ const artStyles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   // ── Celular em perspectiva ──
-  phoneStage: { position: 'absolute', right: -84, top: 22, width: 300, height: 250 },
+  phoneStage: { position: 'absolute', right: -84 - ART_ROOM, top: 22 - ART_ROOM, width: 300 + ART_ROOM * 2, height: 250 + ART_ROOM * 2, padding: ART_ROOM },
   phonePlane: {
     width: 300,
     height: 250,

@@ -19,6 +19,7 @@ import { CoralSheen } from '../components/ui';
 import { getLanguage, setLanguage, t } from '../../i18n';
 import type { Lang } from '../../i18n';
 import { defaultMarketFor, getMarket } from '../../i18n/markets';
+import { marketPhoneIso, maskPhoneInput } from '../../crm/phoneCountry';
 import type { MarketId } from '../../i18n/markets';
 import { useLanguage } from '../../i18n/useLanguage';
 import { LanguagePicker, MarketPicker } from '../components/LanguagePickers';
@@ -284,7 +285,7 @@ export function AuthScreen({ onSuccess }: Props) {
                     placeholderTextColor={colors.textMuted}
                     keyboardType="phone-pad"
                     value={phone}
-                    onChangeText={setPhone}
+                    onChangeText={text => setPhone(prev => maskPhoneInput(marketPhoneIso(market), prev, text))}
                   />
 
                   <Text style={styles.label}>{t('Onde você vende?')}</Text>
