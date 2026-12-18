@@ -183,3 +183,55 @@ export function detectPhoneCountry(text: string, current: PhoneCountry, pasted: 
   if (!found || found.rest.length < found.country.len[0] || found.rest.length > found.country.len[1]) return null;
   return { country: found.country, national: stripDial(raw, found.country.dial) };
 }
+
+/** Mercado de quem vende ("US_EN", "UK", "BR") → código ISO do país do telefone. */
+export const marketPhoneIso = (marketId: string): string => (marketId.startsWith('US_') ? 'US' : marketId === 'UK' ? 'GB' : marketId);
+
+/** Dígitos em grupos separados por espaço (o que sobrar vai no último grupo). */
+function groups(d: string, sizes: number[]): string {
+  const out: string[] = [];
+  let i = 0;
+  for (let g = 0; g < sizes.length && i < d.length; g++) {
+    const last = g === sizes.length - 1;
+    out.push(d.slice(i, last ? undefined : i + sizes[g]));
+    i += sizes[g];
+  }
+  return out.join(' ');
+}
+
+/** Número do país já com a máscara de quem digita ("3055550123" → "(305) 555-0123"). */
+export function formatNational(iso: string, digits: string): string {
+  const d = digits;
+  if (!d) return '';
+  const country = BY_ISO.get(iso);
+  if (country && d.length > country.len[1]) return d; // dígitos demais: deixa como está
+  if (country?.dial === '1') {
+    if (d.length <= 3) return d.length === 3 ? `(${d})` : d;
+    if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+    return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+  }
+  if (iso === 'BR') {
+    if (d.length <= 2) return d;
+    const rest = d.slice(2);
+    const cut = rest.length <= 8 ? 4 : 5;
+    return `(${d.slice(0, 2)}) ${rest.length > cut ? `${rest.slice(0, cut)}-${rest.slice(cut)}` : rest}`;
+  }
+  if (iso === 'MX' || iso === 'CO' || iso === 'AR') return groups(d, iso === 'CO' ? [3, 3, 4] : [2, 4, 4]);
+  if (iso === 'PT' || iso === 'CL' || iso === 'PE') return groups(d, iso === 'CL' ? [1, 4, 4] : [3, 3, 3]);
+  if (iso === 'ES') return groups(d, [3, 2, 2, 2]);
+  if (iso === 'GB') return groups(d, [4, 6]);
+  if (country && country.len[1] === 8) return groups(d, [4, 4]);
+  return d;
+}
+
+/**
+ * Campo de telefone com máscara enquanto digita. Apagar um "(", ")", "-" ou espaço
+ * apaga o dígito antes dele (senão a máscara voltaria e o apagar não andaria).
+ * Texto com "+" ou letras fica como a pessoa escreveu.
+ */
+export function maskPhoneInput(iso: string, prev: string, next: string): string {
+  if (/[^\d\s()\-.]/.test(next)) return next;
+  let digits = next.replace(/\D/g, '');
+  if (next.length < prev.length && digits === prev.replace(/\D/g, '')) digits = digits.slice(0, -1);
+  return formatNational(iso, digits);
+}

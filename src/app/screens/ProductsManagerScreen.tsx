@@ -572,7 +572,6 @@ export function ProductsManagerScreen({
             <Icon name="voltar" size={18} color={colors.textMuted} />
             <Text style={styles.backBtnText}>{t('Pastas')}</Text>
           </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>{folder.name}</Text>
           <Pressable
             style={styles.addBtn}
             onPress={() => startCreateProduct(folder.id)}>
@@ -582,6 +581,10 @@ export function ProductsManagerScreen({
           </Pressable>
         </View>
 
+        {/* O nome da pasta tem a linha toda (ao lado do botão ele era cortado) */}
+        <Text style={[styles.headerTitle, styles.folderTitle]} numberOfLines={2}>
+          {folder.name}
+        </Text>
         <View style={styles.folderActions}>
           <Pressable
             hitSlop={6}
@@ -744,6 +747,7 @@ const useStyles = makeStyles(colors => ({
     ...typography.h2,
     color: colors.text,
   },
+  folderTitle: { paddingHorizontal: spacing.lg, marginBottom: spacing.xs },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',

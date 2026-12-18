@@ -56,8 +56,18 @@ export function FitImage({ uri, style, shape = false }: Props) {
   const aspect = useImageAspect(shape ? uri : null);
   if (!shape) return <Image resizeMethod="resize" source={{ uri }} style={style} resizeMode="contain" />;
   const ratio = aspect ? Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, aspect)) : undefined;
+  // Largura em % junto com aspectRatio: o Yoga mede a % contra a caixa do pai com o
+  // padding junto, e a foto passava da borda do card. "stretch" ocupa só o espaço de dentro.
+  const flat = StyleSheet.flatten(style) as ImageStyle;
+  const fill = typeof flat?.width === 'string' && flat.width.endsWith('%');
   return (
-    <View style={[style as object, ratio ? { height: undefined, aspectRatio: ratio } : null, styles.clip]}>
+    <View
+      style={[
+        style as object,
+        ratio ? { height: undefined, aspectRatio: ratio } : null,
+        ratio && fill ? { width: undefined, alignSelf: 'stretch' } : null,
+        styles.clip,
+      ]}>
       <Image resizeMethod="resize" source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
     </View>
   );

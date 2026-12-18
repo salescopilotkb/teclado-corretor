@@ -36,12 +36,23 @@ class MainActivity : ReactActivity() {
     ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
       val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-      view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+      // Teclado KEYCON em tela grande (Agenda, CRM, barrinha puxada até em cima) chega a
+      // 85% da tela: o app encolhia até sumir e o campo em foco perdia o foco, fechando o
+      // teclado. Em pé, o app fica com pelo menos MIN_APP_SHARE da tela; o resto do teclado
+      // fica por cima dele (deitado o teclado normal já passa disso: segue como antes).
+      val screen = view.rootView.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+      val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+      val cap = screen - bars.top - (screen * MIN_APP_SHARE).toInt()
+      val imeBottom = if (portrait && cap > bars.bottom) minOf(ime.bottom, cap) else ime.bottom
+      view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, imeBottom))
       WindowInsetsCompat.CONSUMED
     }
   }
 
   companion object {
+    /** Em pé, o menor espaço do app com o teclado aberto (fração da tela); o normal deixa mais. */
+    private const val MIN_APP_SHARE = 0.4f
+
     /**
      * Link que abriu o app (null = aberto pelo ícone). O JS lê daqui, e não de
      * Linking.getInitialURL: com o teclado já ativo no processo, o React Native o chama

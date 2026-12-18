@@ -151,10 +151,10 @@ function AgendaRow({
         {item.done && <Icon name="check" size={14} color={colors.onPrimary} />}
       </Pressable>
       <Pressable style={styles.flex} onPress={onPress}>
-        <Text style={[styles.rowTitle, item.done && styles.rowTitleDone]} numberOfLines={1}>
+        <Text style={[styles.rowTitle, item.done && styles.rowTitleDone]} numberOfLines={2}>
           {item.title}
         </Text>
-        <Text style={styles.rowMeta} numberOfLines={1}>
+        <Text style={styles.rowMeta} numberOfLines={2}>
           {item.kind === 'meeting' ? t('Reunião') : t('Tarefa')}
           {item.time ? ` · ${item.time}` : t(' · dia todo')}
           {item.clientName ? ` · ${item.clientName}` : ''}
