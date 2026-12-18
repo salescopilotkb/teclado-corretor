@@ -984,7 +984,7 @@ function findSplitWordCandidate(
   contextWords?: string[],
   /** Só as duas partes exatas, sem procurar erro de digitação nelas (palavra que já existe). */
   exact = false,
-): { text: string; score: number } | null {
+): { text: string; score: number; pair?: number; rarest?: number } | null {
   if (typed.length < 5) return null;
   const key = toKey(typed);
 
@@ -995,7 +995,7 @@ function findSplitWordCandidate(
   }
 
   // 2. Busca dinâmica por divisão em 2 palavras
-  let bestCandidate: { text: string; score: number } | null = null;
+  let bestCandidate: { text: string; score: number; pair: number; rarest: number } | null = null;
   const n = key.length;
 
   for (let i = 2; i <= n - 2; i++) {
@@ -1053,7 +1053,7 @@ function findSplitWordCandidate(
     if (!bestCandidate || score > bestCandidate.score) {
       const t1 = displayForm(e1.word);
       const t2 = displayForm(e2.word);
-      bestCandidate = { text: `${t1} ${t2}`, score };
+      bestCandidate = { text: `${t1} ${t2}`, score, pair: bigramStrength, rarest: Math.max(e1.rank, e2.rank) };
     }
   }
 
@@ -1435,6 +1435,30 @@ function pickAutocorrect(
   if (typed.length < 2) return null;
   const abbreviations = ABBREVIATIONS_BY_LANG[currentLexiconLang] ?? ABBREVIATIONS_BY_LANG.pt;
   if (own(abbreviations, typed.toLowerCase())) return null;
+  const single = singleFix(lex, typed, all);
+  // Duas palavras coladas ("euvou" → "eu vou"): as duas partes existem como estão e o par é provável.
+  // Vale mais que trocar por uma palavra só, salvo quando faltava só o acento
+  if (single?.kind !== 'accent' && toKey(typed).length >= 5) {
+    const glued = findSplitWordCandidate(lex, typed, prev, contextWords, true);
+    // Partes comuns, ou um par que a língua usa; com uma troca por palavra só à mão, precisa de mais folga
+    const never = NEVER_SUGGEST_BY_LANG[currentLexiconLang] ?? NEVER_SUGGEST_BY_LANG.pt;
+    const clean = !!glued && !glued.text.split(' ').some(w => never.has(w.toLowerCase()) || never.has(toKey(w)));
+    // Com uma troca por uma palavra só, o par tem de ser um que a língua usa
+    const plausible = clean && ((glued.pair ?? 0) > 0 || (!single && (glued.rarest ?? Infinity) <= AUTO_SPLIT_RANK));
+    if (glued && plausible && glued.score >= AUTO_SPLIT_MIN + (single ? AUTO_SPLIT_RIVAL : 0)) return { word: glued.text, score: glued.score, kind: 'fix', context: 0 };
+  }
+  return single;
+}
+
+/** Placar mínimo para separar sozinho, no espaço, uma palavra que não existe. */
+const AUTO_SPLIT_MIN = 7;
+/** Sem par conhecido, as duas partes têm de estar entre as palavras mais usadas. */
+const AUTO_SPLIT_RANK = 800;
+/** Folga a mais quando a palavra também tem uma correção por uma palavra só. */
+const AUTO_SPLIT_RIVAL = 4;
+
+/** A melhor troca por uma palavra só (ou por uma frase colada da lista feita a dedo). */
+function singleFix(lex: Lexicon, typed: string, all: Candidate[]): Candidate | null {
   const typedLength = toKey(typed).length;
   const curatedSplit = own(splitPhrasesFor(currentLexiconLang), toKey(typed));
   const fixes = all.filter(c => {

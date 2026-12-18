@@ -284,6 +284,10 @@ interface FolderRow {
   visibility?: FileFolder['visibility'];
   share_token?: string;
   cover_url?: string | null;
+  starred?: boolean;
+  member_id?: string | null;
+  /** Só no item do funcionário: o Locker é o da empresa (preenchido ao subir). */
+  user_id?: string;
 }
 
 interface FileRow {
@@ -301,6 +305,9 @@ interface FileRow {
   in_keyboard?: boolean;
   created_at: string;
   share_token?: string;
+  starred?: boolean;
+  member_id?: string | null;
+  user_id?: string;
 }
 
 /**
@@ -317,15 +324,20 @@ const folderRow = (f: FileFolder): FolderRow => ({
   // Capa: só vai quando a pessoa escolheu ou tirou (banco sem a coluna não quebra a pasta)
   ...(f.coverUrl !== undefined ? { cover_url: f.coverUrl || null } : {}),
   ...keyboardFields(f),
+  ...memberFields(f),
 });
 
-/** Marca do teclado e ordem: só vão quando a pessoa mexeu (sem valor = o padrão do banco). */
-function keyboardFields(item: { inKeyboard?: boolean; position?: number }) {
+/** Marca do teclado, ordem e estrela: só vão quando a pessoa mexeu (sem valor = o padrão do banco). */
+function keyboardFields(item: { inKeyboard?: boolean; position?: number; starred?: boolean }) {
   return {
     ...(item.inKeyboard !== undefined ? { in_keyboard: item.inKeyboard } : {}),
     ...(item.position !== undefined ? { position: item.position } : {}),
+    ...(item.starred !== undefined ? { starred: item.starred } : {}),
   };
 }
+
+/** Item do funcionário: vai marcado com ele (o dono do Locker, a empresa, entra ao subir). */
+const memberFields = (item: { memberId?: string }) => (item.memberId ? { member_id: item.memberId } : {});
 
 function fileRow(f: SavedFile): FileRow {
   const path = f.storagePath ?? '';
@@ -344,6 +356,7 @@ function fileRow(f: SavedFile): FileRow {
     duration: f.duration ?? null,
     created_at: f.createdAt,
     ...keyboardFields(f),
+    ...memberFields(f),
   };
 }
 
@@ -357,6 +370,8 @@ const folderFrom = (r: FolderRow): FileFolder => ({
   inKeyboard: r.in_keyboard ?? true,
   position: positionOf(r.position ?? 0),
   ...(r.cover_url ? { coverUrl: r.cover_url } : {}),
+  ...(r.starred ? { starred: true } : {}),
+  ...(r.member_id ? { memberId: r.member_id } : {}),
 });
 
 /** 0 é a posição padrão do banco (nunca reordenado): no app, sem posição. As escolhidas começam em 1. */
@@ -381,6 +396,8 @@ function fileFrom(r: FileRow, local: SavedFile | undefined): SavedFile {
     shareToken: r.share_token || undefined,
     inKeyboard: r.in_keyboard ?? true,
     position: positionOf(r.position ?? 0),
+    ...(r.starred ? { starred: true } : {}),
+    ...(r.member_id ? { memberId: r.member_id } : {}),
   };
 }
 
@@ -390,7 +407,12 @@ type Op =
   | { kind: 'folder'; id: string; row: FolderRow }
   | { kind: 'file'; id: string; row: FileRow }
   | { kind: 'deleteFolder'; id: string }
-  | { kind: 'deleteFile'; id: string };
+  | { kind: 'deleteFile'; id: string }
+  /** Para a lixeira (como no Locker web): volta pela Lixeira; some de vez em 30 dias. */
+  | { kind: 'trashFolder'; id: string; at: string }
+  | { kind: 'trashFile'; id: string; at: string };
+
+const isFolderOp = (o: Op) => o.kind === 'folder' || o.kind === 'deleteFolder' || o.kind === 'trashFolder';
 
 function readPending(): Op[] {
   try {
@@ -423,8 +445,10 @@ async function lockerOwner(userId: string): Promise<string | null> {
 
 /** Entra na fila (a mudança mais nova do mesmo item substitui a anterior) e sobe logo. */
 function enqueue(op: Op) {
-  if (DEMO_MODE || isDependent()) return;
-  const same = (o: Op) => o.id === op.id && (o.kind === 'folder' || o.kind === 'deleteFolder') === (op.kind === 'folder' || op.kind === 'deleteFolder');
+  if (DEMO_MODE) return;
+  // Funcionário: só sobe o que é dele (o da empresa, só a empresa muda; apagar é por pedido)
+  if (isDependent() && !((op.kind === 'folder' || op.kind === 'file') && op.row.member_id)) return;
+  const same = (o: Op) => o.id === op.id && isFolderOp(o) === isFolderOp(op);
   writePending([...readPending().filter(o => !same(o)), op]);
   scheduleFlush();
 }
@@ -470,7 +494,11 @@ function rememberRefusal(op: Op, err: { code?: string; message?: string }) {
   }
 }
 
+const FILE_COLS = 'id, folder_id, name, kind, mime, size_bytes, storage, object_key, url, duration, position, in_keyboard, created_at, share_token, starred';
+
 let installed: boolean | null = null;
+/** O banco já tem o espaço de cada funcionário (supabase/locker-members.sql)? */
+let membersInstalled: boolean | null = null;
 let flushing: Promise<boolean> | null = null;
 
 /** Sobe a fila na ordem. true = a fila esvaziou. */
@@ -490,17 +518,28 @@ async function doFlush(): Promise<boolean> {
   let ops = readPending();
   while (ops.length) {
     const op = ops[0];
+    // Item do funcionário: fica no Locker da empresa (a cópia da fila não muda: ela sai da fila comparando)
+    let row: FolderRow | FileRow | null = op.kind === 'folder' || op.kind === 'file' ? op.row : null;
+    if (row?.member_id && !row.user_id) {
+      const companyId = await lockerOwner(data.session.user.id);
+      if (!companyId) return false;
+      row = { ...row, user_id: companyId };
+    }
     let result =
       op.kind === 'folder'
-        ? await supabase.from('locker_folders').upsert(op.row)
+        ? await supabase.from('locker_folders').upsert(row as FolderRow)
         : op.kind === 'file'
-          ? await supabase.from('locker_files').upsert(op.row)
+          ? await supabase.from('locker_files').upsert(row as FileRow)
           : op.kind === 'deleteFolder'
             ? await supabase.from('locker_folders').delete().eq('id', op.id)
-            : await supabase.from('locker_files').delete().eq('id', op.id);
+            : op.kind === 'trashFolder'
+              ? await supabase.from('locker_folders').update({ trashed_at: op.at }).eq('id', op.id)
+              : op.kind === 'trashFile'
+                ? await supabase.from('locker_files').update({ trashed_at: op.at }).eq('id', op.id)
+                : await supabase.from('locker_files').delete().eq('id', op.id);
     // Banco sem a coluna da capa (supabase/locker-cover.sql não rodou): a pasta sobe sem ela
     if (result.error && op.kind === 'folder' && 'cover_url' in op.row && /cover_url/i.test(result.error.message ?? '')) {
-      const { cover_url: _cover, ...rest } = op.row;
+      const { cover_url: _cover, ...rest } = row as FolderRow;
       result = await supabase.from('locker_folders').upsert(rest);
     }
     if (result.error) {
@@ -548,6 +587,110 @@ export function lockerDeleteFolder(folderId: string): SavedFile[] {
 export function lockerDeleteFile(id: string) {
   Repo.deleteFile(id);
   enqueue({ kind: 'deleteFile', id });
+}
+
+/** Pasta para a lixeira (com o que tem dentro), como no Locker web: dá para restaurar. */
+export function lockerTrashFolder(folderId: string) {
+  Repo.deleteFileFolder(folderId);
+  enqueue({ kind: 'trashFolder', id: folderId, at: new Date().toISOString() });
+}
+
+/** Arquivo para a lixeira, como no Locker web: dá para restaurar. */
+export function lockerTrashFile(id: string) {
+  Repo.deleteFile(id);
+  enqueue({ kind: 'trashFile', id, at: new Date().toISOString() });
+}
+
+/** Com estrela (ou sem): fica no aparelho na hora e sobe para a nuvem. */
+export function lockerStar(item: { kind: 'folder'; folder: FileFolder } | { kind: 'file'; file: SavedFile }, starred: boolean) {
+  if (item.kind === 'folder') lockerSaveFolder({ ...item.folder, starred });
+  else lockerSaveFile({ ...item.file, starred });
+}
+
+// ── Lixeira (só com internet, como no Locker web) ─────────────────────────
+
+export interface LockerTrash {
+  folders: (FileFolder & { trashedAt: string })[];
+  files: (SavedFile & { trashedAt: string })[];
+}
+
+/** O que está na lixeira (o que está dentro de uma pasta da lixeira vai junto com ela). */
+export async function lockerTrash(): Promise<LockerTrash> {
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user.id;
+  if (!userId) return { folders: [], files: [] };
+  const ownerId = await lockerOwner(userId);
+  if (!ownerId) return { folders: [], files: [] };
+  const [folders, files] = await Promise.all([
+    supabase.from('locker_folders').select('id, parent_id, name, position, in_keyboard, created_at, visibility, share_token, starred, trashed_at').eq('user_id', ownerId).not('trashed_at', 'is', null),
+    supabase.from('locker_files').select(`${FILE_COLS}, trashed_at`).eq('user_id', ownerId).not('trashed_at', 'is', null),
+  ]);
+  const error = folders.error ?? files.error;
+  if (error) throw new Error(t('Não foi possível abrir a lixeira. Confira a internet e tente de novo.'));
+  const folderRows = (folders.data ?? []) as (FolderRow & { trashed_at: string })[];
+  const trashedFolders = new Set(folderRows.map(f => f.id));
+  const out: LockerTrash = {
+    // Só as de cima: a subpasta de uma pasta da lixeira vai e volta com ela
+    folders: folderRows.filter(f => !f.parent_id || !trashedFolders.has(f.parent_id)).map(r => ({ ...folderFrom(r), trashedAt: r.trashed_at })),
+    files: ((files.data ?? []) as (FileRow & { trashed_at: string })[])
+      .filter(f => !f.folder_id || !trashedFolders.has(f.folder_id))
+      .map(r => ({ ...fileFrom(r, undefined), trashedAt: r.trashed_at })),
+  };
+  const r2 = out.files.filter(f => isLockerPath(f.storagePath));
+  if (r2.length) {
+    const urls = await signKeys(r2.map(f => f.storagePath!.slice(R2_PREFIX.length)));
+    for (const f of r2) f.url = urls[f.storagePath!.slice(R2_PREFIX.length)]?.url ?? '';
+  }
+  return out;
+}
+
+/** Tira da lixeira (volta para onde estava) e traz de novo para o aparelho. */
+export async function lockerRestore(sel: { folders: string[]; files: string[] }): Promise<void> {
+  const fail = () => new Error(t('Não foi possível restaurar. Confira a internet e tente de novo.'));
+  if (sel.folders.length && (await supabase.from('locker_folders').update({ trashed_at: null }).in('id', sel.folders)).error) throw fail();
+  if (sel.files.length && (await supabase.from('locker_files').update({ trashed_at: null }).in('id', sel.files)).error) throw fail();
+  await pullLocker();
+}
+
+/** Exclui de vez (o arquivo sai do armazenamento e libera espaço). */
+export async function lockerDeleteForever(trash: LockerTrash, sel: { folders: string[]; files: string[] }): Promise<void> {
+  const fail = () => new Error(t('Não foi possível excluir. Confira a internet e tente de novo.'));
+  const { data: auth } = await supabase.auth.getSession();
+  const ownerId = auth.session ? await lockerOwner(auth.session.user.id) : null;
+  if (!ownerId) throw fail();
+  // Os arquivos de dentro das pastas (de qualquer nível) também saem do armazenamento
+  const inside = sel.folders.length ? await filesUnder(ownerId, sel.folders) : [];
+  const files = [...trash.files.filter(f => sel.files.includes(f.id)), ...inside];
+  const r2Keys = files.filter(f => isLockerPath(f.storagePath)).map(f => f.storagePath!.slice(R2_PREFIX.length));
+  for (let i = 0; i < r2Keys.length; i += 100) {
+    const reply = await callLocker({ action: 'delete', keys: r2Keys.slice(i, i + 100) });
+    if (!reply.ok && reply.error !== 'r2_not_configured') throw fail();
+  }
+  files.filter(f => f.storagePath && !isLockerPath(f.storagePath)).forEach(f => deleteUploadedMedia(f.storagePath));
+  const ids = files.map(f => f.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    if ((await supabase.from('locker_files').delete().in('id', ids.slice(i, i + 200))).error) throw fail();
+  }
+  // A pasta leva junto as subpastas (cascade no banco)
+  if (sel.folders.length && (await supabase.from('locker_folders').delete().in('id', sel.folders)).error) throw fail();
+}
+
+/** Os arquivos das pastas e de todas as subpastas delas (na nuvem). */
+async function filesUnder(ownerId: string, roots: string[]): Promise<SavedFile[]> {
+  const { data: folders } = await supabase.from('locker_folders').select('id, parent_id').eq('user_id', ownerId);
+  const ids = new Set(roots);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const f of (folders ?? []) as { id: string; parent_id: string | null }[]) {
+      if (f.parent_id && ids.has(f.parent_id) && !ids.has(f.id)) {
+        ids.add(f.id);
+        grew = true;
+      }
+    }
+  }
+  const { data } = await supabase.from('locker_files').select(FILE_COLS).eq('user_id', ownerId).in('folder_id', [...ids]);
+  return ((data ?? []) as FileRow[]).map(r => fileFrom(r, undefined));
 }
 
 // ── Sincronização ──────────────────────────────────────────────────────────
@@ -607,19 +750,28 @@ async function doPull(): Promise<void> {
   const ownerId = await lockerOwner(userId);
   if (!ownerId) return;
 
-  const FOLDER_COLS = 'id, parent_id, name, position, in_keyboard, created_at, visibility, share_token';
-  const readFolders = async () => {
-    const withCover = await supabase.from('locker_folders').select(`${FOLDER_COLS}, cover_url`).eq('user_id', ownerId).is('trashed_at', null);
-    // Banco sem a coluna da capa ainda: lê sem ela
-    if (withCover.error && /cover_url/i.test(withCover.error.message ?? '')) {
-      return supabase.from('locker_folders').select(FOLDER_COLS).eq('user_id', ownerId).is('trashed_at', null);
-    }
-    return withCover;
+  const FOLDER_COLS = 'id, parent_id, name, position, in_keyboard, created_at, visibility, share_token, starred';
+  // A empresa não vê aqui o espaço dos funcionários (fica nas bolinhas, à parte); o
+  // funcionário vê o da empresa e o dele (o banco não manda o dos colegas)
+  const read = async (members: boolean) => {
+    const memberCol = members ? ', member_id' : '';
+    const scope = <Q extends { is: (c: string, v: null) => Q }>(q: Q) => (members && !isDependent() ? q.is('member_id', null) : q);
+    const readFolders = async () => {
+      const withCover = await scope(supabase.from('locker_folders').select(`${FOLDER_COLS}, cover_url${memberCol}`).eq('user_id', ownerId).is('trashed_at', null));
+      // Banco sem a coluna da capa ainda: lê sem ela
+      if (withCover.error && /cover_url/i.test(withCover.error.message ?? '')) {
+        return scope(supabase.from('locker_folders').select(`${FOLDER_COLS}${memberCol}`).eq('user_id', ownerId).is('trashed_at', null));
+      }
+      return withCover;
+    };
+    return Promise.all([readFolders(), scope(supabase.from('locker_files').select(`${FILE_COLS}${memberCol}`).eq('user_id', ownerId).is('trashed_at', null))]);
   };
-  const [folders, files] = await Promise.all([
-    readFolders(),
-    supabase.from('locker_files').select('id, folder_id, name, kind, mime, size_bytes, storage, object_key, url, duration, position, in_keyboard, created_at, share_token').eq('user_id', ownerId).is('trashed_at', null),
-  ]);
+  let [folders, files] = await read(membersInstalled !== false);
+  // Banco sem o espaço dos funcionários (supabase/locker-members.sql não rodou): lê como antes
+  if (membersInstalled !== false && /member_id/i.test((folders.error ?? files.error)?.message ?? '')) {
+    membersInstalled = false;
+    [folders, files] = await read(false);
+  } else if (!folders.error && !files.error) membersInstalled = membersInstalled ?? true;
   const error = folders.error ?? files.error;
   if (error) {
     if (missingTable(error)) installed = false;
@@ -630,8 +782,8 @@ async function doPull(): Promise<void> {
 
   const byId = new Map(local.files.map(f => [f.id, f]));
   const next: FilesData = {
-    folders: (folders.data as FolderRow[]).map(folderFrom),
-    files: (files.data as FileRow[]).map(r => fileFrom(r, byId.get(r.id))),
+    folders: (folders.data as unknown as FolderRow[]).map(folderFrom),
+    files: (files.data as unknown as FileRow[]).map(r => fileFrom(r, byId.get(r.id))),
   };
   dropInsideTrash(next);
 
@@ -800,4 +952,128 @@ export async function lockerUsage(): Promise<LockerUsage> {
   } catch {
     return local();
   }
+}
+
+// ── Conta empresa: o espaço de cada funcionário (supabase/locker-members.sql) ─
+
+/** Funcionário: o id dele (vai em cada item que ele põe no Locker). null = não é funcionário. */
+export async function myMemberId(): Promise<string | null> {
+  if (!isDependent()) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
+}
+
+export interface CompanyMember {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+}
+
+/** Empresa: os funcionários, com o nome e a foto (as bolinhas no Locker). */
+export async function companyMembers(): Promise<CompanyMember[]> {
+  const { data, error } = await supabase.rpc('company_member_profiles');
+  if (error || !Array.isArray(data)) return [];
+  return (data as { member_id: string; name: string | null; email: string | null; avatar_url: string | null }[]).map(r => ({
+    id: r.member_id,
+    name: (r.name ?? '').trim(),
+    email: r.email ?? '',
+    avatarUrl: r.avatar_url || null,
+  }));
+}
+
+/** Empresa: o Locker de um funcionário (o que ele pôs), com os links das fotos. */
+export async function memberLocker(memberId: string): Promise<FilesData> {
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user.id;
+  if (!userId) return { folders: [], files: [] };
+  const [folders, files] = await Promise.all([
+    supabase.from('locker_folders').select('id, parent_id, name, position, in_keyboard, created_at, visibility, share_token, starred, member_id').eq('user_id', userId).eq('member_id', memberId).is('trashed_at', null),
+    supabase.from('locker_files').select(`${FILE_COLS}, member_id`).eq('user_id', userId).eq('member_id', memberId).is('trashed_at', null),
+  ]);
+  if (folders.error || files.error) throw new Error(t('Não foi possível abrir o Locker do funcionário. Confira a internet e tente de novo.'));
+  const out: FilesData = {
+    folders: ((folders.data ?? []) as unknown as FolderRow[]).map(folderFrom),
+    files: ((files.data ?? []) as unknown as FileRow[]).map(r => fileFrom(r, undefined)),
+  };
+  const r2 = out.files.filter(f => isLockerPath(f.storagePath));
+  if (r2.length) {
+    const urls = await signKeys(r2.map(f => f.storagePath!.slice(R2_PREFIX.length)));
+    for (const f of r2) {
+      const signed = urls[f.storagePath!.slice(R2_PREFIX.length)];
+      if (signed) {
+        f.url = signed.url;
+        f.urlExpiresAt = signed.expiresAt;
+      }
+    }
+  }
+  return out;
+}
+
+export interface DeleteRequest {
+  id: string;
+  memberId: string;
+  fileId: string | null;
+  folderId: string | null;
+  name: string;
+  status: 'pending' | 'approved' | 'denied';
+  createdAt: string;
+}
+
+const requestFrom = (r: {
+  id: string;
+  member_id: string;
+  file_id: string | null;
+  folder_id: string | null;
+  name: string;
+  status: DeleteRequest['status'];
+  created_at: string;
+}): DeleteRequest => ({
+  id: r.id,
+  memberId: r.member_id,
+  fileId: r.file_id,
+  folderId: r.folder_id,
+  name: r.name,
+  status: r.status,
+  createdAt: r.created_at,
+});
+
+/**
+ * Funcionário: pede à empresa para excluir um item dele (ele não apaga sozinho).
+ * A empresa aprova (o item vai para a lixeira) ou recusa.
+ */
+export async function requestDeletion(item: { kind: 'file'; file: SavedFile } | { kind: 'folder'; folder: FileFolder }): Promise<void> {
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user.id;
+  const companyId = userId ? await lockerOwner(userId) : null;
+  if (!userId || !companyId) throw new Error(t('Não foi possível enviar o pedido. Confira a internet e tente de novo.'));
+  // O item precisa estar na nuvem antes do pedido
+  if (readPending().length) await flush();
+  const { error } = await supabase.from('locker_delete_requests').insert({
+    company_id: companyId,
+    member_id: userId,
+    file_id: item.kind === 'file' ? item.file.id : null,
+    folder_id: item.kind === 'folder' ? item.folder.id : null,
+    name: item.kind === 'file' ? item.file.title : item.folder.name,
+  });
+  // Já tinha pedido para este item: vale o pedido aberto
+  if (error && error.code !== '23505') throw new Error(t('Não foi possível enviar o pedido. Confira a internet e tente de novo.'));
+}
+
+/** Pedidos de exclusão abertos: os da empresa (para decidir) ou, no funcionário, os dele. */
+export async function pendingDeleteRequests(): Promise<DeleteRequest[]> {
+  const { data, error } = await supabase
+    .from('locker_delete_requests')
+    .select('id, member_id, file_id, folder_id, name, status, created_at')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false });
+  if (error || !Array.isArray(data)) return [];
+  return data.map(requestFrom);
+}
+
+/** Empresa: aprova (o item vai para a lixeira) ou recusa o pedido. */
+export async function decideDeleteRequest(id: string, approve: boolean): Promise<void> {
+  const { error } = await supabase.from('locker_delete_requests').update({ status: approve ? 'approved' : 'denied' }).eq('id', id);
+  if (error) throw new Error(t('Não foi possível salvar. Confira a internet e tente de novo.'));
+  if (approve) await pullLocker().catch(() => {});
 }

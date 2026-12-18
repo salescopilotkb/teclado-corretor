@@ -136,7 +136,7 @@ export function AuthScreen({ onSuccess }: Props) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
       {/* Abertura: grafite com brilho coral e o logotipo (manual de marca) */}
       <View style={styles.hero}>
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">

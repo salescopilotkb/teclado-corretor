@@ -35,7 +35,7 @@ enum MediaPasteboard {
     }
 
     /// Baixa os arquivos e põe todos na área de transferência (um item por arquivo).
-    static func copy(_ urls: [String], completion: @escaping (Result<Void, Error>) -> Void) {
+    static func copy(_ urls: [String], original: Bool = false, completion: @escaping (Result<Void, Error>) -> Void) {
         let parsed = urls.compactMap { URL(string: $0) }
         guard !parsed.isEmpty, parsed.count == urls.count else {
             completion(.failure(Failure.badUrl))
@@ -52,7 +52,7 @@ enum MediaPasteboard {
             group.enter()
             URLSession.shared.downloadTask(with: url) { location, response, error in
                 defer { group.leave() }
-                let result = item(from: location, response: response, error: error, url: url)
+                let result = item(from: location, response: response, error: error, url: url, original: original)
                 lock.lock()
                 defer { lock.unlock() }
                 switch result {
@@ -77,7 +77,7 @@ enum MediaPasteboard {
     }
 
     /// Um item da área de transferência: { tipo do arquivo: conteúdo }.
-    private static func item(from location: URL?, response: URLResponse?, error: Error?, url: URL)
+    private static func item(from location: URL?, response: URLResponse?, error: Error?, url: URL, original: Bool)
         -> Result<([String: Any], Int), Error>
     {
         guard error == nil, let location = location,
@@ -90,7 +90,7 @@ enum MediaPasteboard {
 
         let type = utType(mime: response?.mimeType, url: url)
         // Foto num formato que os apps não colam (ex.: WebP): vai como JPEG
-        if type.conforms(to: .image), type != .jpeg, type != .png, type != .gif {
+        if !original, type.conforms(to: .image), type != .jpeg, type != .png, type != .gif {
             if let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) {
                 return .success(([UTType.jpeg.identifier: jpeg], jpeg.count))
             }

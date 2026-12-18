@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
-  FlatList,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { Repo } from '../../storage/storage';
 import type { AudioShortcut, LinkShortcut, ShortcutsData, TextShortcut } from '../../types';
 import { deleteShortcut, saveLinkShortcut } from '../../shortcuts/shortcuts';
@@ -293,7 +293,13 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
   );
 
   return (
-    <View style={styles.container}>
+    // Uma rolagem só, a da página (formulários e listas no fluxo, sem caixas com rolagem própria)
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.pageContent}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      automaticallyAdjustKeyboardInsets>
       <View style={styles.headerBar}>
         <View>
           <Text style={styles.badge}>{t('Respostas rápidas')}</Text>
@@ -345,7 +351,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
       {/* Formulário de Link (criar / editar) */}
       {linkForm && (
         <GlowCard radius={radius.xl} glow={0.6} style={styles.formContainer}>
-        <ScrollView style={styles.formScroll} contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
+        <View style={styles.formBody}>
           <Text style={styles.sectionTitle}>{linkForm.id ? t('Editar link') : t('Novo link')}</Text>
           <Text style={styles.label}>{t('Título')}</Text>
           <TextInput
@@ -384,14 +390,14 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
               <Text style={styles.saveBtnText}>{t('Salvar Atalho')}</Text>
             </Pressable>
           </View>
-        </ScrollView>
+        </View>
         </GlowCard>
       )}
 
       {/* Formulário de Texto (criar / editar) */}
       {textForm && (
         <GlowCard radius={radius.xl} glow={0.6} style={styles.formContainer}>
-        <ScrollView style={styles.formScroll} contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
+        <View style={styles.formBody}>
           <Text style={styles.sectionTitle}>{textForm.id ? t('Editar Atalho de Texto') : t('Novo Atalho de Texto')}</Text>
           <Text style={styles.label}>{t('Título do Atalho')}</Text>
           <TextInput
@@ -423,14 +429,14 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
               <Text style={styles.saveBtnText}>{t('Salvar Atalho')}</Text>
             </Pressable>
           </View>
-        </ScrollView>
+        </View>
         </GlowCard>
       )}
 
       {/* Formulário de Áudio (criar / editar) */}
       {audioForm && (
         <GlowCard radius={radius.xl} glow={0.6} style={styles.formContainer}>
-        <ScrollView style={styles.formScroll} contentContainerStyle={styles.formBody} keyboardShouldPersistTaps="handled">
+        <View style={styles.formBody}>
           <Text style={styles.sectionTitle}>{audioForm.id ? t('Editar Áudio') : t('Novo Áudio Pré-gravado')}</Text>
           <Text style={styles.label}>{t('Título do Áudio')}</Text>
           <TextInput
@@ -456,7 +462,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
                 <Text style={styles.saveBtnText}>{t('Parar e usar')}</Text>
               </Pressable>
             </View>
-          ) : audioForm.url && !audioForm.linkMode ? (
+          ) : audioForm.url ? (
             // Já tem áudio: mostra e deixa trocar
             <View style={styles.audioReady}>
               <IconTile name="audio" size={36} />
@@ -479,21 +485,8 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
                 options={[
                   ...(canRecord ? [{ key: 'audio-record', icon: 'audio' as const, label: t('Gravar agora'), onPress: handleStartRecording }] : []),
                   { key: 'audio-file', icon: 'arquivos', label: t('Arquivo do celular'), onPress: handlePickAudioFile },
-                  { key: 'audio-link', icon: 'compartilhar', label: t('Colar link'), onPress: () => setAudioForm({ ...audioForm, linkMode: true }) },
                 ]}
               />
-              {audioForm.linkMode && (
-                <TextInput
-                  style={styles.input}
-                  placeholder={t('Cole o link direto do arquivo (.mp3, .ogg, .m4a)')}
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="url"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  value={audioForm.url}
-                  onChangeText={url => setAudioForm({ ...audioForm, url, storagePath: undefined })}
-                />
-              )}
             </>
           )}
           <UploadStatus uploading={uploader.uploading} error={recordError ?? uploader.error} />
@@ -529,13 +522,13 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
               <Text style={styles.saveBtnText}>{t('Salvar Áudio')}</Text>
             </Pressable>
           </View>
-        </ScrollView>
+        </View>
         </GlowCard>
       )}
 
       {/* Lista de Atalhos */}
       {activeTab === 'link' ? (
-        <FlatList
+        <StaticList
           data={shortcuts.links}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
@@ -568,7 +561,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
           )}
         />
       ) : activeTab === 'text' ? (
-        <FlatList
+        <StaticList
           data={shortcuts.texts}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
@@ -598,7 +591,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
           )}
         />
       ) : (
-        <FlatList
+        <StaticList
           data={shortcuts.audios}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
@@ -642,6 +635,26 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
           )}
         />
       )}
+    </ScrollView>
+  );
+}
+
+/** Lista no fluxo da página (poucos itens: não precisa de rolagem própria). */
+function StaticList<T extends { id: string }>({
+  data,
+  contentContainerStyle,
+  ListEmptyComponent,
+  renderItem,
+}: {
+  data: T[];
+  keyExtractor?: (item: T) => string;
+  contentContainerStyle?: StyleProp<ViewStyle>;
+  ListEmptyComponent?: React.ReactNode;
+  renderItem: (info: { item: T }) => React.ReactNode;
+}) {
+  return (
+    <View style={contentContainerStyle}>
+      {data.length ? data.map(item => <React.Fragment key={item.id}>{renderItem({ item })}</React.Fragment>) : ListEmptyComponent}
     </View>
   );
 }
@@ -731,7 +744,8 @@ const useStyles = makeStyles(colors => ({
     color: colors.primaryText,
     fontWeight: '600',
   },
-  list: { padding: spacing.lg, paddingBottom: TAB_BAR_SPACE, gap: spacing.sm },
+  list: { padding: spacing.lg, gap: spacing.sm },
+  pageContent: { paddingBottom: TAB_BAR_SPACE },
   itemCard: { padding: spacing.lg },
   itemHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   itemTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
@@ -773,7 +787,6 @@ const useStyles = makeStyles(colors => ({
     // O card termina acima da barra de baixo (que flutua por cima das telas)
     marginBottom: TAB_BAR_SPACE,
   },
-  formScroll: { maxHeight: 380 },
   formBody: { padding: spacing.lg, gap: spacing.sm },
   sectionTitle: {
     ...typography.title,

@@ -11,7 +11,6 @@ import DocumentPicker from 'react-native-document-picker';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import type { Asset, ImagePickerResponse } from 'react-native-image-picker';
 import type { LocalMedia, PickBatch } from '../services/mediaUpload';
-import { MAX_UPLOAD_BYTES } from '../services/mediaUpload';
 import { lockerSizeError, MAX_PICK_BYTES } from '../files/limits';
 import { getPlan } from '../plans/plan';
 
@@ -119,8 +118,6 @@ export async function pickAudioFile(): Promise<LocalMedia | null> {
     // Cópia no cache do app: o link content:// de outro app pode expirar antes do envio
     const file = await DocumentPicker.pickSingle({ type: [DocumentPicker.types.audio], copyTo: 'cachesDirectory' });
     if (file.copyError) throw new PickError(t('Não foi possível ler o arquivo escolhido.'));
-    // Áudio dos atalhos: o mesmo limite do envio (mediaUpload, 50 MB)
-    if (file.size && file.size > MAX_UPLOAD_BYTES) throw new PickError(t('O áudio passa de 50 MB.'));
     return {
       uri: file.fileCopyUri ?? file.uri,
       name: file.name ?? `audio-${Date.now()}`,

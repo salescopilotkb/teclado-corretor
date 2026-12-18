@@ -36,7 +36,11 @@ interface Box {
 
 // ── Rolagem da lista durante o arrasto ─────────────────────────────────────
 
-type Scroller = { scrollTo?: ScrollView['scrollTo']; scrollToOffset?: (p: { offset: number; animated?: boolean }) => void };
+type Scroller = {
+  scrollTo?: ScrollView['scrollTo'];
+  scrollToOffset?: (p: { offset: number; animated?: boolean }) => void;
+  setNativeProps?: (props: object) => void;
+};
 
 export interface DragScroll {
   /** A moldura da lista na tela (uma View em volta dela). */
@@ -74,6 +78,13 @@ export function useDragScroll(): DragScroll {
         content.current = h;
       },
       offset: () => offset.current,
+      /**
+       * Trava a rolagem JÁ, direto na lista nativa: esperar o React redesenhar deixava a
+       * rolagem do iPhone pegar o dedo antes (o item caía e o arrasto não acontecia).
+       */
+      lockNow: (on: boolean) => {
+        node.current?.setNativeProps?.({ scrollEnabled: !on });
+      },
       scrollBy: (dy: number, viewHeight: number) => {
         const to = Math.max(0, Math.min(Math.max(0, content.current - viewHeight), offset.current + dy));
         if (to === offset.current) return;
@@ -93,7 +104,10 @@ export function useDragScroll(): DragScroll {
       onContentSizeChange: fixed.onContentSizeChange,
       scrollEnabled: !locked,
     },
-    lock: setLocked,
+    lock: (on: boolean) => {
+      fixed.lockNow(on);
+      setLocked(on);
+    },
     offset: fixed.offset,
     scrollBy: fixed.scrollBy,
   };
