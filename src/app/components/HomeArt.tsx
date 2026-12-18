@@ -54,7 +54,13 @@ export const KeycapsArt = memo(() => {
   const side = KEY_DEPTH(8);
   const slab = KEY_DEPTH(14);
   return (
-    <View pointerEvents="none" style={artStyles.keysStage}>
+    <View
+      pointerEvents="none"
+      // Desenho parado: vira uma imagem pronta na placa de vídeo. Sem isso, a perspectiva 3D
+      // com sombras era redesenhada a cada quadro e o Início travava ao rolar (Android)
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={artStyles.keysStage}>
       <View style={artStyles.keysPlane}>
         {/* Espessura do corpo do teclado (embaixo) e o corpo */}
         <View style={[artStyles.chassisSide, { left: slab.x, top: slab.y }]} />
@@ -100,7 +106,13 @@ const PHONE_LAYERS = Array.from({ length: PHONE_THICK }, (_, i) => {
  * lateral com a borda coral aparece embaixo; na tela, o que vier em `children`.
  */
 const PhoneArt = ({ children }: { children: React.ReactNode }) => (
-  <View pointerEvents="none" style={artStyles.phoneStage}>
+  <View
+      pointerEvents="none"
+      // Desenho parado: vira uma imagem pronta na placa de vídeo. Sem isso, a perspectiva 3D
+      // com sombras era redesenhada a cada quadro e o Início travava ao rolar (Android)
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={artStyles.phoneStage}>
     <View style={artStyles.phonePlane}>
       {/* Espessura: camadas empilhadas (a de baixo mais escura), para o celular ter corpo */}
       {PHONE_LAYERS.map((layer, i) => (

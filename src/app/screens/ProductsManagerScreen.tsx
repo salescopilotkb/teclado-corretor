@@ -856,7 +856,7 @@ const useStyles = makeStyles(colors => ({
     backgroundColor: colors.surface,
     ...glassBorder(colors),
     padding: spacing.lg,
-    marginHorizontal: spacing.lg,
+    // Dentro da lista (que já tem a margem da página): sem margem dos lados
     marginBottom: spacing.md,
     borderRadius: radius.xl,
     gap: spacing.sm,
