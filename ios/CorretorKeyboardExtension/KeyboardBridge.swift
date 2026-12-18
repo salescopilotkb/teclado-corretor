@@ -182,6 +182,7 @@ final class KeyboardBridge: RCTEventEmitter {
     /// Copia os arquivos e responde "copied" (ou rejeita com o motivo em português).
     private func copyMedia(_ urls: [String],
                            caption: String?,
+                           original: Bool = false,
                            _ resolve: @escaping RCTPromiseResolveBlock,
                            _ reject: @escaping RCTPromiseRejectBlock) {
         DispatchQueue.main.async {
@@ -193,7 +194,7 @@ final class KeyboardBridge: RCTEventEmitter {
                 reject("E_FULL_ACCESS", MediaPasteboard.Failure.noFullAccess.errorDescription, nil)
                 return
             }
-            MediaPasteboard.copy(urls) { result in
+            MediaPasteboard.copy(urls, original: original) { result in
                 switch result {
                 case .success:
                     // Ficha do produto: o texto entra no campo; a foto vai copiada para colar junto
@@ -217,6 +218,14 @@ final class KeyboardBridge: RCTEventEmitter {
                           resolver resolve: @escaping RCTPromiseResolveBlock,
                           rejecter reject: @escaping RCTPromiseRejectBlock) {
         copyMedia(urls, caption: nil, resolve, reject)
+    }
+
+    /// Fotos e vídeos como arquivo: os bytes originais, sem converter nem comprimir.
+    @objc func shareAsFiles(_ urls: [String],
+                            names: [String],
+                            resolver resolve: @escaping RCTPromiseResolveBlock,
+                            rejecter reject: @escaping RCTPromiseRejectBlock) {
+        copyMedia(urls, caption: nil, original: true, resolve, reject)
     }
 
     @objc func shareWithCaption(_ urls: [String],

@@ -224,6 +224,12 @@ export const KeyboardBridge = {
     target.sendMedia(urls);
     return Promise.resolve('direct');
   },
+  shareAsFiles: (urls: string[], _names: string[]): Promise<ShareResult> => {
+    if (IOS_SIMULATION) return Promise.resolve('copied');
+    if (!target?.sendMedia) return unavailable('O envio como arquivo');
+    target.sendMedia(urls);
+    return Promise.resolve('direct');
+  },
   shareWithCaption: (urls: string[], caption: string): Promise<ShareResult> => {
     if (IOS_SIMULATION) {
       target?.insert(caption);

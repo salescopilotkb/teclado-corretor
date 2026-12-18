@@ -22,8 +22,12 @@ import { OverLimitBanner } from '../components/OverLimitBanner';
 import { CoralTile, KeycapsArt, LockerArt } from '../components/HomeArt';
 import { GlowCard } from '../components/GlowCard';
 import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
+import { HomeCarousel } from '../components/HomeCarousel';
+import { TeamsInfoScreen } from './TeamsInfoScreen';
+import { isTeamsOwner, openCompany } from '../../plans/plan';
+import { usePlan } from '../../plans/usePlan';
 
-export type HomeSection = 'root' | 'install' | 'steps' | 'test' | 'shortcuts' | 'audios' | 'keyboard';
+export type HomeSection = 'root' | 'install' | 'steps' | 'test' | 'shortcuts' | 'audios' | 'keyboard' | 'teams';
 type OpenSection = Exclude<HomeSection, 'keyboard'>;
 
 /** Destinos fora do Início (outras abas do app). */
@@ -71,6 +75,8 @@ export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root' }: P
     );
   }
   if (section === 'test') return <KeyboardTestScreen onBack={back} />;
+  // Página escondida (só pelo card do carrossel): o que o Pro faz por uma equipe
+  if (section === 'teams') return <TeamsInfoScreen onBack={back} onManage={openCompany} onPlans={() => onOpenApp('plans')} />;
 
   // Recalculado a cada volta ao Início (os submenus podem ter concluído passos)
   const steps = buildSteps(segment, keyboard.enabled);
@@ -86,7 +92,14 @@ export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root' }: P
     } else onOpenApp(id);
   };
 
-  return <HomeRoot keyboardReady={keyboardReady} onOpen={open} onOpenLocker={() => onOpenApp('files')} />;
+  return (
+    <HomeRoot
+      keyboardReady={keyboardReady}
+      onOpen={open}
+      onOpenLocker={() => onOpenApp('files')}
+      onOpenTeams={() => setSection('teams')}
+    />
+  );
 }
 
 interface Shortcut {
@@ -101,11 +114,18 @@ interface RootProps {
   onOpen: (id: HomeAppId | 'audios') => void;
   /** Abre o Locker do app (aba Locker). */
   onOpenLocker: () => void;
+  /** A página do KEYCON Teams (card do carrossel). */
+  onOpenTeams: () => void;
 }
 
-function HomeRoot({ keyboardReady, onOpen, onOpenLocker }: RootProps) {
+function HomeRoot({ keyboardReady, onOpen, onOpenLocker, onOpenTeams }: RootProps) {
   const colors = useColors();
   const styles = useStyles();
+  // Pro e Enterprise (a conta que assina): o botão do card do Locker vira "Teams"
+  const plan = usePlan();
+  const teamsOwner = isTeamsOwner(plan);
+  // Funcionário de uma empresa já está no Teams: o card que apresenta o plano não aparece
+  const showTeamsCard = plan.role !== 'dependent';
   const seller = Repo.getSeller();
   const segment = getSegment(seller.segment);
   const firstName = seller.name.trim().split(/\s+/)[0];
@@ -115,14 +135,15 @@ function HomeRoot({ keyboardReady, onOpen, onOpenLocker }: RootProps) {
     { id: 'shortcuts', icon: 'mensagem', title: t('Mensagens'), subtitle: t('Respostas rápidas') },
     { id: 'products', icon: 'caixa', title: segment.terms.catalog, subtitle: t('Catálogo e mídias') },
     { id: 'audios', icon: 'ondaSom', title: t('Áudios'), subtitle: t('Áudios salvos') },
-    { id: 'files', icon: 'foto', title: 'Locker', subtitle: t('Fotos e arquivos') },
+    // O Locker já está no menu de baixo e no card "Seu Locker": aqui entra o teclado
+    { id: 'keyboard', icon: 'teclado', title: t('Teclado'), subtitle: t('Ativar e organizar') },
     { id: 'clients', icon: 'clientes', title: t('Clientes'), subtitle: t('Seus contatos (CRM)') },
     { id: 'agenda', icon: 'calendario', title: t('Agenda'), subtitle: t('Compromissos') },
   ];
   const rows: Shortcut[][] = [shortcuts.slice(0, 3), shortcuts.slice(3, 6)];
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       {/* Saudação: o ramo (ou o nome do negócio) em coral, com o tracinho na frente */}
       <View style={styles.greeting}>
         {overline ? (
@@ -142,39 +163,72 @@ function HomeRoot({ keyboardReady, onOpen, onOpenLocker }: RootProps) {
       {/* Passou do limite do plano: faltam X dias para escolher o que manter */}
       <OverLimitBanner />
 
-      {/* Card do teclado: ativo (verde) ou ainda não; ativo leva às configurações do teclado, inativo a ativar */}
-      <GlowCard
-        variant="coral"
-        radius={20}
-        glow={1.2}
-        testID="home-app-keyboard"
-        onPress={() => onOpen('keyboard')}
-        contentStyle={styles.hero}>
-        <KeycapsArt />
-        <View style={styles.heroBody}>
-          <CoralTile icon="teclado" width={48} height={48} iconSize={26} />
-          <View style={styles.heroText}>
-            <Text style={styles.heroTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              {t('Seu teclado KEYCON')}
-            </Text>
-            <Text style={styles.heroSub} numberOfLines={2}>
-              {t('Suas ferramentas em qualquer conversa.')}
-            </Text>
-            <View style={styles.heroRow}>
-              <View style={[styles.status, !keyboardReady && styles.statusOff]}>
-                <View style={[styles.statusDot, !keyboardReady && styles.statusDotOff]} />
-                <Text style={[styles.statusText, !keyboardReady && styles.statusTextOff]}>
-                  {keyboardReady ? t('Ativo') : t('Inativo')}
+      {/* Carrossel: o card do teclado (ativo ou não) e o do KEYCON Teams; passa sozinho para o lado */}
+      <HomeCarousel
+        testID="home-carousel"
+        slides={[
+          <GlowCard
+            key="keyboard"
+            variant="coral"
+            radius={20}
+            glow={1.2}
+            testID="home-app-keyboard"
+            onPress={() => onOpen('keyboard')}
+            contentStyle={styles.hero}>
+            <KeycapsArt />
+            <View style={styles.heroBody}>
+              <CoralTile icon="teclado" width={48} height={48} iconSize={26} />
+              <View style={styles.heroText}>
+                <Text style={styles.heroTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {t('Seu teclado KEYCON')}
                 </Text>
+                <Text style={styles.heroSub} numberOfLines={2}>
+                  {t('Suas ferramentas em qualquer conversa.')}
+                </Text>
+                <View style={styles.heroRow}>
+                  <View style={[styles.status, !keyboardReady && styles.statusOff]}>
+                    <View style={[styles.statusDot, !keyboardReady && styles.statusDotOff]} />
+                    <Text style={[styles.statusText, !keyboardReady && styles.statusTextOff]}>
+                      {keyboardReady ? t('Ativo') : t('Inativo')}
+                    </Text>
+                  </View>
+                  <View style={styles.heroDivider} />
+                  <Text style={styles.heroLink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {keyboardReady ? t('Gerenciar teclado') : t('Ativar teclado')} →
+                  </Text>
+                </View>
               </View>
-              <View style={styles.heroDivider} />
-              <Text style={styles.heroLink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                {keyboardReady ? t('Gerenciar teclado') : t('Ativar teclado')} →
-              </Text>
             </View>
-          </View>
-        </View>
-      </GlowCard>
+          </GlowCard>,
+          showTeamsCard ? (
+          <GlowCard
+            key="teams"
+            variant="ember"
+            radius={20}
+            glow={1.2}
+            testID="home-teams-card"
+            onPress={onOpenTeams}
+            contentStyle={styles.hero}>
+            <View style={styles.heroBody}>
+              <CoralTile icon="clientes" width={48} height={48} iconSize={26} />
+              <View style={styles.heroText}>
+                <Text style={styles.heroTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  KEYCON Teams
+                </Text>
+                <Text style={styles.heroSub} numberOfLines={2}>
+                  {t('Sua equipe vendendo junto, com o material da empresa no teclado.')}
+                </Text>
+                <View style={styles.heroRow}>
+                  <Text style={styles.heroLink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {teamsOwner ? t('Ver o que o Teams faz') : t('Conhecer o plano Pro')} →
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </GlowCard>
+          ) : null,
+        ]}
+      />
 
       {/* Atalhos para as seções: 3 por linha */}
       <View style={styles.grid}>
@@ -210,7 +264,7 @@ function HomeRoot({ keyboardReady, onOpen, onOpenLocker }: RootProps) {
       </View>
 
       {/* Seu Locker: fotos, vídeos e arquivos para mandar pelo teclado (abre o Locker do app) */}
-      <GlowCard variant="ember" radius={20} glow={1.1} contentStyle={styles.organize}>
+      <GlowCard variant="ember" radius={20} glow={1.1} onPress={onOpenLocker} testID="home-locker-card" contentStyle={styles.organize}>
         <LockerArt />
         <CoralTile icon="pasta" width={48} height={31} iconSize={19} />
         <Text style={styles.organizeTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
@@ -219,13 +273,14 @@ function HomeRoot({ keyboardReady, onOpen, onOpenLocker }: RootProps) {
         <Text style={styles.organizeText}>
           {t('Fotos, vídeos e arquivos de qualquer tamanho, prontos para enviar pelo teclado.')}
         </Text>
+        {/* "Locker" já está no card e no menu: no Pro o botão é o da equipe (Teams) */}
         <Pressable
-          testID="home-locker"
+          testID={teamsOwner ? 'home-teams' : 'home-locker'}
           accessibilityRole="button"
-          onPress={onOpenLocker}
+          onPress={teamsOwner ? openCompany : onOpenLocker}
           style={({ pressed }) => [styles.organizeBtn, pressed && styles.pressed]}>
-          <Icon name="foto" size={15} color="#FFFFFF" strokeWidth={1.9} />
-          <Text style={styles.organizeBtnText}>{t('Abrir o Locker')}</Text>
+          <Icon name={teamsOwner ? 'clientes' : 'pasta'} size={15} color="#FFFFFF" strokeWidth={1.9} />
+          <Text style={styles.organizeBtnText}>{teamsOwner ? 'Teams' : t('Abrir')}</Text>
           <Icon name="seta" size={15} color="#FFFFFF" strokeWidth={1.9} />
         </Pressable>
       </GlowCard>

@@ -121,10 +121,25 @@ Deno.serve(async req => {
     return usage ? json(usage) : json({ error: 'locker_not_installed' }, 409);
   }
 
+  /**
+   * Funcionário (dependente): os arquivos dele ficam no Locker da EMPRESA, numa pasta só
+   * dele no armazenamento (<empresa>/m-<funcionário>/...). null = não é funcionário, ou a
+   * empresa está bloqueada (supabase/locker-members.sql).
+   */
+  let memberPrefix: string | null | undefined;
+  const prefixOfMember = async (): Promise<string | null> => {
+    if (memberPrefix !== undefined) return memberPrefix;
+    const { data } = await supabase.rpc('locker_company_for_me');
+    memberPrefix = typeof data === 'string' && data ? `${data}/m-${userId}/` : null;
+    return memberPrefix;
+  };
+  /** Onde o arquivo novo vai: na pasta da pessoa ou, no funcionário, na dele dentro da empresa. */
+  const newKeyPrefix = async (plan: Plan) => (plan.dependent ? await prefixOfMember() : `${userId}/`);
+
   /** Cabe no plano? (null = cabe; senão a resposta de erro pronta) */
   const refuse = (plan: Plan, bytes: number, count: number): Response | null => {
-    // Dependente da conta empresa só lê o Locker da empresa
-    if (plan.dependent) return json({ error: 'plan_limit', limit: 'dependent', plan: plan.plan }, 403);
+    // Funcionário: o espaço e o número de arquivos são os da empresa (contados no banco)
+    if (plan.dependent) return null;
     if (plan.limit !== null && plan.used + bytes > plan.limit) {
       return json({ error: 'quota_exceeded', used: plan.used, limit: plan.limit, plan: plan.plan }, 413);
     }
@@ -146,7 +161,9 @@ Deno.serve(async req => {
     if (size > SINGLE_PUT_MAX) return json({ error: 'use_multipart' }, 413);
     const refused = refuse(plan, size, 1);
     if (refused) return refused;
-    const key = `${userId}/${randomName()}.${extensionFor(mime, name)}`;
+    const prefix = await newKeyPrefix(plan);
+    if (!prefix) return json({ error: 'plan_limit', limit: 'dependent', plan: plan.plan }, 403);
+    const key = `${prefix}${randomName()}.${extensionFor(mime, name)}`;
     const uploadUrl = await presign('PUT', key, UPLOAD_EXPIRES, { 'Content-Type': mime });
     return json({ key, uploadUrl, expiresIn: UPLOAD_EXPIRES });
   }
@@ -162,7 +179,9 @@ Deno.serve(async req => {
     if (size > max) return json({ error: 'file_too_large', max, plan: plan.plan }, 413);
     const refused = refuse(plan, size, 1);
     if (refused) return refused;
-    const key = `${userId}/${randomName()}.${extensionFor(mime, name)}`;
+    const prefix = await newKeyPrefix(plan);
+    if (!prefix) return json({ error: 'plan_limit', limit: 'dependent', plan: plan.plan }, 403);
+    const key = `${prefix}${randomName()}.${extensionFor(mime, name)}`;
     const res = await r2.fetchQuery(key, { uploads: '' }, { method: 'POST', headers: { 'Content-Type': mime } });
     const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(await res.text())?.[1];
     if (!res.ok || !uploadId) return json({ error: 'multipart_failed', status: res.status }, 502);
@@ -170,16 +189,18 @@ Deno.serve(async req => {
     return json({ key, uploadId, partSize });
   }
 
-  /** Envio em partes da própria pessoa (o caminho começa com o id dela). */
-  const multipartOf = () => {
+  /** Envio em partes da própria pessoa (o caminho começa com o id dela ou, no funcionário, com o dele na empresa). */
+  const multipartOf = async () => {
     const key = String(body.key ?? '');
     const uploadId = String(body.uploadId ?? '');
-    if (!key.startsWith(`${userId}/`) || key.includes('..') || !UPLOAD_ID.test(uploadId)) return null;
-    return { key, uploadId };
+    if (key.includes('..') || !UPLOAD_ID.test(uploadId)) return null;
+    if (key.startsWith(`${userId}/`)) return { key, uploadId };
+    const member = key.includes('/m-') ? await prefixOfMember() : null;
+    return member && key.startsWith(member) ? { key, uploadId } : null;
   };
 
   if (action === 'multipart-urls') {
-    const mp = multipartOf();
+    const mp = await multipartOf();
     if (!mp) return json({ error: 'bad_request' }, 400);
     const parts = (Array.isArray(body.parts) ? body.parts : [])
       .map(Number)
@@ -193,7 +214,7 @@ Deno.serve(async req => {
   }
 
   if (action === 'multipart-complete') {
-    const mp = multipartOf();
+    const mp = await multipartOf();
     if (!mp) return json({ error: 'bad_request' }, 400);
     // As partes que chegaram (o R2 guarda o ETag de cada uma): o app não precisa ler o ETag
     const parts: Array<{ n: number; etag: string; size: number }> = [];
@@ -225,7 +246,7 @@ Deno.serve(async req => {
   }
 
   if (action === 'multipart-abort') {
-    const mp = multipartOf();
+    const mp = await multipartOf();
     if (!mp) return json({ error: 'bad_request' }, 400);
     const res = await r2.fetchQuery(mp.key, { uploadId: mp.uploadId }, { method: 'DELETE' });
     return json({ ok: res.ok || res.status === 404 });

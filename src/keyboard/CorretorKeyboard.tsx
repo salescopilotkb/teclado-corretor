@@ -70,15 +70,18 @@ function describeError(error: unknown): string {
 const PASTE_HINT_MS = 5000;
 
 /**
- * iPhone: o teclado não pode pôr foto, áudio nem vídeo na conversa (e o WhatsApp não
- * aceita áudio colado). Abre o app KEYCON, que baixa os arquivos e abre o
- * compartilhamento com o WhatsApp à mão; o texto vai junto, como legenda.
- * false = não deu para abrir o app (fica o jeito antigo: copiar e colar).
+ * iPhone: o teclado não pode pôr foto, áudio nem vídeo na conversa. Ele copia o arquivo
+ * e a pessoa cola no campo, sem sair da conversa. Só um arquivo grande demais para a
+ * memória do teclado vai pelo app KEYCON (que abre o compartilhamento).
+ * false = não deu para abrir o app.
  */
 async function shareViaApp(urls: string[], caption: string): Promise<boolean> {
   if (!KeyboardBridge.isIosKeyboard || !canOpenInApp || !urls.length) return false;
   return openInApp({ action: { type: 'share', urls, caption } }).catch(() => false);
 }
+
+/** iPhone: o arquivo não coube na memória do teclado (MediaPasteboard.tooBig). */
+const tooBigToCopy = (e: unknown) => KeyboardBridge.isIosKeyboard && /grande demais/i.test(describeError(e));
 
 /** Garante ponto final para juntar duas frases no aviso. */
 function sentence(text: string): string {
@@ -504,10 +507,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         showToast(t('Aguarde o envio anterior'));
         return;
       }
-      if (await shareViaApp([url], '')) {
-        showToast(t('Abrindo o KEYCON para enviar a foto…'), 2500);
-        return;
-      }
       sending.current = true;
       showToast(t('Baixando foto...'), 30000);
       let reason: string;
@@ -523,6 +522,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         }
         reason = result === 'unsupported' ? t('Este app não recebe fotos pelo teclado') : t('O app recusou a foto');
       } catch (e) {
+        if (tooBigToCopy(e) && (await shareViaApp([url], ''))) {
+          showToast(t('Foto grande: abrindo o KEYCON para enviar'), 2500);
+          return;
+        }
         reason = t(describeError(e));
       } finally {
         sending.current = false;
@@ -543,10 +546,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         showToast(t('Aguarde o envio anterior'));
         return;
       }
-      if (await shareViaApp(urls, '')) {
-        showToast(t('Abrindo o KEYCON para enviar no WhatsApp…'), 2500);
-        return;
-      }
       sending.current = true;
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
@@ -560,6 +559,47 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           );
         } else showToast(t('Escolha a conversa para enviar'), 2500);
       } catch (e) {
+        if (tooBigToCopy(e) && (await shareViaApp(urls, ''))) {
+          showToast(t('Arquivo grande: abrindo o KEYCON para enviar'), 2500);
+          return;
+        }
+        const reason = t(describeError(e));
+        const ok = await KeyboardBridge.insertText(fallbackText).catch(() => false);
+        showToast(ok ? t('{v} Link inserido.', { v: sentence(reason) }) : reason, 4000);
+      } finally {
+        sending.current = false;
+      }
+    },
+    [showToast],
+  );
+
+  /**
+   * Locker: fotos e vídeos como ARQUIVO (documento), na qualidade original. No iPhone
+   * vão copiados (os bytes originais) para colar; grande demais, pelo app.
+   */
+  const shareFiles = useCallback(
+    async (urls: string[], names: string[], fallbackText: string) => {
+      if (sending.current) {
+        showToast(t('Aguarde o envio anterior'));
+        return;
+      }
+      sending.current = true;
+      showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
+      try {
+        const result = await KeyboardBridge.shareAsFiles(urls, names);
+        if (result === 'copied') {
+          showToast(
+            urls.length > 1
+              ? t('Arquivos copiados: toque e segure no campo da conversa e escolha Colar')
+              : t('Arquivo copiado: toque e segure no campo da conversa e escolha Colar'),
+            PASTE_HINT_MS,
+          );
+        } else showToast(t('Vai como arquivo, na qualidade original'), 2500);
+      } catch (e) {
+        if (tooBigToCopy(e) && (await shareViaApp(urls, ''))) {
+          showToast(t('Arquivo grande: abrindo o KEYCON para enviar'), 2500);
+          return;
+        }
         const reason = t(describeError(e));
         const ok = await KeyboardBridge.insertText(fallbackText).catch(() => false);
         showToast(ok ? t('{v} Link inserido.', { v: sentence(reason) }) : reason, 4000);
@@ -592,10 +632,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         showToast(t('Aguarde o envio anterior'));
         return;
       }
-      if (await shareViaApp(urls, caption)) {
-        showToast(t('Abrindo o KEYCON: a foto vai com o texto, numa mensagem só'), 3000);
-        return;
-      }
       sending.current = true;
       showToast(t('Baixando foto...'), 60000);
       try {
@@ -608,6 +644,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showToast(t('Foto e texto enviados na conversa'), 2000);
         } else showToast(t('Escolha a conversa: a foto vai com o texto, numa mensagem só'), 3500);
       } catch (e) {
+        if (tooBigToCopy(e) && (await shareViaApp(urls, caption))) {
+          showToast(t('Foto grande: abrindo o KEYCON para enviar'), 2500);
+          return;
+        }
         const reason = t(describeError(e));
         const ok = await KeyboardBridge.insertText(caption).catch(() => false);
         showToast(ok ? t('{v} Texto inserido sem a foto.', { v: sentence(reason) }) : reason, 4000);
@@ -793,6 +833,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             files={keyboardFiles}
             onSendImage={sendImage}
             onShare={shareMedia}
+            onShareFiles={shareFiles}
             onInsert={insert}
             onExpandedChange={setExpanded}
             onCollapse={collapseToKeyboard}

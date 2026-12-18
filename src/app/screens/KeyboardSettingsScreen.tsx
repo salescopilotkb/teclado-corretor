@@ -31,6 +31,7 @@ import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { Repo } from '../../storage/storage';
 import { Button, Card, CardText, CardTitle, Page, SubHeader } from '../components/ui';
 import { MenuOrderPreview } from '../components/MenuOrderPreview';
+import { useDragScroll } from '../../keyboard/components/Reorder';
 import { getSegment } from '../../segments/segments';
 
 const ALL_LANGS = LANGUAGES.map(l => l.id) as Lang[];
@@ -223,13 +224,15 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
 
   /** Arrastando uma aba na prévia: a página não rola. */
   const [dragging, setDragging] = useState(false);
+  /** A prévia das abas rola com a página (sem caixa com rolagem própria). */
+  const pageScroll = useDragScroll();
 
   // Prévia: três teclas do tamanho escolhido
   const previewHeight = 42 + KS.keyHeightExtra(keySize);
   const previewFont = Math.round(20 * KS.keyFontScale());
 
   return (
-    <Page scrollEnabled={!dragging}>
+    <Page scrollEnabled={!dragging} scroll={pageScroll}>
       <SubHeader title={t('Configurações do teclado')} onBack={onBack} />
 
       <Card>
@@ -240,6 +243,7 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
           onChange={setMenuOrder}
           catalogLabel={getSegment(Repo.getSegment()).terms.catalog}
           onDragChange={setDragging}
+          scroll={pageScroll}
         />
       </Card>
 

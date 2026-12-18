@@ -12,6 +12,7 @@ import { Icon, IconTile } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { t } from '../../i18n';
+import type { DragScroll } from '../../keyboard/components/Reorder';
 import { useAppBack } from '../../navigation/back';
 import { GlowCard } from './GlowCard';
 import { TAB_BAR_SPACE } from './LiquidTabBar';
@@ -26,12 +27,28 @@ export { CoralSheen };
  * Página rolável com a margem padrão. `scrollEnabled={false}` trava a rolagem (enquanto
  * a pessoa arrasta um item para mudar a ordem, a página não pode rolar junto).
  */
-export function Page({ children, scrollEnabled = true }: { children: ReactNode; scrollEnabled?: boolean }) {
+export function Page({ children, scrollEnabled = true, scroll }: { children: ReactNode; scrollEnabled?: boolean; scroll?: DragScroll }) {
   const styles = useStyles();
-  return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled" scrollEnabled={scrollEnabled}>
+  const body = (
+    <ScrollView
+      {...(scroll?.props as object)}
+      style={styles.page}
+      contentContainerStyle={styles.pageContent}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      // iPhone: o teclado não cobre o campo; dá para rolar até o fim com ele aberto
+      automaticallyAdjustKeyboardInsets
+      scrollEnabled={scrollEnabled && (scroll?.props.scrollEnabled ?? true)}>
       {children}
     </ScrollView>
+  );
+  // Arrastar para ordenar dentro da página: a página rola sozinha perto da borda
+  return scroll ? (
+    <View ref={scroll.boxRef} collapsable={false} style={styles.page}>
+      {body}
+    </View>
+  ) : (
+    body
   );
 }
 

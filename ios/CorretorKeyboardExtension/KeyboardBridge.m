@@ -86,6 +86,11 @@ RCT_EXTERN_METHOD(shareMedia:(NSArray<NSString *> *)urls
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(shareAsFiles:(NSArray<NSString *> *)urls
+                  names:(NSArray<NSString *> *)names
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(shareWithCaption:(NSArray<NSString *> *)urls
                   caption:(NSString *)caption
                   resolver:(RCTPromiseResolveBlock)resolve

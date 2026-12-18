@@ -15,8 +15,8 @@ import { DEMO_MODE } from '../config/demo';
 import { deleteDemoMedia, DEMO_MEDIA_PREFIX, saveDemoMedia } from './demoMedia';
 
 /**
- * Limite para vídeos e áudios (atalhos, produtos). Fotos (dos produtos, perfil, capas)
- * não têm limite de tamanho: vale só o do armazenamento (bucket "media" sem limite).
+ * Limite do Storage do Supabase, usado só quando o R2 não responde. No R2 (o normal)
+ * fotos, áudios e vídeos não têm esse limite.
  */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const BUCKET = 'media';
@@ -103,11 +103,11 @@ export async function uploadMedia(media: LocalMedia, onProgress?: (fraction: num
     onProgress?.(1);
     return { url: media.uri, storagePath };
   }
-  // Fotos: Cloudflare R2, como o Locker (sem o limite de 50 MB do Storage do Supabase)
-  if (media.mimeType?.startsWith('image/')) {
-    const fromR2 = await uploadImageToR2(media, onProgress);
-    if (fromR2) return fromR2;
-  }
+  // Fotos, áudios e vídeos: Cloudflare R2, como o Locker (sem o limite de 50 MB do
+  // Storage do Supabase; vale o do plano e o de 5 GB por arquivo)
+  const fromR2 = await uploadImageToR2(media, onProgress);
+  if (fromR2) return fromR2;
+  // R2 fora do ar: o Storage do Supabase, que só aceita até 50 MB
   if (!media.mimeType?.startsWith('image/') && media.size && media.size > MAX_UPLOAD_BYTES) {
     throw new UploadError(t('O arquivo passa de 50 MB. Escolha um menor ou mande o link.'));
   }
@@ -201,7 +201,7 @@ async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number
   if (!auth.session) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
   const blob = media.file ?? (await (await fetch(media.uri)).blob());
   const size = media.size || blob.size;
-  const mime = media.mimeType || blob.type || 'image/jpeg';
+  const mime = media.mimeType || blob.type || 'application/octet-stream';
   const { data, error } = await supabase.functions.invoke<{ key: string; uploadUrl: string; url: string }>('media', {
     body: { action: 'upload', name: media.name, mime, size },
   });
@@ -212,7 +212,7 @@ async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number
     if (status === 413) {
       const reply = await (error as { context?: Response } | null)?.context?.json?.().catch(() => null);
       if (reply?.error === 'quota_exceeded') {
-        throw new UploadError(t('Seu armazenamento está cheio. Libere espaço ou mude de plano para enviar mais fotos.'));
+        throw new UploadError(t('Seu armazenamento está cheio. Libere espaço ou mude de plano para enviar mais arquivos.'));
       }
       throw new UploadError(t('O arquivo passa de 5 GB.'));
     }

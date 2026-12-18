@@ -11,7 +11,7 @@
 import { t, tSell } from '../../i18n';
 import { useKeyboardBack } from '../../navigation/back';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { deleteFolder, deleteProduct, draftFromProduct, emptyDraft, saveFolder, saveProductDraft } from '../../catalog/catalog';
 import type { ProductDraft } from '../../catalog/catalog';
 import { currentMarketInfo, formatMoney, moneyFromDigits } from '../../i18n/markets';
@@ -34,6 +34,7 @@ import { MAX_RESULTS, NoResults, ResultsSection, SearchLauncher, SearchPanel, ma
 import { ChoiceRow, KeyboardFormField, KeyboardFormKeys, useKeyboardForm } from './KeyboardForm';
 import type { FormFieldSpec } from './KeyboardForm';
 import { canOpenInApp, openInApp } from '../utils/openInApp';
+import { FitImage } from './FitImage';
 
 interface Props {
   folders: ProductFolder[];
@@ -456,7 +457,7 @@ function ProductDetail({
         )}
         {photo?.url ? (
           <View style={styles.photoContainer}>
-            <Image resizeMethod="resize" source={{ uri: photo.url }} style={styles.productPhoto} resizeMode="cover" />
+            <FitImage uri={photo.url} style={styles.productPhoto} />
             <Pressable
               style={styles.sendPhotoBtn}
               onPress={() => onSendImage(photo.url, photo.title)}
@@ -666,7 +667,7 @@ function ProductForm({
         <Text style={styles.section}>{t('Imagem do produto')}</Text>
         <View style={styles.imageRow}>
           {image.url ? (
-            <Image resizeMethod="resize" source={{ uri: image.url }} style={styles.imagePreview} resizeMode="cover" />
+            <FitImage uri={image.url} style={styles.imagePreview} />
           ) : (
             <View style={[styles.imagePreview, styles.imageEmpty]}>
               <Icon name="foto" size={22} color={colors.textMuted} />

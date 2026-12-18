@@ -3,10 +3,11 @@
  * mesmos do teclado (Repo). Volta a ler ao reabrir o app, para mostrar o que
  * foi feito pelo teclado nesse meio-tempo.
  */
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, AppState, Image, Linking, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, AppState, Linking, Pressable, Switch, Text, TextInput, View } from 'react-native';
 import { VideoCover } from '../../keyboard/components/VideoCover';
-import { t } from '../../i18n';
+import { getLanguage, t } from '../../i18n';
+import { formatBytes } from '../../files/limits';
 import { useAppBack } from '../../navigation/back';
 import {
   descendantIds,
@@ -20,9 +21,13 @@ import {
   LOCKER_NAME,
 } from '../../files/files';
 import {
-  lockerDeleteFile,
-  lockerDeleteFolder,
   lockerFileLink,
+  lockerStar,
+  lockerTrashFile,
+  lockerTrashFolder,
+  myMemberId,
+  openLockerWeb,
+  requestDeletion,
   lockerFolderLink,
   lockerReplaceFile,
   lockerSaveFile,
@@ -51,6 +56,38 @@ import { LockerKeyboardPreview } from './LockerKeyboardPreview';
 import { Button, Card, CardText, CardTitle, EmptyState, MenuGroup, MenuRow, Page, ScreenTitle, SubHeader } from '../components/ui';
 import { FolderCoverPicker } from '../components/FolderCoverPicker';
 import type { CoverValue } from '../components/FolderCoverPicker';
+import { FitImage } from '../../keyboard/components/FitImage';
+import { LockerMenu, SORT_LABELS } from '../components/LockerMenu';
+import type { LockerLayout, LockerSort, LockerView } from '../components/LockerMenu';
+import { LockerTrashView } from '../components/LockerTrashView';
+import type { CompanyMember } from '../../files/locker';
+import { hasCompany, isTeamsOwner, openCompany } from '../../plans/plan';
+import { DeleteRequestsCard, MemberLockerScreen, TeamMembersStrip, useCompanyMembers, useDeleteRequests } from '../components/TeamLocker';
+import { storage } from '../../storage/storage';
+import type { IconName } from '../../keyboard/components/Icon';
+
+/** Ordem e jeito de mostrar escolhidos no menu do Locker (ficam no aparelho). */
+const SORT_KEY = 'locker.app.sort';
+const LAYOUT_KEY = 'locker.app.layout';
+const readSort = (): LockerSort => {
+  const v = storage.getString(SORT_KEY);
+  return v === 'name' || v === 'newest' || v === 'size' ? v : 'manual';
+};
+const readLayout = (): LockerLayout => (storage.getString(LAYOUT_KEY) === 'list' ? 'list' : 'grid');
+
+/** A ordem escolhida (a "minha ordem" é a do teclado: a que já vem da lista). */
+function sorted<T extends { name?: string; title?: string; createdAt: string; size?: number }>(list: T[], sort: LockerSort): T[] {
+  if (sort === 'manual') return list;
+  const label = (x: T) => (x.name ?? x.title ?? '').toLocaleLowerCase();
+  const copy = [...list];
+  if (sort === 'name') copy.sort((a, b) => label(a).localeCompare(label(b)));
+  else if (sort === 'newest') copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  else copy.sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
+  return copy;
+}
+
+/** Sem acento e em minúsculas (a busca acha "Promoção" digitando "promocao"). */
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 type Mode = null | 'add' | 'new-folder' | 'rename-folder' | 'move-folder';
 
@@ -58,7 +95,7 @@ type Mode = null | 'add' | 'new-folder' | 'rename-folder' | 'move-folder';
 export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   const styles = useStyles();
   const colors = useColors();
-  const [data, setData] = useState<FilesData>(() => Repo.getFiles());
+  const [allData, setData] = useState<FilesData>(() => Repo.getFiles());
   const [folderId, setFolderId] = useState<string | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(null);
@@ -66,11 +103,62 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   /** Capa da página do link da pasta (criar/editar pasta). */
   const [cover, setCover] = useState<CoverValue | null>(null);
   const uploader = useUploader();
-  // Dependente da conta empresa: o Locker da empresa, só para ver e baixar
+  // Funcionário (dependente) da conta empresa: o Locker da empresa só para ver e baixar,
+  // e o espaço dele ("Meu espaço"), onde ele põe os arquivos dele (só ele e a empresa veem)
   const plan = usePlan();
-  const readOnly = plan.role === 'dependent';
+  const dependent = plan.role === 'dependent';
+  const [memberId, setMemberId] = useState<string | null>(null);
+  useEffect(() => {
+    if (dependent) myMemberId().then(setMemberId);
+  }, [dependent]);
+  const [scope, setScope] = useState<'company' | 'mine'>('company');
+  const mine = dependent && scope === 'mine' && !!memberId;
+  const readOnly = dependent && !mine;
+  /** O que esta tela mostra: tudo (empresa/conta comum) ou só o da empresa ou só o dele. */
+  const data = useMemo<FilesData>(() => {
+    if (!dependent) return allData;
+    const keep = (x: { memberId?: string }) => (mine ? x.memberId === memberId : !x.memberId);
+    return { folders: allData.folders.filter(keep), files: allData.files.filter(keep) };
+  }, [allData, dependent, mine, memberId]);
+  /** Conta empresa: os funcionários (bolinhas) e os pedidos deles para excluir. */
+  const teamsLocker = !dependent && hasCompany(plan);
+  const members = useCompanyMembers(teamsLocker);
+  const [requests, reloadRequests] = useDeleteRequests(teamsLocker);
+  const [member, setMember] = useState<CompanyMember | null>(null);
+  useAppBack(() => setMember(null), !!member);
 
   const reload = useCallback(() => setData(Repo.getFiles()), []);
+
+  /** Funcionário: pede à empresa para excluir (ele não apaga sozinho). */
+  const askCompanyToDelete = (item: { kind: 'file'; file: SavedFile } | { kind: 'folder'; folder: FileFolder }) => {
+    const name = item.kind === 'file' ? item.file.title : item.folder.name;
+    Alert.alert(t('Pedir para excluir'), t('Só a empresa exclui arquivos. Mandar um pedido para ela excluir "{name}"?', { name }), [
+      { text: t('Cancelar'), style: 'cancel' },
+      {
+        text: t('Pedir'),
+        onPress: () =>
+          requestDeletion(item)
+            .then(() => Alert.alert(t('Pedido enviado'), t('A empresa vai aprovar ou recusar. Até lá, o item continua no seu espaço.')))
+            .catch(e => Alert.alert(t('Atenção'), e instanceof Error ? e.message : String(e))),
+      },
+    ]);
+  };
+  /** Menu do Locker (o mesmo do Locker web): o que ver, a ordem e o jeito de mostrar. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [view, setView] = useState<LockerView>('drive');
+  const [sort, setSortState] = useState<LockerSort>(readSort);
+  const [layout, setLayoutState] = useState<LockerLayout>(readLayout);
+  const [query, setQuery] = useState('');
+  const setSort = (v: LockerSort) => {
+    storage.set(SORT_KEY, v);
+    setSortState(v);
+  };
+  const setLayout = (v: LockerLayout) => {
+    storage.set(LAYOUT_KEY, v);
+    setLayoutState(v);
+  };
+  useAppBack(() => setView('drive'), view !== 'drive' && !folderId);
+  const teamsOwner = isTeamsOwner(plan);
   /** Prévia do teclado aberta (organizar o que aparece e a ordem). */
   const [organizing, setOrganizing] = useState(false);
   useAppBack(() => setOrganizing(false), organizing);
@@ -90,6 +178,19 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
     if (folderId && !folder) setFolderId(null);
   }, [folderId, folder]);
 
+  if (member && members) {
+    return (
+      <MemberLockerScreen
+        member={member}
+        members={members}
+        onBack={() => {
+          setMember(null);
+          reloadRequests();
+        }}
+      />
+    );
+  }
+
   if (organizing) {
     return <LockerKeyboardPreview data={data} onBack={() => setOrganizing(false)} onChanged={reload} />;
   }
@@ -101,9 +202,13 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
         file={file}
         data={data}
         readOnly={readOnly}
+        askToDelete={mine}
         onBack={() => setFileId(null)}
         onChanged={reload}
-        onMoved={to => setFolderId(to)}
+        onMoved={to => {
+          setFolderId(to);
+          setView('drive');
+        }}
       />
     );
   }
@@ -111,6 +216,8 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   const open = (id: string | null) => {
     setFolderId(id);
     setMode(null);
+    setView('drive');
+    setQuery('');
   };
   /** Plano grátis: avisa antes de abrir o formulário (true = não pode criar). */
   const blockedBy = (what: 'files' | 'fileFolders') => {
@@ -135,7 +242,15 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
       lockerSaveFolder({ ...folder, name: clean, ...(folder.coverUrl || cover ? coverFields : {}) });
     } else {
       const id = newFileFolderId();
-      lockerSaveFolder({ id, name: clean, parentId: folderId, createdAt: new Date().toISOString(), ...(cover ? coverFields : {}) });
+      lockerSaveFolder({
+        id,
+        name: clean,
+        parentId: folderId,
+        createdAt: new Date().toISOString(),
+        ...(cover ? coverFields : {}),
+        // Funcionário: a pasta é do espaço dele
+        ...(mine && memberId ? { memberId } : {}),
+      });
       setFolderId(id);
     }
     setMode(null);
@@ -154,7 +269,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
         return { files: fit.items, problem: fit.problem ?? picked.problem };
       },
       (uploaded, media) => {
-        lockerSaveFile(savedFileFrom(media, uploaded, target));
+        lockerSaveFile({ ...savedFileFrom(media, uploaded, target), ...(mine && memberId ? { memberId } : {}) });
         reload();
       },
       // Arquivos vão para o Locker (Cloudflare R2)
@@ -164,13 +279,19 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
 
   const deleteFolder = () => {
     if (!folder) return;
-    Alert.alert(t('Excluir pasta'), t('Excluir "{name}" com tudo o que tem dentro (subpastas, fotos e vídeos)?', { name: folder.name }), [
+    // Funcionário: só a empresa apaga; vai um pedido para ela aprovar
+    if (mine) {
+      askCompanyToDelete({ kind: 'folder', folder });
+      return;
+    }
+    Alert.alert(t('Excluir pasta'), t('Mover "{name}" para a lixeira, com tudo o que tem dentro? Dá para restaurar pela Lixeira do menu.', { name: folder.name }), [
       { text: t('Cancelar'), style: 'cancel' },
       {
         text: t('Excluir'),
         style: 'destructive',
         onPress: () => {
-          lockerDeleteFolder(folder.id).forEach(f => deleteUploadedMedia(f.storagePath));
+          // Para a lixeira, como no Locker web (volta pela Lixeira do menu)
+          lockerTrashFolder(folder.id);
           setFolderId(folder.parentId);
           setMode(null);
           reload();
@@ -180,8 +301,30 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   };
 
   const path = folderPath(data, folderId);
-  const folders = subfolders(data, folderId);
-  const items = filesIn(data, folderId);
+  const searching = !!query.trim();
+  const q = plain(query.trim());
+  // O que aparece: a pasta aberta, a busca (no Locker todo), Recentes ou Com estrela
+  const folders = sorted(
+    searching
+      ? data.folders.filter(f => plain(f.name).includes(q))
+      : view === 'starred'
+        ? data.folders.filter(f => f.starred)
+        : view === 'recent' || view === 'trash'
+          ? []
+          : subfolders(data, folderId),
+    sort,
+  );
+  const items = searching
+    ? sorted(data.files.filter(f => plain(f.title).includes(q)), sort)
+    : view === 'recent'
+      ? sorted(data.files, 'newest').slice(0, 60)
+      : view === 'starred'
+        ? sorted(data.files.filter(f => f.starred), sort)
+        : view === 'trash'
+          ? []
+          : sorted(filesIn(data, folderId), sort);
+  const viewTitle = view === 'recent' ? t('Recentes') : view === 'starred' ? t('Com estrela') : view === 'trash' ? t('Lixeira') : null;
+  const atRoot = !folder && !mode && view === 'drive' && !searching;
   const parentLabel = path.length > 1 ? path[path.length - 2].name : LOCKER_NAME;
 
   return (
@@ -195,8 +338,109 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
       )}
       {folder && path.length > 1 ? <Text style={styles.path}>{t('Em {folder}', { folder: parentLabel })}</Text> : null}
 
+      {/* Busca no Locker todo e o menu ⋯ (o mesmo do Locker web) */}
+      <View style={styles.toolbar}>
+        <View style={styles.search}>
+          <Icon name="busca" size={17} color={colors.textMuted} />
+          <TextInput
+            testID="locker-search"
+            style={styles.searchInput}
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('Pesquisar no Locker')}
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="search"
+            autoCorrect={false}
+          />
+          {query ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Limpar')} hitSlop={8} onPress={() => setQuery('')}>
+              <Icon name="fechar" size={16} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+        <Pressable
+          testID="locker-menu-button"
+          accessibilityRole="button"
+          accessibilityLabel={t('Menu do Locker')}
+          onPress={() => setMenuOpen(true)}
+          style={({ pressed }) => [styles.menuBtn, pressed && styles.pressed]}>
+          <Icon name="mais" size={22} color={colors.text} />
+        </Pressable>
+      </View>
+      <LockerMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        view={view}
+        onView={v => {
+          setView(v);
+          setFolderId(null);
+          setMode(null);
+          setQuery('');
+        }}
+        sort={sort}
+        onSort={setSort}
+        layout={layout}
+        onLayout={setLayout}
+        readOnly={readOnly}
+        hideTrash={dependent}
+        onNewFolder={() => {
+          setView('drive');
+          startName('new-folder');
+        }}
+        onAddFile={() => {
+          setView('drive');
+          if (!blockedBy('files')) setMode('add');
+        }}
+        onOrganizeKeyboard={() => setOrganizing(true)}
+        onOpenWeb={plan.limits.locker ? () => openLockerWeb().catch(() => {}) : undefined}
+        onTeams={teamsOwner ? openCompany : undefined}
+      />
+      {viewTitle && !searching ? (
+        <View style={styles.viewHead}>
+          <Text style={styles.viewTitle}>{viewTitle}</Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setView('drive')}>
+            <Text style={styles.viewBack}>{t('Voltar ao Meu Locker')}</Text>
+          </Pressable>
+        </View>
+      ) : searching ? (
+        <Text style={styles.viewHint}>
+          {t('Resultados para "{query}"', { query: query.trim() })}
+          {sort !== 'manual' ? ` · ${t(SORT_LABELS[sort])}` : ''}
+        </Text>
+      ) : null}
+
+      {/* Funcionário: o Locker da empresa ou o espaço dele */}
+      {dependent && memberId && !folder && view === 'drive' && !searching ? (
+        <View style={styles.scopeRow} accessibilityRole="tablist">
+          {(['company', 'mine'] as const).map(sc => (
+            <Pressable
+              key={sc}
+              testID={`locker-scope-${sc}`}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: scope === sc }}
+              onPress={() => {
+                setScope(sc);
+                setFolderId(null);
+                setMode(null);
+              }}
+              style={[styles.scopeBtn, scope === sc && styles.scopeBtnOn]}>
+              <Text style={[styles.scopeText, scope === sc && styles.scopeTextOn]}>{sc === 'company' ? t('Da empresa') : t('Meu espaço')}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {atRoot && mine ? (
+        <Card>
+          <CardTitle>{t('Meu espaço')}</CardTitle>
+          <CardText>{t('O que você puser aqui fica só para você e para a empresa. Para excluir, a empresa precisa permitir.')}</CardText>
+        </Card>
+      ) : null}
+
+      {/* Empresa: pedidos dos funcionários para excluir */}
+      {atRoot && teamsLocker ? <DeleteRequestsCard requests={requests} members={members} onDecided={() => { reloadRequests(); reload(); }} /> : null}
+
       {/* Quanto já usou do plano (some ao abrir uma pasta) */}
-      {!folder && !mode && readOnly ? (
+      {atRoot && readOnly ? (
         <Card>
           <CardTitle>{t('Locker da empresa')}</CardTitle>
           <CardText>
@@ -206,11 +450,14 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           </CardText>
         </Card>
       ) : null}
-      {!folder && !mode && !readOnly ? <OverLimitBanner /> : null}
-      {!folder && !mode && !readOnly ? <LockerUsageCard refreshKey={data} /> : null}
+      {atRoot && !dependent ? <OverLimitBanner /> : null}
+      {atRoot && !dependent ? <LockerUsageCard refreshKey={data} /> : null}
+
+      {/* Empresa: o Locker de cada funcionário (bolinhas com a foto), separado do da empresa */}
+      {atRoot && teamsLocker && members && members.length ? <TeamMembersStrip members={members} onOpen={setMember} /> : null}
 
       {/* Organizar o que aparece no teclado (o aviso do Locker no computador fica no fim da tela) */}
-      {!folder && !mode && !readOnly ? (
+      {atRoot && !dependent ? (
         <Button
           testID="locker-organize-keyboard"
           label={t('Organizar o teclado')}
@@ -225,7 +472,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           <CardTitle>{mode === 'rename-folder' ? (folder && !folder.parentId ? t('Editar pasta') : t('Renomear pasta')) : folder ? t('Nova subpasta') : t('Nova pasta')}</CardTitle>
           <NameInput value={name} onChange={setName} onSubmit={saveName} placeholder={t('Ex: Fotos de clientes, Vídeos de obra')} />
           {/* Capa da página do link: só nas pastas de cima (as que a pessoa compartilha) */}
-          {(mode === 'new-folder' && !folder) || (mode === 'rename-folder' && folder && !folder.parentId) ? (
+          {!mine && ((mode === 'new-folder' && !folder) || (mode === 'rename-folder' && folder && !folder.parentId)) ? (
             <FolderCoverPicker value={cover} folderName={name} onChange={setCover} />
           ) : null}
           <View style={styles.row}>
@@ -266,7 +513,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
             reload();
           }}
         />
-      ) : readOnly ? null : (
+      ) : readOnly || view !== 'drive' || searching ? null : (
         <View style={styles.actions}>
           <View style={styles.row}>
             <View style={styles.flex}>
@@ -283,12 +530,20 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
             </View>
           </View>
           {folder && (
-            <View style={styles.row}>
+            <View style={styles.actionsRow}>
               {/* Pasta de cima (a que vira link): capa da página do link */}
-              {!folder.parentId ? <SmallAction icon="galeria" label={t('Capa')} onPress={() => startName('rename-folder')} /> : null}
+              {!folder.parentId && !mine ? <SmallAction icon="galeria" label={t('Capa')} onPress={() => startName('rename-folder')} /> : null}
               <SmallAction icon="editar" label={t('Renomear')} onPress={() => startName('rename-folder')} />
               <SmallAction icon="mover" label={t('Mover')} onPress={() => setMode('move-folder')} />
-              <SmallAction icon="lixeira" label={t('Excluir')} danger onPress={deleteFolder} />
+              <SmallAction
+                icon="favoritos"
+                label={folder.starred ? t('Sem estrela') : t('Estrela')}
+                onPress={() => {
+                  lockerStar({ kind: 'folder', folder }, !folder.starred);
+                  reload();
+                }}
+              />
+              <SmallAction icon="lixeira" label={mine ? t('Pedir exclusão') : t('Excluir')} danger onPress={deleteFolder} />
             </View>
           )}
           {folder && (
@@ -305,7 +560,8 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
               />
             </Card>
           )}
-          {folder && <FolderSharing folder={folder} onChanged={reload} />}
+          {/* Link da pasta: só a empresa compartilha */}
+          {folder && !mine && <FolderSharing folder={folder} onChanged={reload} />}
         </View>
       )}
 
@@ -319,15 +575,45 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
         </MenuGroup>
       )}
 
-      {items.length > 0 && (
-        <View style={styles.grid}>
-          {items.map(f => (
-            <Thumb key={f.id} file={f} onPress={() => setFileId(f.id)} />
-          ))}
-        </View>
-      )}
+      {view === 'trash' && !searching ? <LockerTrashView onChanged={reload} /> : null}
 
-      {folders.length === 0 && items.length === 0 && mode === null && (
+      {items.length > 0 &&
+        (layout === 'list' ? (
+          <MenuGroup>
+            {items.map(f => (
+              <MenuRow
+                key={f.id}
+                testID={`file-${f.id}`}
+                icon={fileIcon(f.type) as IconName}
+                title={f.title}
+                subtitle={[f.size ? formatBytes(f.size, getLanguage()) : '', f.inKeyboard === false ? t('fora do teclado') : ''].filter(Boolean).join(' · ') || undefined}
+                onPress={() => setFileId(f.id)}
+              />
+            ))}
+          </MenuGroup>
+        ) : (
+          <View style={styles.grid}>
+            {items.map(f => (
+              <Thumb key={f.id} file={f} onPress={() => setFileId(f.id)} />
+            ))}
+          </View>
+        ))}
+
+      {folders.length === 0 && items.length === 0 && mode === null && (searching || view === 'recent' || view === 'starred') ? (
+        <EmptyState
+          icon={searching ? 'busca' : view === 'starred' ? 'favoritos' : 'calendario'}
+          title={searching ? t('Nada encontrado') : view === 'starred' ? t('Nada com estrela') : t('Nada recente')}
+          text={
+            searching
+              ? t('Nenhuma pasta ou arquivo com esse nome.')
+              : view === 'starred'
+                ? t('Marque pastas e arquivos com estrela para achar rápido aqui.')
+                : t('Os arquivos que você adicionar aparecem aqui.')
+          }
+        />
+      ) : null}
+
+      {folders.length === 0 && items.length === 0 && mode === null && view === 'drive' && !searching && (
         <EmptyState
           icon="galeria"
           title={folder ? t('Pasta vazia') : t('Seu Locker')}
@@ -340,7 +626,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
       )}
 
       {/* Discreto, no fim do Locker: ele também abre no computador, com o mesmo login */}
-      {!folder && !mode && plan.limits.locker ? (
+      {atRoot && plan.limits.locker ? (
         <View style={styles.webNote} testID="locker-web-note">
           <Icon name="globo" size={13} color={colors.textMuted} />
           <Text style={styles.webNoteText}>
@@ -461,11 +747,11 @@ function NameInput({ value, onChange, onSubmit, placeholder }: { value: string; 
   );
 }
 
-function SmallAction({ icon, label, onPress, danger }: { icon: 'editar' | 'mover' | 'lixeira' | 'galeria'; label: string; onPress: () => void; danger?: boolean }) {
+function SmallAction({ icon, label, onPress, danger }: { icon: 'editar' | 'mover' | 'lixeira' | 'galeria' | 'favoritos'; label: string; onPress: () => void; danger?: boolean }) {
   const colors = useColors();
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" style={({ pressed }) => [styles.small, danger && styles.smallDanger, pressed && styles.pressed]} onPress={onPress}>
+    <Pressable accessibilityRole="button" style={({ pressed }) => [styles.small, styles.actionsItem, danger && styles.smallDanger, pressed && styles.pressed]} onPress={onPress}>
       <Icon name={icon} size={18} color={danger ? colors.danger : colors.text} />
       <Text style={[styles.smallText, danger && styles.smallTextDanger]} numberOfLines={1}>
         {label}
@@ -480,7 +766,7 @@ function Thumb({ file, onPress }: { file: SavedFile; onPress: () => void }) {
   return (
     <Pressable testID={`file-${file.id}`} accessibilityRole="button" accessibilityLabel={file.title} style={({ pressed }) => [styles.thumb, pressed && styles.pressed]} onPress={onPress}>
       {file.type === 'image' ? (
-        <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.thumbImage} resizeMode="cover" />
+        <FitImage uri={file.url} style={styles.thumbImage} />
       ) : file.type === 'video' ? (
         <VideoCover file={file} style={styles.thumbImage} iconSize={28} />
       ) : (
@@ -548,6 +834,7 @@ function FileDetail({
   file,
   data,
   readOnly,
+  askToDelete,
   onBack,
   onChanged,
   onMoved,
@@ -556,6 +843,8 @@ function FileDetail({
   data: FilesData;
   /** Dependente: só ver, baixar e copiar o link */
   readOnly: boolean;
+  /** Funcionário no espaço dele: excluir vira um pedido para a empresa. */
+  askToDelete?: boolean;
   onBack: () => void;
   onChanged: () => void;
   onMoved: (folderId: string | null) => void;
@@ -578,14 +867,24 @@ function FileDetail({
     );
 
   const remove = () =>
-    Alert.alert(t('Excluir arquivo'), t('Excluir "{name}" do app e do teclado?', { name: file.title }), [
+    askToDelete
+      ? Alert.alert(t('Pedir para excluir'), t('Só a empresa exclui arquivos. Mandar um pedido para ela excluir "{name}"?', { name: file.title }), [
+          { text: t('Cancelar'), style: 'cancel' },
+          {
+            text: t('Pedir'),
+            onPress: () =>
+              requestDeletion({ kind: 'file', file })
+                .then(() => Alert.alert(t('Pedido enviado'), t('A empresa vai aprovar ou recusar. Até lá, o item continua no seu espaço.')))
+                .catch(e => Alert.alert(t('Atenção'), e instanceof Error ? e.message : String(e))),
+          },
+        ])
+      : Alert.alert(t('Excluir arquivo'), t('Mover "{name}" para a lixeira? Dá para restaurar pela Lixeira do menu do Locker.', { name: file.title }), [
       { text: t('Cancelar'), style: 'cancel' },
       {
         text: t('Excluir'),
         style: 'destructive',
         onPress: () => {
-          lockerDeleteFile(file.id);
-          deleteUploadedMedia(file.storagePath);
+          lockerTrashFile(file.id);
           onChanged();
           onBack();
         },
@@ -596,7 +895,7 @@ function FileDetail({
     <Page>
       <SubHeader title={file.title} onBack={onBack} />
       {file.type === 'image' ? (
-        <Image resizeMethod="resize" source={{ uri: file.url }} style={styles.preview} resizeMode="contain" />
+        <FitImage uri={file.url} style={styles.preview} shape />
       ) : file.type === 'video' ? (
         // Toque na capa: o vídeo abre no player do celular
         <Pressable accessibilityRole="button" accessibilityLabel={t('Assistir')} onPress={() => Linking.openURL(file.url).catch(() => {})}>
@@ -646,10 +945,18 @@ function FileDetail({
           ) : null}
           <CardText>{t('Em {folder}', { folder: moveTargets(data).find(m => m.id === file.folderId)?.label ?? LOCKER_NAME })}</CardText>
           {readOnly ? null : (
-            <View style={styles.row}>
+            <View style={styles.actionsRow}>
               <SmallAction icon="mover" label={t('Mover')} onPress={() => setMoving(true)} />
               <SmallAction icon="galeria" label={t('Trocar arquivo')} onPress={replace} />
-              <SmallAction icon="lixeira" label={t('Excluir')} danger onPress={remove} />
+              <SmallAction
+                icon="favoritos"
+                label={file.starred ? t('Sem estrela') : t('Estrela')}
+                onPress={() => {
+                  lockerStar({ kind: 'file', file }, !file.starred);
+                  onChanged();
+                }}
+              />
+              <SmallAction icon="lixeira" label={askToDelete ? t('Pedir exclusão') : t('Excluir')} danger onPress={remove} />
             </View>
           )}
           <UploadStatus uploading={replacer.uploading} error={replacer.error} />
@@ -683,6 +990,9 @@ const useStyles = makeStyles(colors => ({
   toggleHint: { fontSize: 12, lineHeight: 17, color: colors.textMuted, marginTop: 2 },
   offKeyboard: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
   row: { flexDirection: 'row', gap: spacing.sm },
+  // Ações da pasta e do arquivo (até 5): 3 por linha, com o nome inteiro
+  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  actionsItem: { flexGrow: 1, flexBasis: '30%' },
   label: { ...typography.label, color: colors.textSecondary },
   input: {
     backgroundColor: colors.surfaceAlt,
@@ -707,6 +1017,35 @@ const useStyles = makeStyles(colors => ({
     backgroundColor: colors.surfaceAlt,
   },
   smallDanger: { backgroundColor: colors.dangerBg },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  scopeRow: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
+  scopeBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, borderRadius: radius.sm },
+  scopeBtnOn: { backgroundColor: colors.primary },
+  scopeText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
+  scopeTextOn: { color: colors.onPrimary },
+  search: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: touchTarget,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceAlt,
+  },
+  searchInput: { flex: 1, color: colors.text, fontSize: 15, paddingVertical: 8 },
+  menuBtn: {
+    width: touchTarget,
+    height: touchTarget,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceAlt,
+  },
+  viewHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
+  viewTitle: { fontSize: 20, fontWeight: '800', color: colors.text },
+  viewBack: { fontSize: 13, fontWeight: '600', color: colors.primaryText },
+  viewHint: { fontSize: 13, color: colors.textMuted },
   webNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: spacing.sm },
   webNoteText: { flexShrink: 1, fontSize: 12, lineHeight: 16, color: colors.textMuted, textAlign: 'center' },
   smallText: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.text },

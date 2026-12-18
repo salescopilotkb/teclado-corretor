@@ -12,6 +12,7 @@ import {
   Alert,
   AppState,
   BackHandler,
+  Keyboard,
   Platform,
   Pressable,
   SafeAreaView,
@@ -129,6 +130,16 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   // (para não perder o que já foi digitado)
   const language = useLanguage();
   const [currentTab, setCurrentTab] = useState<AppTab>('home');
+  // Teclado do celular aberto: a barra de baixo some (senão sobe junto e cobre o formulário)
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   /** Muda a cada toque no menu: a aba volta para a tela principal dela. */
   const [tabVisit, setTabVisit] = useState(0);
   const [accountSection, setAccountSection] = useState<AccountSection>('root');
@@ -413,6 +424,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       key={language}
       style={styles.root}
       overlay={
+        keyboardOpen ? null : (
         <SafeAreaView style={styles.overlay} pointerEvents="box-none">
           {/* Barra de baixo em liquid glass, por cima das telas: o Início (fixo no começo), os
               ícones escolhidos pela pessoa e Ajustes (fixo no fim), lado a lado; a bolha de vidro
@@ -444,6 +456,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             ]}
           />
         </SafeAreaView>
+        )
       }>
     <SafeAreaView style={styles.fill}>
       <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
