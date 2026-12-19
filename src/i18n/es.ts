@@ -1851,4 +1851,13 @@ export const ES: Record<string, string> = {
   "Ver {name}": "Ver {name}",
   "Em {place}": "En {place}",
   "Ver o arquivo": "Ver el archivo",
+  "Entendi": "Entendido",
+  "Não avisar novamente": "No volver a avisar",
+  "Foto copiada: agora cole na conversa": "Foto copiada: ahora pégala en la conversación",
+  "Arquivos copiados: agora cole na conversa": "Archivos copiados: ahora pégalos en la conversación",
+  "Arquivo copiado: agora cole na conversa": "Archivo copiado: ahora pégalo en la conversación",
+  "Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "Mantén pulsado el campo del mensaje, aquí arriba, y elige Pegar.",
+  "Agora cole a foto do produto": "Ahora pega la foto del producto",
+  "O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "El texto ya está en el campo. Mantén pulsado el campo del mensaje, aquí arriba, y elige Pegar.",
+  "Toque e segure no campo da mensagem": "Mantén pulsado el campo del mensaje",
 };

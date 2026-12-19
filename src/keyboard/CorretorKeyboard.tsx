@@ -6,7 +6,7 @@
  */
 import { t, tSell } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, Platform, Text, View } from 'react-native';
+import { Animated, Dimensions, Platform, Pressable, Text, View } from 'react-native';
 import { canTranslate } from '../native/Translator';
 import { VoiceTyping } from '../native/VoiceTyping';
 import { KeyboardBridge } from '../native/KeyboardBridge';
@@ -44,6 +44,7 @@ import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
 import { ConfirmBox } from './components/KeyboardButtons';
+import { Icon } from './components/Icon';
 import { Aurora } from './components/Glass';
 import { useKeyboardData } from './hooks/useKeyboardData';
 import { buildLexicon } from './typing/lexicon';
@@ -66,8 +67,17 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** iPhone: o teclado copia o arquivo e a pessoa cola no campo da conversa. */
-const PASTE_HINT_MS = 5000;
+/**
+ * iPhone: o teclado copia o arquivo e a pessoa cola no campo da conversa. O aviso
+ * fica num cartão até ela tocar em Entendi (um aviso rápido passava sem ser lido
+ * e a foto do produto ficava para trás).
+ */
+const PASTE_HINT_MS = 90000;
+
+interface PasteHint {
+  title: string;
+  body: string;
+}
 
 /**
  * iPhone: o teclado não pode pôr foto, áudio nem vídeo na conversa. Ele copia o arquivo
@@ -193,6 +203,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   }, []);
   useLanguage();
   const styles = useStyles();
+  const colors = useColors();
   const plan = usePlan();
   // Android 15+: a faixa embaixo do teclado (atrás da barra de navegação) na cor do teclado
   const canvas = useColors().canvas;
@@ -212,6 +223,11 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   const [toast, setToast] = useState<string | null>(null);
   const toastOpacity = useRef(new Animated.Value(0)).current;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** iPhone: cartão "copiado, agora cole" (fica até Entendi). */
+  const [pasteHint, setPasteHint] = useState<PasteHint | null>(null);
+  /** "Não avisar novamente" marcado (vale a partir do próximo envio). */
+  const [pasteHintOff, setPasteHintOff] = useState(false);
+  const pasteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Evita disparar vários downloads ao tocar repetidas vezes. */
   const sending = useRef(false);
   /** Última aba da área de vendas — o botão do teclado volta para ela. */
@@ -423,6 +439,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         if (tabRef.current === 'products' && isProductFormOpen()) return;
         setTranslating(false);
         setConfirmSwitch(false);
+        setPasteHint(null);
         setTab('keyboard');
         setScheduleFor(null);
         setCrmForAgenda(false);
@@ -469,6 +486,9 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
   const showToast = useCallback(
     (msg: string, durationMs = 1200) => {
+      // Um aviso novo (outro envio) tira o cartão de colar
+      if (pasteTimer.current) clearTimeout(pasteTimer.current);
+      setPasteHint(null);
       setToast(msg);
       if (toastTimer.current) clearTimeout(toastTimer.current);
       Animated.timing(toastOpacity, { toValue: 1, duration: 120, useNativeDriver: true }).start();
@@ -483,6 +503,39 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (pasteTimer.current) clearTimeout(pasteTimer.current);
+  }, []);
+
+  const hidePasteHint = useCallback(() => {
+    if (pasteTimer.current) clearTimeout(pasteTimer.current);
+    setPasteHint(null);
+  }, []);
+
+  /** Arquivo copiado (iPhone): cartão com o passo a passo de colar, no lugar do aviso rápido. */
+  const showPasteHint = useCallback(
+    (title: string, body: string) => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastOpacity.setValue(0);
+      setToast(null);
+      if (pasteTimer.current) clearTimeout(pasteTimer.current);
+      // "Não avisar novamente": só um aviso rápido de que copiou
+      if (Repo.isPasteHintOff()) {
+        setPasteHint(null);
+        showToast(title, 2000);
+        return;
+      }
+      setPasteHintOff(false);
+      setPasteHint({ title, body });
+      pasteTimer.current = setTimeout(() => setPasteHint(null), PASTE_HINT_MS);
+    },
+    [toastOpacity, showToast],
+  );
+
+  const togglePasteHintOff = useCallback(() => {
+    setPasteHintOff(off => {
+      Repo.setPasteHintOff(!off);
+      return !off;
+    });
   }, []);
 
   const insert = useCallback(
@@ -517,7 +570,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           return;
         }
         if (result === 'copied') {
-          showToast(t('Foto copiada: toque e segure no campo da conversa e escolha Colar'), PASTE_HINT_MS);
+          showPasteHint(t('Foto copiada: agora cole na conversa'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'));
           return;
         }
         reason = result === 'unsupported' ? t('Este app não recebe fotos pelo teclado') : t('O app recusou a foto');
@@ -533,7 +586,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       const ok = await KeyboardBridge.insertText(`[${tSell('Foto')}] ${title}: ${url}`).catch(() => false);
       showToast(ok ? t('{v} Link inserido.', { v: sentence(reason) }) : reason, 4000);
     },
-    [showToast],
+    [showToast, showPasteHint],
   );
 
   /**
@@ -551,11 +604,9 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       try {
         const result = await KeyboardBridge.shareMedia(urls);
         if (result === 'copied') {
-          showToast(
-            urls.length > 1
-              ? t('Arquivos copiados: toque e segure no campo da conversa e escolha Colar')
-              : t('Arquivo copiado: toque e segure no campo da conversa e escolha Colar'),
-            PASTE_HINT_MS,
+          showPasteHint(
+            urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Arquivo copiado: agora cole na conversa'),
+            t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
           );
         } else showToast(t('Escolha a conversa para enviar'), 2500);
       } catch (e) {
@@ -570,7 +621,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         sending.current = false;
       }
     },
-    [showToast],
+    [showToast, showPasteHint],
   );
 
   /**
@@ -588,11 +639,9 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       try {
         const result = await KeyboardBridge.shareAsFiles(urls, names);
         if (result === 'copied') {
-          showToast(
-            urls.length > 1
-              ? t('Arquivos copiados: toque e segure no campo da conversa e escolha Colar')
-              : t('Arquivo copiado: toque e segure no campo da conversa e escolha Colar'),
-            PASTE_HINT_MS,
+          showPasteHint(
+            urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Arquivo copiado: agora cole na conversa'),
+            t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
           );
         } else showToast(t('Vai como arquivo, na qualidade original'), 2500);
       } catch (e) {
@@ -607,7 +656,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         sending.current = false;
       }
     },
-    [showToast],
+    [showToast, showPasteHint],
   );
 
   /** Agenda e CRM: enviou para a conversa, volta ao teclado de letras e mostra a conversa. */
@@ -637,8 +686,11 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       try {
         const result = await KeyboardBridge.shareWithCaption(urls, caption);
         if (result === 'copied') {
-          // iPhone: o texto já entrou no campo; a foto vai copiada
-          showToast(t('Texto inserido e foto copiada: toque e segure no campo e escolha Colar'), PASTE_HINT_MS);
+          // iPhone: o texto já entrou no campo; a foto vai copiada e falta colar
+          showPasteHint(
+            t('Agora cole a foto do produto'),
+            t('O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
+          );
         } else if (DEMO_MODE) {
           // Versão web: a conversa de teste já recebeu a foto com o texto
           showToast(t('Foto e texto enviados na conversa'), 2000);
@@ -655,7 +707,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         sending.current = false;
       }
     },
-    [showToast],
+    [showToast, showPasteHint],
   );
 
   // O botão do teclado alterna entre a área de vendas e o teclado de letras (como no simulador).
@@ -897,6 +949,40 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           />
         )}
 
+        {pasteHint && (
+          <View style={styles.pasteCard} testID="paste-hint">
+            <PasteArrow />
+            <View style={styles.pasteRow}>
+              <View style={styles.pasteIcon}>
+                <Icon name="foto" size={20} color={colors.primary} />
+              </View>
+              <View style={styles.pasteTexts}>
+                <Text style={styles.pasteTitle}>{pasteHint.title}</Text>
+                <Text style={styles.pasteBody}>{pasteHint.body}</Text>
+              </View>
+              <Pressable
+                testID="paste-hint-ok"
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={hidePasteHint}
+                style={({ pressed }) => [styles.pasteOk, pressed && { opacity: 0.7 }]}>
+                <Text style={styles.pasteOkText}>{t('Entendi')}</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              testID="paste-hint-off"
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: pasteHintOff }}
+              hitSlop={6}
+              onPress={togglePasteHintOff}
+              style={styles.pasteOffRow}>
+              <View style={[styles.pasteBox, pasteHintOff && styles.pasteBoxOn]}>
+                {pasteHintOff && <Icon name="check" size={13} color={colors.onPrimary} />}
+              </View>
+              <Text style={styles.pasteOffText}>{t('Não avisar novamente')}</Text>
+            </Pressable>
+          </View>
+        )}
         {toast && (
           <Animated.View pointerEvents="none" style={[styles.toast, { opacity: toastOpacity }]}>
             <Text style={styles.toastText}>{toast}</Text>
@@ -916,6 +1002,37 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     </MenuToggleContext.Provider>
     </CompactKeyboardContext.Provider>
     </KeyboardSizeContext.Provider>
+  );
+}
+
+/**
+ * iPhone: seta que sobe e desce apontando para o campo da mensagem (logo acima do
+ * teclado). O teclado não pode colar imagem; só o "Colar" do próprio campo faz isso.
+ */
+function PasteArrow() {
+  const styles = useStyles();
+  const colors = useColors();
+  const bounce = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bounce, { toValue: 1, duration: 450, useNativeDriver: true }),
+        Animated.timing(bounce, { toValue: 0, duration: 450, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bounce]);
+  const translateY = bounce.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
+  return (
+    <View style={styles.pasteArrowRow}>
+      <Animated.View style={[styles.pasteArrow, { transform: [{ translateY }] }]}>
+        <View style={{ transform: [{ rotate: '-90deg' }] }}>
+          <Icon name="seta" size={16} color={colors.onPrimary} />
+        </View>
+      </Animated.View>
+      <Text style={styles.pasteArrowText}>{t('Toque e segure no campo da mensagem')}</Text>
+    </View>
   );
 }
 
@@ -994,6 +1111,67 @@ const useStyles = makeStyles(colors => ({
     paddingVertical: 8,
     zIndex: 99,
   },
+  // No topo do teclado: perto do campo da mensagem, para onde a seta aponta
+  pasteCard: {
+    position: 'absolute',
+    top: 6,
+    left: 8,
+    right: 8,
+    zIndex: 98,
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    backgroundColor: colors.canvas,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  pasteArrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pasteArrow: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+  },
+  pasteArrowText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+  pasteRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pasteOffRow: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginLeft: 46 },
+  pasteBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pasteBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  pasteOffText: { color: colors.textMuted, fontSize: 12.5 },
+  pasteIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primarySoft,
+  },
+  pasteTexts: { flex: 1, gap: 2 },
+  pasteTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  pasteBody: { color: colors.textMuted, fontSize: 12.5, lineHeight: 17 },
+  pasteOk: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+  },
+  pasteOkText: { color: colors.onPrimary, fontSize: 13, fontWeight: '700' },
   toastText: {
     color: colors.toastText,
     fontSize: 13,

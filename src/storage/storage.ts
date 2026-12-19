@@ -69,6 +69,8 @@ const KEYS = {
   keyboardSeenAt: 'keyboard.seenAt',
   /** Memória e resposta das teclas medidas pelo teclado do iPhone (src/keyboard/utils/keyboardPerf.ts). */
   keyboardPerf: 'keyboard.perf',
+  /** iPhone: a pessoa marcou "Não avisar novamente" no cartão de colar a foto/arquivo. */
+  pasteHintOff: 'keyboard.pasteHintOff',
 } as const;
 
 /** Ordem padrão do menu do teclado. */
@@ -300,6 +302,9 @@ export const Repo = {
   getKeyboardPerf: (): KeyboardPerf | null => getJSON<KeyboardPerf | null>(KEYS.keyboardPerf, null),
   setKeyboardPerf: (p: KeyboardPerf) => setJSON(KEYS.keyboardPerf, p),
   getKeyboardSeenAt: (): number => storage.getNumber(KEYS.keyboardSeenAt) ?? 0,
+
+  isPasteHintOff: (): boolean => storage.getBoolean(KEYS.pasteHintOff) === true,
+  setPasteHintOff: (off: boolean) => storage.set(KEYS.pasteHintOff, off),
 
   isTutorialSeen: (): boolean => storage.getBoolean(KEYS.tutorialSeen) === true,
   setTutorialSeen: () => storage.set(KEYS.tutorialSeen, true),

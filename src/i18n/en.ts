@@ -1851,4 +1851,13 @@ export const EN: Record<string, string> = {
   "Ver {name}": "View {name}",
   "Em {place}": "In {place}",
   "Ver o arquivo": "View file",
+  "Entendi": "Got it",
+  "Não avisar novamente": "Don’t show again",
+  "Foto copiada: agora cole na conversa": "Photo copied: now paste it in the chat",
+  "Arquivos copiados: agora cole na conversa": "Files copied: now paste them in the chat",
+  "Arquivo copiado: agora cole na conversa": "File copied: now paste it in the chat",
+  "Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "Tap and hold the message field, right above, and choose Paste.",
+  "Agora cole a foto do produto": "Now paste the product photo",
+  "O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "The text is already in the field. Tap and hold the message field, right above, and choose Paste.",
+  "Toque e segure no campo da mensagem": "Tap and hold the message field",
 };
