@@ -166,7 +166,7 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
 
       <Text style={styles.currency}>{t('Preços em dólar (US$). Na hora do pagamento, a loja mostra o valor na sua moeda.')}</Text>
 
-      {elsewhere ? null : <Coupon disabled={busy !== null} />}
+      {elsewhere ? null : <Coupon disabled={busy !== null || plan.plan === 'pro'} onPlay={() => buy('pro')} />}
 
       <View style={styles.links}>
         <Button
@@ -320,28 +320,53 @@ function CurrentPlan({ plan }: { plan: PlanInfo }) {
 }
 
 /**
- * Cupom (ex.: MAGNETICO, 30 dias grátis do Pro para os alunos do curso): a loja abre
- * com o código preenchido; a pessoa confirma lá, com o cartão da conta Apple ou Google,
- * e a assinatura renova sozinha depois do período grátis.
+ * Cupom (ex.: MAGNETICO, 30 dias grátis do Pro para os alunos do curso). A pessoa
+ * confirma na loja, com o cartão da conta Apple ou Google, e a assinatura renova
+ * sozinha depois do período grátis.
+ * - iPhone: a App Store abre com o código já preenchido.
+ * - Android: a Google só aceita código personalizado de assinatura dentro da compra
+ *   (folha da Google Play → seta da forma de pagamento → Resgatar código), então o
+ *   botão explica o caminho e abre a compra do Pro.
  */
-function Coupon({ disabled }: { disabled: boolean }) {
+function Coupon({ disabled, onPlay }: { disabled: boolean; onPlay: () => void }) {
   const styles = useStyles();
   const colors = useColors();
   const [code, setCode] = useState('');
+  const apple = DEVICE_STORE === 'app_store';
   const use = () => {
+    if (!apple) {
+      Alert.alert(
+        t('Como usar o cupom'),
+        t('A Google Play vai abrir a assinatura do Pro. Toque na seta ao lado da forma de pagamento, depois em Resgatar código, e digite o cupom.'),
+        [
+          { text: t('Cancelar'), style: 'cancel' },
+          { text: t('Continuar'), onPress: onPlay },
+        ],
+      );
+      return;
+    }
     if (!normalizeCode(code)) {
       Alert.alert(t('Atenção'), t('Digite o código do cupom.'));
       return;
     }
     redeemCode(code).catch(() => Alert.alert(t('Erro'), t('Não foi possível abrir a loja.')));
   };
+  if (!apple) {
+    return (
+      <Card>
+        <CardTitle>{t('Tem um cupom?')}</CardTitle>
+        <CardText>
+          {t('No Android, o cupom é digitado na tela de pagamento da Google Play. Depois do período grátis, a assinatura renova sozinha, a menos que você cancele.')}
+        </CardText>
+        <Button testID="coupon-use" label={t('Usar cupom')} variant="secondary" disabled={disabled} onPress={use} />
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardTitle>{t('Tem um cupom?')}</CardTitle>
       <CardText>
-        {DEVICE_STORE === 'app_store'
-          ? t('A App Store abre com o cupom para você confirmar. Depois do período grátis, a assinatura renova sozinha, a menos que você cancele.')
-          : t('A Google Play abre com o cupom para você confirmar. Depois do período grátis, a assinatura renova sozinha, a menos que você cancele.')}
+        {t('A App Store abre com o cupom para você confirmar. Depois do período grátis, a assinatura renova sozinha, a menos que você cancele.')}
       </CardText>
       <TextInput
         testID="coupon-code"
