@@ -151,6 +151,9 @@ do mês grátis, a assinatura renova sozinha pelo preço normal, a menos que a p
 
 - **App Store:** Assinaturas → **KEYCON Pro** → **Códigos de oferta** → criar a oferta
   (**Grátis**, **1 mês**, para novos assinantes) → **Códigos personalizados** → `MAGNETICO`.
+  A oferta "MAGNETICO - 1 mes gratis do Pro (curso)" já existe (criada em 2026-12-21: novos e
+  expirados, todos os países, renova sozinha). O **código personalizado** só pode ser criado
+  depois que o KEYCON Pro for aprovado e o app estiver "Pronto para distribuição": falta esse passo.
 - **Google Play:** Monetizar → **Códigos promocionais** → criar uma promoção de **assinatura**
   para `keycon_pro_monthly`, código personalizado `MAGNETICO`, 30 dias grátis.
 - **No app:** Conta › Planos › **Tem um cupom?** → a pessoa digita o código e a loja abre com ele

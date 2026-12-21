@@ -227,8 +227,15 @@ export async function restorePurchases(): Promise<'restored' | 'nothing'> {
 /** O app na App Store (App Store Connect → Informações do app → ID da Apple). */
 const APPLE_APP_ID = '6840694446';
 
-/** "magnetico " → "MAGNETICO" (as lojas só aceitam letras e números). */
-export const normalizeCode = (code: string): string => code.replace(/[^0-9a-z]/gi, '').toUpperCase();
+/**
+ * "magnético " → "MAGNETICO" (as lojas só aceitam letras e números). Tira o
+ * acento antes, senão o corretor que troca por "MAGNÉTICO" viraria "MAGNTICO".
+ */
+export const normalizeCode = (code: string): string =>
+  (typeof code.normalize === 'function' ? code.normalize('NFD') : code)
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^0-9a-z]/gi, '')
+    .toUpperCase();
 
 /**
  * Usar um cupom (ex.: MAGNETICO, 30 dias grátis do Pro): a loja abre com o código já
