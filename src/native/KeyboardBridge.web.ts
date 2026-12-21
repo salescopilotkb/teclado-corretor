@@ -294,6 +294,8 @@ export const KeyboardBridge = {
   },
   canOpenApp: !IOS_SIMULATION,
   hasFullAccess: async () => true,
+  // A versão web não tem agenda nem substituições de texto do iPhone
+  getSystemLexicon: async (): Promise<Array<{ input: string; text: string }>> => [],
 
   onKeyboardShow(cb: (e: KeyboardShowEvent) => void) {
     showListeners.add(cb);

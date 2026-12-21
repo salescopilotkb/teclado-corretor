@@ -155,6 +155,26 @@ final class KeyboardBridge: RCTEventEmitter {
         onMain(resolve, reject) { $0.keyFeedback(level.intValue, sound as String); return true }
     }
 
+    /**
+     * Nomes da agenda e substituições de texto da pessoa (UILexicon), para o corretor:
+     * [{ input: "obg", text: "obrigado" }, { input: "João", text: "João" }, ...].
+     * O iPhone entrega isto a qualquer teclado (não precisa do Acesso Total nem de
+     * permissão dos contatos). Fica só na memória do JS (src/keyboard/typing/systemLexicon.ts).
+     */
+    @objc func getSystemLexicon(_ resolve: @escaping RCTPromiseResolveBlock,
+                                rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            guard let vc = KeyboardViewController.shared else {
+                reject("E_IME_INACTIVE", "O teclado KEYCON não está ativo.", nil)
+                return
+            }
+            vc.requestSupplementaryLexicon { lexicon in
+                let entries = lexicon.entries.prefix(5000).map { ["input": $0.userInput, "text": $0.documentText] }
+                resolve(Array(entries))
+            }
+        }
+    }
+
     @objc func hasFullAccess(_ resolve: @escaping RCTPromiseResolveBlock,
                              rejecter reject: @escaping RCTPromiseRejectBlock) {
         onMain(resolve, reject) { $0.hasFullAccess }

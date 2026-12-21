@@ -48,7 +48,8 @@ import {
   splitPhrasesFor,
 } from './properNouns';
 import { SUPPLEMENT_BY_LANG } from './supplementWords';
-import { isElongated, isLearned, learnedForm, learnedWords, nextFromPairs, pairCount, userCount, userWordsVersion } from './userWords';
+import { isSystemName, systemLexiconVersion, systemNameByKey, systemNames } from './systemLexicon';
+import { isElongated, isLearned, LEARN_THRESHOLD, learnedForm, learnedWords, nextFromPairs, pairCount, userCount, userWordsVersion } from './userWords';
 
 const ACCENT_MAP: Record<string, string> = {
   á: 'a', à: 'a', â: 'a', ã: 'a', ä: 'a',
@@ -462,7 +463,10 @@ const displayForm = (word: string): string => {
   if (fixed) return fixed;
   // Palavra aprendida que a pessoa escreve com maiúscula (apelido, nome): "Lindeusa"
   const learned = learnedForm(currentLexiconLang, word);
-  return learned && learned.toLowerCase() === word.toLowerCase() && learned !== learned.toLowerCase() ? learned : word;
+  if (learned && learned.toLowerCase() === word.toLowerCase() && learned !== learned.toLowerCase()) return learned;
+  // Nome da agenda do iPhone, como está lá ("João")
+  const contact = systemNameByKey(toKey(word));
+  return contact && contact.toLowerCase() === word.toLowerCase() ? contact : word;
 };
 
 /** Chave da tabela de seguintes: "don't" está lá como "dont". */
@@ -753,7 +757,7 @@ const knownCache = new Map<string, boolean>();
 function isKnown(lex: Lexicon, word: string): boolean {
   if (rankIn(lex, word) !== undefined) return true;
   const lower = word.toLowerCase();
-  if (isLearned(lex.lang, lower)) return true;
+  if (isLearned(lex.lang, lower) || isSystemName(lower)) return true;
   if (lex.lang !== 'pt') return false;
   let known = knownCache.get(lower);
   if (known === undefined) {
@@ -972,19 +976,83 @@ function phraseContext(
   return { context, bonus };
 }
 
+/** Uma parte de uma palavra colada: palavra do dicionário ou da pessoa, com a posição de uso. */
+interface SplitPart {
+  word: string;
+  rank: number;
+}
+
+/** Palavras da pessoa por chave sem acento, refeitas só quando o "Meu dicionário" muda. */
+let learnedPartsCache: { lang: Lang; version: number; map: Map<string, SplitPart> } | null = null;
+
+/** Posição equivalente de um nome da agenda (como uma palavra da pessoa usada umas vezes). */
+const CONTACT_RANK = 1500;
+
+/** Posição equivalente de uma palavra da pessoa: mais usada = mais comum (como em learnedFreq). */
+const learnedRank = (count: number) => Math.max(30, Math.round(4000 / Math.max(1, count)));
+
+function learnedPart(key: string): SplitPart | undefined {
+  const lang = currentLexiconLang;
+  const version = userWordsVersion() * 1000 + systemLexiconVersion();
+  if (!learnedPartsCache || learnedPartsCache.lang !== lang || learnedPartsCache.version !== version) {
+    const map = new Map<string, SplitPart>();
+    for (const name of systemNames()) {
+      const k = toKey(name);
+      if (!map.has(k)) map.set(k, { word: name, rank: CONTACT_RANK });
+    }
+    for (const l of learnedWords(lang)) map.set(l.k, { word: l.form, rank: learnedRank(l.count) });
+    learnedPartsCache = { lang, version, map };
+  }
+  return learnedPartsCache.map.get(key);
+}
+
+/**
+ * A parte existe como está? Primeiro o dicionário, depois as palavras da pessoa
+ * ("obrigadolindeusa" → "obrigado Lindeusa"). Partes de 1 ou 2 letras só as da lista do idioma.
+ */
+function exactPart(lex: Lexicon, key: string): SplitPart | undefined {
+  if (key.length === 1 && !(VALID_1_LETTER[currentLexiconLang] ?? VALID_1_LETTER.pt).has(key)) return undefined;
+  if (key.length === 2 && !(VALID_2_LETTER[currentLexiconLang] ?? VALID_2_LETTER.pt).has(key)) return undefined;
+  const e = lex.byKey.get(key);
+  if (e) {
+    // Palavra que a pessoa usa vale como uma comum ("pastel" é rara na língua, não para quem vende pastel)
+    const uses = userCount(currentLexiconLang, e.word);
+    let rank = uses >= LEARN_THRESHOLD ? Math.min(e.rank, learnedRank(uses)) : e.rank;
+    // Nome da agenda também ("João" é raro na língua, não para quem tem um João nos contatos)
+    if (isSystemName(e.word)) rank = Math.min(rank, CONTACT_RANK);
+    return { word: displayForm(e.word), rank };
+  }
+  return key.length >= 3 ? learnedPart(key) : undefined;
+}
+
+/** As palavras que a pessoa usa pesam mais na escolha da separação (até +2). */
+const userPartBonus = (word: string) => Math.min(2, USER_FREQ_WEIGHT * Math.log1p(userCount(currentLexiconLang, word.toLowerCase())));
+
+interface SplitCandidate {
+  text: string;
+  score: number;
+  /** Força do par (as duas partes juntas na língua ou no jeito da pessoa escrever). */
+  pair?: number;
+  /** Posição da parte mais rara. */
+  rarest?: number;
+  /** Posição da parte curta (até 3 letras) mais rara: "leo" em "cara leo" é raro demais. */
+  rarestShort?: number;
+}
+
 /**
  * Detecta quando duas palavras foram digitadas coladas sem espaço
  * ("bomdia" → "bom dia", "bndia" → "bom dia", "comovai" → "como vai",
- * "deusabencoe" → "Deus abençoe", "chavepix" → "chave Pix", etc.).
+ * "deusabencoe" → "Deus abençoe", "chavepix" → "chave Pix", etc.). Com `exact`, também
+ * três ("valeapena" → "vale a pena", "riodejaneiro" → "rio de janeiro").
  */
 function findSplitWordCandidate(
   lex: Lexicon,
   typed: string,
   prev?: string,
   contextWords?: string[],
-  /** Só as duas partes exatas, sem procurar erro de digitação nelas (palavra que já existe). */
+  /** Só as partes exatas, sem procurar erro de digitação nelas (palavra que já existe). */
   exact = false,
-): { text: string; score: number; pair?: number; rarest?: number } | null {
+): SplitCandidate | null {
   if (typed.length < 5) return null;
   const key = toKey(typed);
 
@@ -995,24 +1063,21 @@ function findSplitWordCandidate(
   }
 
   // 2. Busca dinâmica por divisão em 2 palavras
-  let bestCandidate: { text: string; score: number; pair: number; rarest: number } | null = null;
+  let bestCandidate: SplitCandidate | null = null;
   const n = key.length;
 
   for (let i = 2; i <= n - 2; i++) {
     const p1Key = key.slice(0, i);
     const p2Key = key.slice(i);
 
-    if (p1Key.length === 2 && !VALID_2_LETTER.has(p1Key)) continue;
-    if (p2Key.length === 2 && !VALID_2_LETTER.has(p2Key)) continue;
-
     // Busca correspondência para a primeira palavra
-    let e1 = lex.byKey.get(p1Key);
+    let e1 = exactPart(lex, p1Key);
     let p1Cost = 0;
     if (!e1 && !exact && p1Key.length >= 3) {
       for (const [cand, cost] of editsOf(p1Key)) {
         const e = lex.byKey.get(cand);
         if (e && e.rank <= 3000) {
-          e1 = e;
+          e1 = { word: displayForm(e.word), rank: e.rank };
           p1Cost = cost;
           break;
         }
@@ -1021,13 +1086,13 @@ function findSplitWordCandidate(
     if (!e1) continue;
 
     // Busca correspondência para a segunda palavra
-    let e2 = lex.byKey.get(p2Key);
+    let e2 = exactPart(lex, p2Key);
     let p2Cost = 0;
     if (!e2 && !exact && p2Key.length >= 3) {
       for (const [cand, cost] of editsOf(p2Key)) {
         const e = lex.byKey.get(cand);
         if (e && e.rank <= 3000) {
-          e2 = e;
+          e2 = { word: displayForm(e.word), rank: e.rank };
           p2Cost = cost;
           break;
         }
@@ -1037,25 +1102,36 @@ function findSplitWordCandidate(
 
     if (e1.rank > 14000 || e2.rank > 14000) continue;
 
-    const bigramStrength = contextStrength(e1.word, e2.word);
-    const contextStrengthW1 = prev ? contextStrength(prev, e1.word) : 0;
-    const collocBoost = contextWords ? getCollocationBoost(currentLexiconLang, contextWords, e1.word) : 0;
+    const w1 = e1.word.toLowerCase();
+    const w2 = e2.word.toLowerCase();
+    const bigramStrength = contextStrength(w1, w2) + Math.min(9, pairCount(currentLexiconLang, w1, w2) * 2);
+    const contextStrengthW1 = prev ? contextStrength(prev, w1) : 0;
+    const collocBoost = contextWords ? getCollocationBoost(currentLexiconLang, contextWords, w1) : 0;
 
     let score = 22 - Math.log(e1.rank + 10) - Math.log(e2.rank + 10);
     score -= (p1Cost + p2Cost) * 1.8;
     score += bigramStrength * 1.6;
     score += contextStrengthW1 * 0.8;
     score += collocBoost;
+    score += userPartBonus(w1) + userPartBonus(w2);
 
     // Se houve erro nas duas partes e sem bigrama conhecido, descarta
     if (p1Cost > 0 && p2Cost > 0 && bigramStrength === 0) continue;
 
     if (!bestCandidate || score > bestCandidate.score) {
-      const t1 = displayForm(e1.word);
-      const t2 = displayForm(e2.word);
-      bestCandidate = { text: `${t1} ${t2}`, score, pair: bigramStrength, rarest: Math.max(e1.rank, e2.rank) };
+      const shorts = [e1, e2].filter(e => e.word.length <= 3).map(e => e.rank);
+      bestCandidate = {
+        text: `${e1.word} ${e2.word}`,
+        score,
+        pair: bigramStrength,
+        rarest: Math.max(e1.rank, e2.rank),
+        rarestShort: shorts.length ? Math.max(...shorts) : 0,
+      };
     }
   }
+
+  // 3. Três palavras exatas ("valeapena", "fimdesemana"), quando duas não bastam
+  if (!bestCandidate && exact && n >= 8) bestCandidate = threeWaySplit(lex, key, prev);
 
   if (bestCandidate && bestCandidate.score >= 5.0) {
     return bestCandidate;
@@ -1063,7 +1139,60 @@ function findSplitWordCandidate(
   return null;
 }
 
-const VALID_2_LETTER = new Set(['de', 'em', 'se', 'me', 'te', 'eu', 'tu', 'na', 'no', 'um', 'ja', 'so', 'la', 'da', 'do', 'ou', 'ir', 'vi', 'va']);
+/** Partes comuns o bastante para uma separação em três. */
+const THREE_WAY_RANK = 6000;
+
+/** Separação em três palavras exatas, todas comuns; a do meio costuma ser curta ("de", "a"). */
+function threeWaySplit(lex: Lexicon, key: string, prev?: string): SplitCandidate | null {
+  const n = key.length;
+  let best: SplitCandidate | null = null;
+  for (let i = 1; i <= n - 2; i++) {
+    const a = exactPart(lex, key.slice(0, i));
+    if (!a || a.rank > THREE_WAY_RANK) continue;
+    for (let j = i + 1; j <= n - 1; j++) {
+      const b = exactPart(lex, key.slice(i, j));
+      if (!b || b.rank > THREE_WAY_RANK) continue;
+      const c = exactPart(lex, key.slice(j));
+      if (!c || c.rank > THREE_WAY_RANK) continue;
+      const parts = [a, b, c];
+      // Duas partes de uma letra ("a e ...") é ruído; terminar em "de", "te" é nome
+      // quebrado ("Deusdete" não é "Deus de te"): as frases acabam numa palavra cheia
+      if (parts.filter(p => p.word.length === 1).length > 1 || c.word.length < 3) continue;
+      const words = parts.map(p => p.word.toLowerCase());
+      // Pelo menos um par que a língua usa ("vale a", "rio de", "fim de")
+      const pair = contextStrength(words[0], words[1]) + contextStrength(words[1], words[2]);
+      if (!pair) continue;
+      let score = 26 - parts.reduce((sum, p) => sum + Math.log(p.rank + 10), 0);
+      score += pair * 1.6 + (prev ? contextStrength(prev, words[0]) * 0.8 : 0);
+      score += words.reduce((sum, w) => sum + userPartBonus(w), 0);
+      if (!best || score > best.score) {
+        const shorts = parts.filter(p => p.word.length <= 3).map(p => p.rank);
+        best = {
+          text: parts.map(p => p.word).join(' '),
+          score,
+          pair,
+          rarest: Math.max(...parts.map(p => p.rank)),
+          rarestShort: shorts.length ? Math.max(...shorts) : 0,
+        };
+      }
+    }
+  }
+  return best;
+}
+
+/** Palavras de 1 letra que valem como parte de uma separação. */
+const VALID_1_LETTER: Partial<Record<Lang, Set<string>>> & { pt: Set<string> } = {
+  pt: new Set(['a', 'e', 'o']),
+  en: new Set(['a', 'i']),
+  es: new Set(['a', 'e', 'o', 'y']),
+};
+
+/** Palavras de 2 letras que valem como parte de uma separação, por idioma. */
+const VALID_2_LETTER: Partial<Record<Lang, Set<string>>> & { pt: Set<string> } = {
+  pt: new Set(['de', 'em', 'se', 'me', 'te', 'eu', 'tu', 'na', 'no', 'um', 'ja', 'so', 'la', 'da', 'do', 'ou', 'ir', 'vi', 'va', 'as', 'os', 'ao', 'oi']),
+  en: new Set(['of', 'to', 'in', 'is', 'it', 'on', 'at', 'be', 'by', 'do', 'go', 'he', 'if', 'me', 'my', 'no', 'or', 'so', 'up', 'us', 'we', 'an', 'am', 'as']),
+  es: new Set(['de', 'en', 'el', 'la', 'lo', 'me', 'te', 'se', 'mi', 'tu', 'su', 'un', 'ya', 'no', 'si', 'yo', 'va', 've', 'da', 'le', 'al', 'es', 'ha']),
+};
 
 /** Palavra aprendida vale como uma do dicionário: mais usada = mais comum. */
 const learnedFreq = (count: number) => Math.log(weightOf(Math.max(30, 4000 / count)));
@@ -1080,15 +1209,43 @@ function splitSuggestion(
   prev?: string,
   contextWords?: string[],
 ): string | null {
-  if (toKey(typed).length < 5 || isLearned(currentLexiconLang, typed)) return null;
+  if (toKey(typed).length < 5 || isLearned(currentLexiconLang, typed) || isSystemName(typed)) return null;
   const curated = own(splitPhrasesFor(currentLexiconLang), toKey(typed));
   if (curated) return curated;
+  // Maiúscula no meio da frase é nome ("Kaique" não é "Kai que")
+  if (prev && prev !== '^' && MID_SENTENCE_NAME.test(typed)) return null;
   // Inglês e espanhol: além das conhecidas, só separa palavra que não existe
   if (currentLexiconLang !== 'pt' && known) return null;
   const cand = findSplitWordCandidate(lex, typed, prev, contextWords, known);
   if (!cand || cand.score < (known ? KNOWN_SPLIT_MIN_SCORE : 5)) return null;
+  if (known && !knownSplitOk(lex, typed, cand)) return null;
   return matchCase(typed, cand.text);
 }
+
+/**
+ * Palavra que existe só ganha a separação na barra quando as partes são uma frase
+ * conhecida, a palavra é rara e a última parte não é só a terminação ("denovo" →
+ * "de novo"). Comum e certa ("obrigado", "cuidado", "assim") não mostra "obriga do",
+ * "cuida do", "as sim".
+ */
+function knownSplitOk(lex: Lexicon, typed: string, cand: SplitCandidate): boolean {
+  // Em três ("violento" → "vi o lento") ou sem o acento digitado ("voltarão" → "voltar ao"): não
+  if (!cand.pair || cand.text.split(' ').length > 2) return false;
+  if (/[^\x00-\x7f]/.test(typed) && cand.text.replace(' ', '').toLowerCase() !== typed.toLowerCase()) return false;
+  if ((rankIn(lex, typed) ?? Infinity) < KNOWN_SPLIT_WORD_RANK) return false;
+  // Última parte curta é a terminação da palavra: "pensarem" não é "pensar em",
+  // "casados" não é "casa dos", "ligamos" não é "ligam os"
+  return cand.text.length - cand.text.lastIndexOf(' ') - 1 >= KNOWN_SPLIT_LAST_PART;
+}
+
+/** Tamanho mínimo da última parte ao separar uma palavra que existe. */
+const KNOWN_SPLIT_LAST_PART = 4;
+
+/** Abaixo disto (as mais usadas), a palavra que existe fica como está na barra. */
+const KNOWN_SPLIT_WORD_RANK = 3000;
+
+/** Só a 1ª letra maiúscula: com a frase já começada, é um nome ("Rosalinda", "Kaique"). */
+const MID_SENTENCE_NAME = /^\p{Lu}\p{Ll}+$/u;
 
 /** Placar mínimo para sugerir separar uma palavra que já existe. */
 const KNOWN_SPLIT_MIN_SCORE = 9;
@@ -1158,7 +1315,7 @@ function candidatesFor(
     const old = found.get(word);
     if (!old || score > old.score) found.set(word, { word, score, kind, context, morphRank });
   };
-  const learned = learnedWords(lang);
+  const learned = personalWords(lang);
   const freq = (rank: number) => Math.log(weightOf(rank));
 
   // 0) Abreviação de conversa (só na barra, nunca sozinha)
@@ -1181,6 +1338,9 @@ function candidatesFor(
 
   // 1) Mesma palavra com acento: "voce" → "você", "nao" → "não"
   for (let e = lex.byKey.get(key); e; e = e.next) offer(e.word, freq(e.rank) + (known ? 0.5 : 4), 'accent');
+  // Nome da agenda com o acento: "joao" → "João"
+  const contact = systemNameByKey(key);
+  if (contact) offer(contact.toLowerCase(), freq(CONTACT_RANK) + (known ? 0.5 : 4), 'accent');
 
   // 1.5) Flexão escrita sem acento: "comprassemos" → "comprássemos", "voces" → "vocês"
   if (lang === 'pt' && !known) {
@@ -1252,12 +1412,45 @@ function candidatesFor(
   // 4) Erro de várias letras ou muito errada ("wetrndo" → "querendo", "geito" → "jeito"):
   // busca ampla pelo teclado e fonética
   const hasFix = hasFixIn(found);
-  if (fuzzy && !known && !hasFix && key.length >= FUZZY_MIN_LENGTH) {
+  if (fuzzy && !known && !hasFix && key.length >= FUZZY_MIN_LENGTH && !gluedWins(lex, typed, found, prev, contextWords)) {
     for (const { e, distance } of fuzzyMatches(lex, key)) {
       offer(e.word, FUZZY_FREQ_WEIGHT * freq(e.rank) - FUZZY_DISTANCE_WEIGHT * distance + 4, 'fuzzy');
     }
   }
   return { list: [...found.values()].sort((a, b) => b.score - a.score), hasFix };
+}
+
+/**
+ * Palavras coladas que vão ser separadas de qualquer jeito ("queroestar"): a busca ampla
+ * só acharia um palpite fraco ("querida"), que perde para a separação. Pular a busca
+ * deixa o espaço depois delas bem mais rápido.
+ */
+function gluedWins(lex: Lexicon, typed: string, found: Map<string, Candidate>, prev?: string, contextWords?: string[]): boolean {
+  if (toKey(typed).length < 5 || !ONLY_LETTERS.test(typed) || LAUGH.test(typed) || isElongated(typed)) return false;
+  const single = singleFix(lex, typed, [...found.values()].sort((a, b) => b.score - a.score));
+  if (single) return false;
+  const glued = findSplitWordCandidate(lex, typed, prev, contextWords, true);
+  return !!glued && autoSplitOk(glued, null, typed, prev);
+}
+
+/** Palavras da pessoa + nomes da agenda, no formato das aprendidas (refeito só quando mudam). */
+type Personal = ReturnType<typeof learnedWords>;
+let personalCache: { lang: Lang; version: number; list: Personal } | null = null;
+/** Um nome da agenda vale como uma palavra da pessoa usada umas vezes. */
+const CONTACT_COUNT = 3;
+
+function personalWords(lang: Lang): Personal {
+  const learned = learnedWords(lang);
+  const version = userWordsVersion() * 1000 + systemLexiconVersion();
+  if (personalCache && personalCache.lang === lang && personalCache.version === version) return personalCache.list;
+  const seen = new Set(learned.map(l => l.key));
+  const list: Personal = [...learned];
+  for (const name of systemNames()) {
+    const key = name.toLowerCase();
+    if (!seen.has(key)) list.push({ key, k: toKey(name), form: name, count: CONTACT_COUNT });
+  }
+  personalCache = { lang, version, list };
+  return list;
 }
 
 /** Já há uma correção de verdade (erro simples ou acento) entre as candidatas? */
@@ -1290,7 +1483,7 @@ export function suggest(
   const lex = ensureLexicon();
   if (!lex || !typed) return { unknown: false, words: [], autocorrect: null, split: null };
   const sig = [
-    lex.lang, typed, limit, prevWord ?? '', userWordsVersion(),
+    lex.lang, typed, limit, prevWord ?? '', userWordsVersion(), systemLexiconVersion(),
     contextWords?.join(' ') ?? '', recentWords?.join(' ') ?? '',
   ].join('\u0001');
   // A rápida sem nada pendente é igual à completa
@@ -1351,7 +1544,8 @@ function computeSuggestions(
 
   // Separação de palavras coladas: opção à esquerda, nunca no lugar da palavra.
   // Se a palavra só precisava de acento ou de uma letra ("amanha" → "amanhã"), não há o que separar
-  const splitText = !fix || fix.word.includes(' ') ? splitSuggestion(lex, typed, known, prev, contextWords) : null;
+  // (Com a separação já como correção, não procura outra: no espaço, isso custava uma busca inteira)
+  const splitText = !fix ? splitSuggestion(lex, typed, known, prev, contextWords) : null;
   const split = splitText && splitText !== autocorrect ? splitText : null;
 
   const shown = ordered.map(c => matchCase(typed, displayForm(c.word)));
@@ -1425,7 +1619,7 @@ function pickAutocorrect(
   // Sigla em maiúsculas (CPF, PIX, CNPJ, ASAP): não é erro de digitação
   if (typed.length >= 2 && typed.length <= 5 && typed === typed.toUpperCase()) return null;
   if (known) {
-    if (isLearned(currentLexiconLang, typed)) return null;
+    if (isLearned(currentLexiconLang, typed) || isSystemName(typed)) return null;
     // Forma colada que aparece no dicionário ("thankyou", "porfavor"): a lista feita a dedo manda
     const curated = own(splitPhrasesFor(currentLexiconLang), toKey(typed));
     const split = curated ? all.find(c => c.word === curated) : undefined;
@@ -1436,26 +1630,51 @@ function pickAutocorrect(
   const abbreviations = ABBREVIATIONS_BY_LANG[currentLexiconLang] ?? ABBREVIATIONS_BY_LANG.pt;
   if (own(abbreviations, typed.toLowerCase())) return null;
   const single = singleFix(lex, typed, all);
-  // Duas palavras coladas ("euvou" → "eu vou"): as duas partes existem como estão e o par é provável.
+  // Duas (ou três) palavras coladas ("euvou" → "eu vou"): as partes existem como estão.
   // Vale mais que trocar por uma palavra só, salvo quando faltava só o acento
   if (single?.kind !== 'accent' && toKey(typed).length >= 5) {
     const glued = findSplitWordCandidate(lex, typed, prev, contextWords, true);
-    // Partes comuns, ou um par que a língua usa; com uma troca por palavra só à mão, precisa de mais folga
-    const never = NEVER_SUGGEST_BY_LANG[currentLexiconLang] ?? NEVER_SUGGEST_BY_LANG.pt;
-    const clean = !!glued && !glued.text.split(' ').some(w => never.has(w.toLowerCase()) || never.has(toKey(w)));
-    // Com uma troca por uma palavra só, o par tem de ser um que a língua usa
-    const plausible = clean && ((glued.pair ?? 0) > 0 || (!single && (glued.rarest ?? Infinity) <= AUTO_SPLIT_RANK));
-    if (glued && plausible && glued.score >= AUTO_SPLIT_MIN + (single ? AUTO_SPLIT_RIVAL : 0)) return { word: glued.text, score: glued.score, kind: 'fix', context: 0 };
+    if (glued && autoSplitOk(glued, single, typed, prev)) return { word: glued.text, score: glued.score, kind: 'fix', context: 0 };
   }
   return single;
+}
+
+/**
+ * A separação entra sozinha no espaço? Uma troca por uma palavra só com várias letras
+ * diferentes ("queroestar" → "querida") é um palpite fraco: perde para duas palavras
+ * exatas e comuns ("quero estar"). Contra uma troca de uma letra, só um par que a
+ * língua (ou a pessoa) usa, com folga.
+ */
+function autoSplitOk(glued: SplitCandidate, single: Candidate | null, typed: string, prev?: string): boolean {
+  const never = NEVER_SUGGEST_BY_LANG[currentLexiconLang] ?? NEVER_SUGGEST_BY_LANG.pt;
+  if (glued.text.split(' ').some(w => never.has(w.toLowerCase()) || never.has(toKey(w)))) return false;
+  const weakRival = !single || single.kind === 'fuzzy';
+  const pair = glued.pair ?? 0;
+  const rarest = glued.rarest ?? Infinity;
+  // Par que a língua usa
+  if (pair > 0 && glued.score >= AUTO_SPLIT_MIN + (weakRival ? 0 : AUTO_SPLIT_RIVAL)) return true;
+  if (!weakRival) return false;
+  // Maiúscula no meio da frase é nome ("Rosalinda", "Deusdete"): só com par conhecido.
+  // No começo da frase ("^") a maiúscula é a automática
+  if (prev && prev !== '^' && MID_SENTENCE_NAME.test(typed)) return false;
+  // Partes entre as mais usadas
+  if (rarest <= AUTO_SPLIT_RANK && glued.score >= AUTO_SPLIT_MIN) return true;
+  // Partes comuns ("vamos marcar", "guarda chuva"); uma parte curta tem de ser bem comum
+  // ("me", "vou", "ver"), senão nomes viram duas palavras ("Kaique" → "Kai que")
+  return rarest <= AUTO_SPLIT_WIDE_RANK && (glued.rarestShort ?? 0) <= AUTO_SPLIT_SHORT_RANK && glued.score >= AUTO_SPLIT_WIDE_MIN;
 }
 
 /** Placar mínimo para separar sozinho, no espaço, uma palavra que não existe. */
 const AUTO_SPLIT_MIN = 7;
 /** Sem par conhecido, as duas partes têm de estar entre as palavras mais usadas. */
 const AUTO_SPLIT_RANK = 800;
-/** Folga a mais quando a palavra também tem uma correção por uma palavra só. */
+/** Folga a mais quando a palavra também tem uma correção de uma letra. */
 const AUTO_SPLIT_RIVAL = 4;
+/** Partes comuns, mas não entre as mais usadas: o par ainda tem de ser bom. */
+const AUTO_SPLIT_WIDE_RANK = 4500;
+const AUTO_SPLIT_WIDE_MIN = 7;
+/** Parte de até 3 letras: só as bem comuns. */
+const AUTO_SPLIT_SHORT_RANK = 1000;
 
 /** A melhor troca por uma palavra só (ou por uma frase colada da lista feita a dedo). */
 function singleFix(lex: Lexicon, typed: string, all: Candidate[]): Candidate | null {
@@ -1466,6 +1685,8 @@ function singleFix(lex: Lexicon, typed: string, all: Candidate[]): Candidate | n
     if (c.word.includes(' ')) return c.word === curatedSplit;
     // Palavra da pessoa bem perto do digitado ("Lindeisa" → "Lindeusa")
     if (isLearned(currentLexiconLang, c.word)) return c.kind === 'fuzzy' || c.kind === 'fix';
+    // Nome da agenda: o acento ("joao" → "João") ou bem perto do digitado
+    if (isSystemName(c.word) && rankIn(lex, c.word) === undefined) return c.kind === 'accent' || c.kind === 'fuzzy' || c.kind === 'fix';
     // Flexão que só precisava do acento ("comprassemos" → "comprássemos") de uma palavra
     // nada rara: é certeira ("tecas" não vira "teças": "tecer" é raro demais)
     if (c.kind === 'accent' && c.morphRank !== undefined && c.morphRank <= morphRank(MORPH_AUTO_BASE_RANK)) return true;
