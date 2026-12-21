@@ -464,10 +464,20 @@ const displayForm = (word: string): string => {
   // Palavra aprendida que a pessoa escreve com maiúscula (apelido, nome): "Lindeusa"
   const learned = learnedForm(currentLexiconLang, word);
   if (learned && learned.toLowerCase() === word.toLowerCase() && learned !== learned.toLowerCase()) return learned;
-  // Nome da agenda do iPhone, como está lá ("João")
+  // Nome da agenda do iPhone, como está lá ("Lindeusa", "Cícero"). Só o que não é palavra
+  // comum: um contato "Corretor Paulo" punha maiúscula em "corretor" (e "Com", "Tudo"...)
+  // em todo texto. Nomes comuns (João, Maria) já vêm da lista de nomes próprios
   const contact = systemNameByKey(toKey(word));
-  return contact && contact.toLowerCase() === word.toLowerCase() ? contact : word;
+  if (!contact || contact.toLowerCase() !== word.toLowerCase()) return word;
+  const rank = lexicon ? rankIn(lexicon, word) : undefined;
+  return rank !== undefined && rank < CONTACT_FORM_MIN_RANK ? word : contact;
 };
+
+/**
+ * Palavra do dicionário mais rara que isto e que está na agenda é quase sempre nome
+ * ("cícero", "renata"): fica como na agenda. As comuns ("corretor", "imóveis") nunca.
+ */
+const CONTACT_FORM_MIN_RANK = 20000;
 
 /** Chave da tabela de seguintes: "don't" está lá como "dont". */
 const bigramKey = (word: string) => (currentLexiconLang === 'en' ? word.replace(/['’]/g, '') : word);

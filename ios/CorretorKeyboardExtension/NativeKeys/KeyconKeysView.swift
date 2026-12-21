@@ -1,4 +1,5 @@
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /**
  * TECLADO NOVO (TESTE) DO iPHONE — Configurações do teclado › "Teclado novo (teste)".
@@ -242,6 +243,7 @@ final class KeyconKeysView: UIView {
         backgroundColor = .clear
         accentPopup.isHidden = true
         addSubview(accentPopup)
+        addGestureRecognizer(KeyTouchRecognizer(owner: self))
         KeyconKeysView.current = self
     }
 
@@ -614,20 +616,50 @@ final class KeyconKeysView: UIView {
 
     // MARK: - Toques
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    /*
+     * Os toques chegam pelo KeyTouchRecognizer, como no teclado clássico (o React Native também
+     * recebe por um reconhecedor de gestos). O que vai direto para a vista o iPhone segura
+     * enquanto confere se é um gesto do sistema (ir para a tela inicial, trocar de app): a
+     * letra, que entra quando o dedo solta, chegava atrasada e a digitação ficava "dura".
+     * A vista só fica com os toques (não passam para as vistas de trás).
+     */
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {}
+
+    fileprivate func keyTouchesBegan(_ touches: Set<UITouch>) {
         for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) { touchDown(t) }
     }
 
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    fileprivate func keyTouchesMoved(_ touches: Set<UITouch>) {
         for t in touches { touchMoved(t) }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    fileprivate func keyTouchesEnded(_ touches: Set<UITouch>) {
         for t in touches.sorted(by: { $0.timestamp < $1.timestamp }) { touchUp(t) }
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        cancelAll()
+    /// O sistema tomou o toque (gesto de ir para a tela inicial): a tecla dele não entra.
+    fileprivate func keyTouchesCancelled(_ touches: Set<UITouch>) {
+        for t in touches {
+            let id = ObjectIdentifier(t)
+            guard let a = touchesMap[id] else { continue }
+            touchesMap[id] = nil
+            touchOrder.removeAll { $0 == id }
+            a.timer?.cancel()
+            a.timer = nil
+            hidePressed(a)
+            if a.accent != nil {
+                a.accent = nil
+                accentPopup.hide()
+            }
+            if let c = a.cursor, c.active {
+                setTrackpad(false)
+                emit(["t": "cursor", "phase": "end"], delegated: true)
+            }
+            if case .delete = a.key.action { stopDelete() }
+        }
     }
 
     private func distance(_ r: CGRect, _ p: CGPoint) -> CGFloat {
@@ -1044,6 +1076,75 @@ final class KeyconKeysView: UIView {
             self?.emit(["t": "sync"], delegated: true)
         }
     }
+}
+
+// MARK: - Toques na hora
+
+/**
+ * Entrega os toques das teclas a KeyconKeysView no momento em que acontecem (ver o comentário
+ * em "Toques"). Não toma o toque de ninguém: o React Native e os gestos do sistema continuam
+ * recebendo, e nada espera por ele.
+ */
+private final class KeyTouchRecognizer: UIGestureRecognizer {
+    private weak var owner: KeyconKeysView?
+    private var down = Set<ObjectIdentifier>()
+
+    init(owner: KeyconKeysView) {
+        self.owner = owner
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for t in touches { down.insert(ObjectIdentifier(t)) }
+        owner?.keyTouchesBegan(touches)
+        advance()
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        owner?.keyTouchesMoved(touches)
+        advance()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        for t in touches { down.remove(ObjectIdentifier(t)) }
+        owner?.keyTouchesEnded(touches)
+        if down.isEmpty { finish(.ended) } else { advance() }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        for t in touches { down.remove(ObjectIdentifier(t)) }
+        owner?.keyTouchesCancelled(touches)
+        if down.isEmpty { finish(.cancelled) } else { advance() }
+    }
+
+    /// Gesto contínuo enquanto houver dedo nas teclas: assim continua recebendo os toques novos.
+    private func advance() {
+        switch state {
+        case .possible: state = .began
+        case .began, .changed: state = .changed
+        default: break
+        }
+    }
+
+    /// Último dedo saiu: encerra (o iPhone zera o reconhecedor para o próximo toque).
+    private func finish(_ end: UIGestureRecognizer.State) {
+        switch state {
+        case .began, .changed: state = end
+        case .possible: state = .failed
+        default: break
+        }
+    }
+
+    override func reset() {
+        super.reset()
+        down = []
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
 // MARK: - Vistas
