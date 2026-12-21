@@ -117,6 +117,11 @@ function PerfCard() {
           {t('Resposta das teclas: {ms} ms (nas mais lentas, {slow} ms)', { ms: perf.keyMs, slow: perf.keySlowMs ?? perf.keyMs })}
         </Text>
       ) : null}
+      {perf.keyMs !== undefined && perf.engine ? (
+        <Text style={styles.rowText}>
+          {perf.engine === 'native' ? t('Medido no teclado novo (teste).') : t('Medido no teclado clássico.')}
+        </Text>
+      ) : null}
     </Card>
   );
 }
@@ -140,6 +145,7 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
   const [suggestions, setSuggestions] = useSetting(KS.suggestionsOn, KS.setSuggestions);
   const [autoCaps, setAutoCaps] = useSetting(KS.autoCapsOn, KS.setAutoCaps);
   const [doubleSpace, setDoubleSpace] = useSetting(KS.doubleSpaceOn, KS.setDoubleSpace);
+  const [nativeKeys, setNativeKeys] = useSetting(KS.nativeKeysOn, KS.setNativeKeys);
   const [keySize, setKeySize] = useSetting(KS.keySize, KS.setKeySize);
   const [bottomSpace, setBottomSpace] = useSetting(KS.bottomSpace, KS.setBottomSpace);
   const [vibration, setVibration] = useSetting(KS.vibration, KS.setVibration);
@@ -277,6 +283,15 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
           value={doubleSpace}
           onChange={setDoubleSpace}
         />
+        {Platform.OS === 'ios' ? (
+          <SwitchRow
+            testID="kbset-nativekeys"
+            title={t('Teclado novo (teste)')}
+            text={t('As letras desenhadas pelo próprio iPhone, para digitar mais rápido. O corretor e o layout são os mesmos. Desligado, volta o teclado clássico. Vale na próxima vez que o teclado abrir.')}
+            value={nativeKeys}
+            onChange={setNativeKeys}
+          />
+        ) : null}
       </Card>
 
       <Card>

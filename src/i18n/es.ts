@@ -1860,4 +1860,8 @@ export const ES: Record<string, string> = {
   "Agora cole a foto do produto": "Ahora pega la foto del producto",
   "O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "El texto ya está en el campo. Mantén pulsado el campo del mensaje, aquí arriba, y elige Pegar.",
   "Toque e segure no campo da mensagem": "Mantén pulsado el campo del mensaje",
+  "Teclado novo (teste)": "Teclado nuevo (prueba)",
+  "As letras desenhadas pelo próprio iPhone, para digitar mais rápido. O corretor e o layout são os mesmos. Desligado, volta o teclado clássico. Vale na próxima vez que o teclado abrir.": "Teclas dibujadas por el propio iPhone, para escribir más rápido. El corrector y el diseño son los mismos. Desactivado, vuelve el teclado clásico. Se aplica la próxima vez que se abra el teclado.",
+  "Medido no teclado novo (teste).": "Medido en el teclado nuevo (prueba).",
+  "Medido no teclado clássico.": "Medido en el teclado clásico.",
 };

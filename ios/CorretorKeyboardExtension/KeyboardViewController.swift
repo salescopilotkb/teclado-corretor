@@ -171,6 +171,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // Teclado novo (teste): as teclas esperam o JS reler o campo novo
+        KeyconKeysView.current?.keyboardWillAppear()
         KeyboardBridge.emit("onKeyboardShow", body: [
             "targetPackage": NSNull(), // iOS não expõe o app hospedeiro
             "restarting": false
@@ -188,6 +190,9 @@ final class KeyboardViewController: UIInputViewController {
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
         if !(view.gestureRecognizers ?? []).contains(where: { $0 is TouchWatcher }) {
             view.addGestureRecognizer(TouchWatcher { [weak self] in self?.boostRefreshRate() })
+        }
+        if !(view.gestureRecognizers ?? []).contains(where: { $0 is OutsideTouchWatcher }) {
+            view.addGestureRecognizer(OutsideTouchWatcher())
         }
     }
 
@@ -239,6 +244,7 @@ final class KeyboardViewController: UIInputViewController {
         // Ao reabrir, o teclado volta no tamanho normal (o JS pede de novo o da tela aberta)
         customHeight = 0
         if heightMode != .normal { setHeightMode(.normal) } else { heightConstraint?.constant = keyboardHeight }
+        KeyconKeysView.current?.keyboardWillDisappear()
         KeyboardBridge.emit("onKeyboardHide", body: [:])
     }
 
@@ -527,6 +533,55 @@ private final class TouchWatcher: UIGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         onTouch()
         state = .failed
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
+
+/**
+ * Teclado novo (teste): avisa as teclas nativas (KeyconKeysView) quando um dedo toca FORA
+ * delas (barra de sugestões, menu). Enquanto o JS não tratar esse toque, as letras vão
+ * para ele em vez de entrar direto: a sugestão escolhida entra antes da próxima letra.
+ * Só observa, sem atrasar nem tomar o toque de ninguém; desiste na hora quando o toque é
+ * nas próprias teclas (ou o teclado novo está desligado).
+ */
+private final class OutsideTouchWatcher: UIGestureRecognizer {
+    private var tracked = Set<ObjectIdentifier>()
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let keys = KeyconKeysView.current, keys.window != nil else {
+            state = .failed
+            return
+        }
+        for t in touches where !(t.view?.isDescendant(of: keys) ?? false) {
+            tracked.insert(ObjectIdentifier(t))
+            keys.outsideTouchBegan()
+        }
+        if tracked.isEmpty { state = .failed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { end(touches) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { end(touches) }
+
+    private func end(_ touches: Set<UITouch>) {
+        for t in touches where tracked.remove(ObjectIdentifier(t)) != nil {
+            KeyconKeysView.current?.outsideTouchEnded()
+        }
+        if tracked.isEmpty { state = .failed }
+    }
+
+    override func reset() {
+        super.reset()
+        for _ in tracked { KeyconKeysView.current?.outsideTouchEnded() }
+        tracked = []
     }
 
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }

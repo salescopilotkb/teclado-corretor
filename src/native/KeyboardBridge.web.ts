@@ -296,6 +296,12 @@ export const KeyboardBridge = {
   hasFullAccess: async () => true,
   // A versão web não tem agenda nem substituições de texto do iPhone
   getSystemLexicon: async (): Promise<Array<{ input: string; text: string }>> => [],
+  // Teclado novo do iPhone (teste): não existe na web
+  setNativeKeysState: (_state: unknown) => {},
+  setNativeLexicon: (_lang: string, _text: string) => {},
+  onNativeKey(_cb: (e: never) => void) {
+    return () => {};
+  },
 
   onKeyboardShow(cb: (e: KeyboardShowEvent) => void) {
     showListeners.add(cb);

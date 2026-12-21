@@ -29,7 +29,7 @@ final class KeyboardBridge: RCTEventEmitter {
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed", "onClipboard"] }
+    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed", "onClipboard", "onNativeKey"] }
     override func startObserving() { hasListeners = true }
     override func stopObserving() { hasListeners = false }
 
@@ -173,6 +173,19 @@ final class KeyboardBridge: RCTEventEmitter {
                 resolve(Array(entries))
             }
         }
+    }
+
+    // MARK: Teclado novo (teste) — src/keyboard/components/NativeKeys.tsx
+
+    /// Estado do JS para as teclas nativas (o que fazer no espaço, shift, palavra atual).
+    /// Sem resposta: vem depois das edições do próprio JS, na mesma fila.
+    @objc func setNativeKeysState(_ state: NSDictionary) {
+        KeyconKeysView.current?.applyHint(state)
+    }
+
+    /// Dicionário do idioma para a "tecla invisível" das teclas nativas (linhas "chave\trank").
+    @objc func setNativeLexicon(_ lang: String, text: String) {
+        KeyconKeyLexicon.load(lang: lang, text: text)
     }
 
     @objc func hasFullAccess(_ resolve: @escaping RCTPromiseResolveBlock,

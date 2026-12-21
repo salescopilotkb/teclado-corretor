@@ -51,6 +51,9 @@ interface KeyboardBridgeNative {
   hasFullAccess?(): Promise<boolean>;
   // Só no iPhone: nomes da agenda e substituições de texto (UILexicon)
   getSystemLexicon?(): Promise<Array<{ input: string; text: string }>>;
+  // Só no iPhone, teclado novo (teste): estado do JS para as teclas nativas e o dicionário delas
+  setNativeKeysState?(state: NativeKeysState): void;
+  setNativeLexicon?(lang: string, text: string): void;
   prefetchMedia?(urls: string[]): Promise<number>;
   openApp?(): Promise<boolean>;
   openUrl?(url: string): Promise<boolean>;
@@ -126,6 +129,36 @@ export interface InputContext {
 }
 
 /** Cursor mudou de lugar (no iOS vem sem posição). */
+/**
+ * Teclado novo do iPhone (teste): uma tecla das teclas nativas (KeyconKeysView.swift).
+ * `applied`: o iPhone já mexeu no campo (o JS só atualiza a cópia dele).
+ */
+export type NativeKeyEvent = { seq: number } & (
+  | { t: 'char'; v: string; applied: boolean; ts: number; ms?: number }
+  | { t: 'delete'; applied: boolean }
+  | { t: 'space'; applied: boolean; id?: number; ts: number; ms?: number }
+  | { t: 'enter'; ts: number }
+  | { t: 'shift'; state: 'off' | 'once' | 'lock' }
+  | { t: 'mode'; to: 'alpha' | 'numeric' | 'symbols' }
+  | { t: 'emoji' }
+  | { t: 'cursor'; phase: 'start' | 'end' }
+  | { t: 'sync' }
+  | { t: 'show' }
+);
+
+/** O que o JS diz às teclas nativas depois de tratar as teclas até `seq`. */
+export interface NativeKeysState {
+  seq: number;
+  shift: 'off' | 'once' | 'lock';
+  mode: 'alpha' | 'numeric' | 'symbols';
+  /** Palavra antes do cursor (a "tecla invisível" usa). */
+  word: string;
+  /** O ⌫ pode apagar direto (não há correção para desfazer). */
+  deleteFast: boolean;
+  /** O que fazer no espaço agora: trocar `count` caracteres por `text` (null = o JS decide). */
+  space: { id: number; count: number; text: string; shiftAfter: 'off' | 'once' | 'lock' } | null;
+}
+
 export interface SelectionChangeEvent {
   start?: number;
   end?: number;
@@ -382,6 +415,14 @@ export const KeyboardBridge = {
    */
   getSystemLexicon: (): Promise<Array<{ input: string; text: string }>> =>
     Native?.getSystemLexicon ? Native.getSystemLexicon().catch(() => []) : Promise.resolve([]),
+  /** Teclado novo do iPhone (teste): estado do JS para as teclas nativas (sem resposta). */
+  setNativeKeysState: (state: NativeKeysState) => Native?.setNativeKeysState?.(state),
+  /** Teclado novo do iPhone (teste): dicionário da "tecla invisível" ("chave\trank" por linha). */
+  setNativeLexicon: (lang: string, text: string) => Native?.setNativeLexicon?.(lang, text),
+  onNativeKey(cb: (e: NativeKeyEvent) => void) {
+    const sub = emitter?.addListener('onNativeKey', cb);
+    return () => sub?.remove();
+  },
 
   onKeyboardShow(cb: (e: KeyboardShowEvent) => void) {
     const sub = emitter?.addListener('onKeyboardShow', cb);

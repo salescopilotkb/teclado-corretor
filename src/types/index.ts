@@ -308,6 +308,8 @@ export interface KeyboardPerf {
   /** Do dedo soltar a tecla até a letra entrar no campo: o normal e os 10% piores. */
   keyMs?: number;
   keySlowMs?: number;
+  /** Que teclado mediu a resposta: o clássico (React Native) ou o novo (teste, teclas em UIKit). */
+  engine?: 'native' | 'classic';
 }
 
 export interface KeyboardData {

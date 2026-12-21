@@ -158,6 +158,9 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+/** Os traços de um ícone (grade 24×24), para desenhar fora do React (teclas nativas do iPhone). */
+export const iconShapes = (name: IconName): readonly Shape[] => ICONS[name] as Shape[];
+
 /** Ícone de cada tipo de arquivo do Locker (foto mostra a própria imagem). */
 export function fileIcon(type: 'image' | 'video' | 'audio' | 'pdf' | 'document' | 'other'): IconName {
   return type === 'image' ? 'foto' : type === 'video' ? 'video' : type === 'audio' ? 'audio' : 'arquivos';

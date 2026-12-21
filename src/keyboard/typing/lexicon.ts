@@ -724,6 +724,20 @@ export function nextLetterLogProb(prefix: string, letter: string): number | null
   return Math.log((hit + smoothing * total) / (total * (1 + ALPHABET.length * smoothing)));
 }
 
+/**
+ * Teclado novo do iPhone (teste): as chaves do dicionário em uso, na ordem, com a posição de
+ * cada palavra ("chave\trank" por linha). As teclas nativas fazem a mesma conta do
+ * nextLetterLogProb com isto (ios/CorretorKeyboardExtension/NativeKeys/KeyconKeyLexicon.swift).
+ */
+export function lexiconSnapshot(lang: Lang): { lang: Lang; text: string } | null {
+  const lex = lexicon;
+  // Ainda montando, ou o do idioma anterior: nada (tenta de novo depois)
+  if (!lex || lex.lang !== lang || building) return null;
+  const lines = new Array<string>(lex.sorted.length);
+  for (let i = 0; i < lex.sorted.length; i++) lines[i] = `${lex.sorted[i].key}\t${lex.sorted[i].rank}`;
+  return { lang: lex.lang, text: lines.join('\n') };
+}
+
 /** Palavra conhecida do jeito que foi digitada (ignorando maiúsculas)? */
 export function isKnownWord(word: string): boolean {
   const lex = ensureLexicon();
