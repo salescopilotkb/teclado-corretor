@@ -50,26 +50,26 @@ Benefícios: até 4, com no máximo 40 caracteres cada.
 | --- | --- | --- | --- |
 | Nome | KEYCON Basic | KEYCON Plus | KEYCON Pro |
 | Benefício 1 | 100 GB Locker storage | 500 GB Locker storage | 1 TB Locker storage |
-| Benefício 2 | Unlimited products and shortcuts | Team of up to 5 people | 5 teams, up to 50 people |
+| Benefício 2 | Unlimited products and shortcuts | Share with unlimited people | 1 team with up to 5 people |
 | Benefício 3 | Calendar and clients (CRM) | Shareable folder links | Priority support |
 | Benefício 4 | Share folders with up to 3 people | Everything in Basic | Everything in Plus |
-| Descrição (interna) | Monthly KEYCON Basic plan: 100 GB in the Locker, unlimited products and shortcuts, calendar and clients (CRM). | Monthly KEYCON Plus plan: 500 GB in the Locker, a team of up to 5 people, shareable folder links. 7-day free trial for new subscribers. | Monthly KEYCON Pro plan: 1 TB in the Locker, 5 teams with up to 50 people, priority support. |
+| Descrição (interna) | Monthly KEYCON Basic plan: 100 GB in the Locker, unlimited products and shortcuts, calendar and clients (CRM). | Monthly KEYCON Plus plan: 500 GB in the Locker, share with unlimited people, shareable folder links. 7-day free trial for new subscribers. | Monthly KEYCON Pro plan: 1 TB in the Locker, 1 team with up to 5 people, priority support. |
 
 Traduções dos benefícios:
 
 | Plano | Espanhol (es-US) | Português (pt-BR) |
 | --- | --- | --- |
 | Basic | 100 GB de almacenamiento en el Locker · Productos y atajos ilimitados · Calendario y clientes (CRM) · Compartir carpetas con hasta 3 personas | 100 GB de armazenamento no Locker · Produtos e atalhos ilimitados · Agenda e clientes (CRM) · Compartilhe pastas com até 3 pessoas |
-| Plus | 500 GB de almacenamiento en el Locker · Equipo de hasta 5 personas · Enlaces de carpetas para compartir · Todo lo de Basic | 500 GB de armazenamento no Locker · Equipe de até 5 pessoas · Links de pastas para compartilhar · Tudo do Basic |
-| Pro | 1 TB de almacenamiento en el Locker · 5 equipos, hasta 50 personas · Soporte prioritario · Todo lo de Plus | 1 TB de armazenamento no Locker · 5 equipes, até 50 pessoas · Suporte prioritário · Tudo do Plus |
+| Plus | 500 GB de almacenamiento en el Locker · Comparte con personas sin límite · Enlaces de carpetas para compartir · Todo lo de Basic | 500 GB de armazenamento no Locker · Compartilhe com pessoas sem limite · Links de pastas para compartilhar · Tudo do Basic |
+| Pro | 1 TB de almacenamiento en el Locker · 1 equipo de hasta 5 personas · Soporte prioritario · Todo lo de Plus | 1 TB de armazenamento no Locker · 1 equipe com até 5 pessoas · Suporte prioritário · Tudo do Plus |
 
 Traduções da descrição:
 
 | Plano | Espanhol (es-US) | Português (pt-BR) |
 | --- | --- | --- |
 | Basic | Plan mensual KEYCON Basic: 100 GB en el Locker, productos y atajos ilimitados, agenda y clientes (CRM). | Plano mensal KEYCON Basic: 100 GB no Locker, produtos e atalhos ilimitados, agenda e clientes (CRM). |
-| Plus | Plan mensual KEYCON Plus: 500 GB en el Locker, un equipo de hasta 5 personas, enlaces de carpetas para compartir. Prueba gratis de 7 días para nuevos suscriptores. | Plano mensal KEYCON Plus: 500 GB no Locker, uma equipe de até 5 pessoas, links de pastas para compartilhar. Teste grátis de 7 dias para novos assinantes. |
-| Pro | Plan mensual KEYCON Pro: 1 TB en el Locker, 5 equipos con hasta 50 personas, soporte prioritario. | Plano mensal KEYCON Pro: 1 TB no Locker, 5 equipes com até 50 pessoas, suporte prioritário. |
+| Plus | Plan mensual KEYCON Plus: 500 GB en el Locker, comparte con personas sin límite, enlaces de carpetas para compartir. Prueba gratis de 7 días para nuevos suscriptores. | Plano mensal KEYCON Plus: 500 GB no Locker, compartilhe com pessoas sem limite, links de pastas para compartilhar. Teste grátis de 7 dias para novos assinantes. |
+| Pro | Plan mensual KEYCON Pro: 1 TB en el Locker, 1 equipo de hasta 5 personas, soporte prioritario. | Plano mensal KEYCON Pro: 1 TB no Locker, 1 equipe com até 5 pessoas, suporte prioritário. |
 
 Iguais nos três planos:
 
@@ -143,3 +143,29 @@ App Store Connect → app KEYCON → **Monetização** → **Assinaturas**:
 - Confira: assinar o Plus com 7 dias grátis, subir para o Pro, descer para o Basic, cancelar e
   ver o aviso dos 30 dias, **Restaurar compras** num celular novo e a **troca de celular**
   (assinar no Android e abrir no iPhone).
+
+## 6. Cupom MAGNETICO (30 dias grátis do Pro)
+
+Para os alunos do curso: 1 mês grátis do **Pro**, com o cartão da conta Apple ou Google; depois
+do mês grátis, a assinatura renova sozinha pelo preço normal, a menos que a pessoa cancele.
+
+- **App Store:** Assinaturas → **KEYCON Pro** → **Códigos de oferta** → criar a oferta
+  (**Grátis**, **1 mês**, para novos assinantes) → **Códigos personalizados** → `MAGNETICO`.
+- **Google Play:** Monetizar → **Códigos promocionais** → criar uma promoção de **assinatura**
+  para `keycon_pro_monthly`, código personalizado `MAGNETICO`, 30 dias grátis.
+- **No app:** Conta › Planos › **Tem um cupom?** → a pessoa digita o código e a loja abre com ele
+  preenchido (iPhone: `apps.apple.com/redeem?ctx=offercodes&id=6840694446&code=...`;
+  Android: `play.google.com/redeem?code=...`). Ao voltar, o app relê o plano
+  (`redeemCode` em `src/plans/billing.ts`). Também dá para resgatar direto na App Store
+  (foto › Resgatar cartão-presente ou código) ou na Play Store (Pagamentos › Resgatar código).
+
+## 7. Preços no app
+
+O app mostra sempre o preço em dólar (US$ 24,99 / 49,99 / 99,99), em qualquer país e idioma
+(`LIST_PRICES_USD` em `src/plans/billing.ts`). O valor na moeda da pessoa aparece só na tela de
+pagamento da loja.
+
+## 8. Equipes
+
+Só o **Pro** tem equipe: **1 equipe com até 5 pessoas** (`max_teams` 1 e `max_dependents` 5 em
+`supabase/plans.sql`). Basic e Plus não têm equipe (0 e 0).

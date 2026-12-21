@@ -261,7 +261,7 @@ A pessoa só consegue **ler** o próprio plano: quem muda é o servidor (chave s
 
 No app, **Conta → Equipe da empresa** (só para quem assina o Plus, o Pro ou o Enterprise): a
 empresa cria o acesso de cada pessoa (nome, e-mail e senha inicial), monta as equipes e remove
-quem sair. Plus: 1 equipe com até 5 pessoas; Pro: 5 equipes com até 50.
+quem sair. Só no Pro: 1 equipe com até 5 pessoas (Basic e Plus não têm equipe).
 
 - O dependente entra no app com o próprio e-mail. Vê e baixa o **Locker da empresa** (só
   leitura, no app e no teclado); teclado, produtos, atalhos, clientes e agenda são só dele.
