@@ -241,6 +241,8 @@ export const normalizeCode = (code: string): string =>
  * Usar um cupom (ex.: MAGNETICO, 30 dias grátis do Pro): a loja abre com o código já
  * preenchido, a pessoa confirma lá e a assinatura renova sozinha depois do período
  * grátis. Quando ela volta ao app, a loja conta a compra ao RevenueCat e o plano é relido.
+ * Na tela de planos é usado só no iPhone: na Google, código personalizado de assinatura
+ * só vale dentro da compra (PlansScreen abre a compra do Pro e explica o caminho).
  */
 export async function redeemCode(code: string): Promise<void> {
   const c = encodeURIComponent(normalizeCode(code));
