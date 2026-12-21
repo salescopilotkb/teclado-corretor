@@ -1,4 +1,5 @@
 import Foundation
+#if canImport(MLKitTranslate) && canImport(MLKitLanguageID)
 import MLKitTranslate
 import MLKitLanguageID
 
@@ -125,3 +126,36 @@ final class TranslatorModule: NSObject {
         }
     }
 }
+#else
+/**
+ * Compilação sem o ML Kit (KEYCON_NO_MLKIT=1 no pod install): o simulador do VibeView é
+ * arm64 e o ML Kit não tem versão para ele. Só a tradução fica de fora; o JS recebe
+ * "idioma desconhecido" e o aviso de que não dá para traduzir.
+ */
+@objc(KeyconTranslator)
+final class TranslatorModule: NSObject {
+
+    @objc static func requiresMainQueueSetup() -> Bool { false }
+
+    @objc func identify(_ text: String,
+                        resolver resolve: @escaping RCTPromiseResolveBlock,
+                        rejecter reject: @escaping RCTPromiseRejectBlock) {
+        resolve("und")
+    }
+
+    @objc func isReady(_ source: String,
+                       target: String,
+                       resolver resolve: @escaping RCTPromiseResolveBlock,
+                       rejecter reject: @escaping RCTPromiseRejectBlock) {
+        resolve(false)
+    }
+
+    @objc func translate(_ text: String,
+                         source: String,
+                         target: String,
+                         resolver resolve: @escaping RCTPromiseResolveBlock,
+                         rejecter reject: @escaping RCTPromiseRejectBlock) {
+        reject("E_TRANSLATE", "A tradução não está nesta versão de teste.", nil)
+    }
+}
+#endif

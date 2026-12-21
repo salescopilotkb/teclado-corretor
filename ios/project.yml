@@ -41,7 +41,7 @@ settings:
       - "-DFOLLY_HAVE_CLOCK_GETTIME=1"
     LIBRARY_SEARCH_PATHS:
       - "\"$(SDKROOT)/usr/lib/swift\""
-      - "\"$(TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)\""
+      - "\"$(DT_TOOLCHAIN_DIR)/usr/lib/swift/$(PLATFORM_NAME)\""
       - "\"$(inherited)\""
     OTHER_LDFLAGS:
       - "$(inherited)"

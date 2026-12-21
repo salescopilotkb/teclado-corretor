@@ -1,0 +1,3 @@
+# Fica fora do envio para a compilação na nuvem do VibeView (vibeview build --cloud).
+# Mesmo formato do .gitignore; o que o .gitignore já tira (.env, node_modules) também não vai.
+store/
