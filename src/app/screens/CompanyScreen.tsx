@@ -1,5 +1,5 @@
 /**
- * Equipe da empresa (Plus: 1 equipe com até 5 pessoas; Pro: 5 equipes com até 50).
+ * Equipe da empresa (só no Pro: 1 equipe com até 5 pessoas; Basic e Plus não têm equipe).
  *
  * A conta que assina CONVIDA cada pessoa (nome e e-mail): o app dá um link de uso
  * único (7 dias) para mandar pelo WhatsApp ou e-mail, e a pessoa cria a própria senha

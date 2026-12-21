@@ -10,7 +10,7 @@
  * Sem as chaves públicas (src/config/revenuecat.ts): cobrança desligada, a tela
  * mostra os preços de tabela e avisa que as assinaturas ainda não abriram.
  */
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import Purchases from 'react-native-purchases';
 import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { getLanguage, t } from '../i18n';
@@ -31,7 +31,10 @@ export const PRODUCT_IDS: Record<PaidPlan, string> = {
   pro: 'keycon_pro_monthly',
 };
 
-/** Preço de tabela em dólar (o da loja, no idioma e na moeda da pessoa, vem com o RevenueCat). */
+/**
+ * Preço em dólar: o app mostra sempre este, em qualquer país e idioma. O valor na moeda
+ * da pessoa só aparece na tela de pagamento da loja (decisão de 2026-12-21).
+ */
 export const LIST_PRICES_USD: Record<PaidPlan, number> = {
   basic: 24.99,
   plus: 49.99,
@@ -137,7 +140,7 @@ export async function loadOffers(): Promise<StoreOffer[] | null> {
   }
 }
 
-/** "US$ 24,99" / "$24.99" (preço de tabela, quando a loja não respondeu). */
+/** "US$ 24,99" / "$24.99": o preço que o app mostra (sempre em dólar). */
 export function listPrice(plan: PaidPlan): string {
   const value = LIST_PRICES_USD[plan];
   return getLanguage() === 'en' ? `$${value.toFixed(2)}` : `US$ ${value.toFixed(2).replace('.', ',')}`;
@@ -217,6 +220,51 @@ export async function restorePurchases(): Promise<'restored' | 'nothing'> {
   }
   await syncPlan(p => p.status === 'active' || p.status === 'trial');
   return 'restored';
+}
+
+// ── Cupom (código de oferta da Apple / código promocional da Google) ─────────
+
+/** O app na App Store (App Store Connect → Informações do app → ID da Apple). */
+const APPLE_APP_ID = '6840694446';
+
+/** "magnetico " → "MAGNETICO" (as lojas só aceitam letras e números). */
+export const normalizeCode = (code: string): string => code.replace(/[^0-9a-z]/gi, '').toUpperCase();
+
+/**
+ * Usar um cupom (ex.: MAGNETICO, 30 dias grátis do Pro): a loja abre com o código já
+ * preenchido, a pessoa confirma lá e a assinatura renova sozinha depois do período
+ * grátis. Quando ela volta ao app, a loja conta a compra ao RevenueCat e o plano é relido.
+ */
+export async function redeemCode(code: string): Promise<void> {
+  const c = encodeURIComponent(normalizeCode(code));
+  const url =
+    DEVICE_STORE === 'app_store'
+      ? `https://apps.apple.com/redeem?ctx=offercodes&id=${APPLE_APP_ID}&code=${c}`
+      : `https://play.google.com/redeem?code=${c}`;
+  syncWhenBack();
+  await Linking.openURL(url);
+}
+
+/** Ao voltar da loja (depois de sair do app), confere a compra feita fora dele. */
+function syncWhenBack() {
+  let left = false;
+  const sub = AppState.addEventListener('change', state => {
+    if (state === 'background') left = true;
+    if (state !== 'active' || !left) return;
+    sub.remove();
+    (async () => {
+      try {
+        if (billingEnabled() && configuredFor) {
+          // Na Google, o resgate na Play Store não passa pelo app: envia ao RevenueCat
+          if (Platform.OS === 'android') await Purchases.syncPurchases();
+          else await Purchases.getCustomerInfo();
+        }
+      } catch {
+        // sem a loja agora: o plano é relido mesmo assim
+      }
+      await syncPlan();
+    })().catch(() => {});
+  });
 }
 
 /** Gerenciar a assinatura: a página de assinaturas da loja onde ela foi feita. */

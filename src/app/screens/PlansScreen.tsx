@@ -7,9 +7,9 @@
  * A compra é sempre pela loja do aparelho (src/plans/billing.ts).
  */
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { getLanguage, t } from '../../i18n';
-import { makeStyles, radius, spacing, typography, useColors } from '../../keyboard/theme';
+import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Icon } from '../../keyboard/components/Icon';
 import { lockerPlanName } from '../../files/limits';
 import { PRIVACY, TERMS } from '../../legal/legal';
@@ -20,9 +20,11 @@ import {
   loadOffers,
   managedElsewhere,
   moveFromGoogle,
+  normalizeCode,
   openManageSubscription,
   PAID_PLANS,
   purchase,
+  redeemCode,
   restorePurchases,
   TRIAL_DAYS,
   TRIAL_PLAN,
@@ -52,7 +54,6 @@ const FEATURES: Record<PaidPlan, { storage: string; items: string[] }> = {
     items: [
       'Tudo do Basic',
       'Compartilhe com quantas pessoas quiser',
-      '1 equipe com até 5 pessoas',
       'Pastas inteiras por link',
       'Arquivos sem internet no computador',
       'Vídeos de até 256 MB',
@@ -61,7 +62,8 @@ const FEATURES: Record<PaidPlan, { storage: string; items: string[] }> = {
   },
   pro: {
     storage: '1 TB',
-    items: ['Tudo do Plus', '5 equipes com até 50 pessoas', 'Vídeos de até 1 GB', 'Lixeira guarda por 90 dias', 'Suporte prioritário'],
+    // Equipe só no Pro (decisão de 2026-12-21): Basic e Plus não têm equipe
+    items: ['Tudo do Plus', '1 equipe com até 5 pessoas', 'Vídeos de até 1 GB', 'Lixeira guarda por 90 dias', 'Suporte prioritário'],
   },
 };
 
@@ -137,7 +139,8 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
       {PAID_PLANS.map(p => {
         const current = plan.plan === p && (plan.status === 'active' || plan.status === 'trial');
         const trial = trialFor(p);
-        const price = offerOf(p)?.price ?? listPrice(p);
+        // Sempre em dólar: o valor na moeda da pessoa aparece só no pagamento da loja
+        const price = listPrice(p);
         return (
           <PlanCard
             key={p}
@@ -160,6 +163,10 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
           />
         );
       })}
+
+      <Text style={styles.currency}>{t('Preços em dólar (US$). Na hora do pagamento, a loja mostra o valor na sua moeda.')}</Text>
+
+      {elsewhere ? null : <Coupon disabled={busy !== null} />}
 
       <View style={styles.links}>
         <Button
@@ -280,7 +287,9 @@ function CurrentPlan({ plan }: { plan: PlanInfo }) {
   const name = lockerPlanName(plan.plan);
   let text: string;
   if (plan.status === 'trial' && plan.expiresAt) {
-    text = t('Teste grátis do Plus até {date}. Depois, a assinatura começa sozinha, a menos que você cancele.', {
+    // O teste de 7 dias do Plus ou o mês grátis de um cupom (ex.: Pro)
+    text = t('Período grátis do {plan} até {date}. Depois, a assinatura começa sozinha, a menos que você cancele.', {
+      plan: name,
       date: formatDate(plan.expiresAt),
     });
   } else if (plan.status === 'active' && plan.expiresAt) {
@@ -306,6 +315,47 @@ function CurrentPlan({ plan }: { plan: PlanInfo }) {
         })}
       </CardTitle>
       <CardText>{text}</CardText>
+    </Card>
+  );
+}
+
+/**
+ * Cupom (ex.: MAGNETICO, 30 dias grátis do Pro para os alunos do curso): a loja abre
+ * com o código preenchido; a pessoa confirma lá, com o cartão da conta Apple ou Google,
+ * e a assinatura renova sozinha depois do período grátis.
+ */
+function Coupon({ disabled }: { disabled: boolean }) {
+  const styles = useStyles();
+  const colors = useColors();
+  const [code, setCode] = useState('');
+  const use = () => {
+    if (!normalizeCode(code)) {
+      Alert.alert(t('Atenção'), t('Digite o código do cupom.'));
+      return;
+    }
+    redeemCode(code).catch(() => Alert.alert(t('Erro'), t('Não foi possível abrir a loja.')));
+  };
+  return (
+    <Card>
+      <CardTitle>{t('Tem um cupom?')}</CardTitle>
+      <CardText>
+        {DEVICE_STORE === 'app_store'
+          ? t('A App Store abre com o cupom para você confirmar. Depois do período grátis, a assinatura renova sozinha, a menos que você cancele.')
+          : t('A Google Play abre com o cupom para você confirmar. Depois do período grátis, a assinatura renova sozinha, a menos que você cancele.')}
+      </CardText>
+      <TextInput
+        testID="coupon-code"
+        style={styles.input}
+        value={code}
+        onChangeText={v => setCode(v.toUpperCase())}
+        placeholder={t('Código do cupom')}
+        placeholderTextColor={colors.textMuted}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        returnKeyType="done"
+        onSubmitEditing={use}
+      />
+      <Button testID="coupon-use" label={t('Usar cupom')} variant="secondary" disabled={disabled} onPress={use} />
     </Card>
   );
 }
@@ -391,6 +441,18 @@ const useStyles = makeStyles(colors => ({
   item: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   itemText: { ...typography.body, color: colors.text, flex: 1 },
   links: { gap: spacing.sm, marginTop: spacing.sm },
+  currency: { ...typography.caption, color: colors.textMuted, textAlign: 'center', marginBottom: spacing.md },
+  input: {
+    backgroundColor: colors.surfaceAlt,
+    color: colors.text,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    minHeight: touchTarget,
+    fontSize: 15,
+    letterSpacing: 1,
+    marginVertical: spacing.sm,
+  },
   disclosure: {
     ...typography.caption,
     color: colors.textMuted,

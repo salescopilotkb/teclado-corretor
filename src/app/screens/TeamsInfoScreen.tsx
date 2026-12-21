@@ -25,7 +25,7 @@ const PERKS: Perk[] = [
   {
     icon: 'clientes',
     title: 'Toda a equipe no mesmo teclado',
-    text: 'Até 5 equipes com 50 pessoas. Cada vendedor entra com a própria conta e já encontra o material da empresa no teclado.',
+    text: '1 equipe com até 5 pessoas. Cada vendedor entra com a própria conta e já encontra o material da empresa no teclado.',
   },
   {
     icon: 'pasta',

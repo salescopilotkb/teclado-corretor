@@ -13,7 +13,7 @@ import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import { makeStyles, radius, spacing, typography, useColors } from '../../keyboard/theme';
 import { Icon } from '../../keyboard/components/Icon';
-import { BillingError, billingEnabled, DEVICE_STORE, loadOffers, purchase, TRIAL_DAYS, TRIAL_PLAN } from '../../plans/billing';
+import { BillingError, billingEnabled, DEVICE_STORE, listPrice, loadOffers, purchase, TRIAL_DAYS, TRIAL_PLAN } from '../../plans/billing';
 import { openPlans } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
 import { Repo, storage } from '../../storage/storage';
@@ -25,7 +25,7 @@ const BENEFITS = [
   '500 GB no Locker para fotos e vídeos',
   'Agenda e Clientes (CRM)',
   'Produtos, atalhos e arquivos sem limite',
-  '1 equipe com até 5 pessoas',
+  'Compartilhe com quantas pessoas quiser',
 ];
 
 export function TrialOffer({ enabled }: { enabled: boolean }) {
@@ -49,7 +49,8 @@ export function TrialOffer({ enabled }: { enabled: boolean }) {
         if (plus) {
           if (alive && plus.trial) {
             storage.set(seenKey(userId), new Date().toISOString());
-            setPrice(plus.price);
+            // Sempre em dólar: o valor na moeda da pessoa aparece só no pagamento da loja
+            setPrice(listPrice(TRIAL_PLAN));
           }
           return;
         }
