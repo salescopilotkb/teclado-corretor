@@ -71,6 +71,11 @@ RCT_EXTERN_METHOD(keyFeedback:(nonnull NSNumber *)level
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(setNativeKeysState:(NSDictionary *)state)
+
+RCT_EXTERN_METHOD(setNativeLexicon:(NSString *)lang
+                  text:(NSString *)text)
+
 RCT_EXTERN_METHOD(hasFullAccess:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 

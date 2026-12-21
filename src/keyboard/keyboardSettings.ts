@@ -75,6 +75,19 @@ export const setSound = (on: boolean) => storage.set(K.sound, on);
 /** Que tecla foi tocada (cada uma tem o seu som no celular). */
 export type TapSound = 'key' | 'delete' | 'space' | 'enter';
 
+/** Vibração (0 a 3) e som das teclas, para as teclas nativas do iPhone (teclado novo, teste). */
+export function tapFeedbackConfig(): { level: number; sound: boolean } {
+  return { level: Math.max(VIBRATIONS.indexOf(vibration()), 0), sound: soundOn() };
+}
+
+/**
+ * iPhone, TESTE: "Teclado novo" — as letras desenhadas e tocadas pelo próprio iPhone (UIKit,
+ * ios/CorretorKeyboardExtension/NativeKeys), com o mesmo corretor e o mesmo layout. Fica no
+ * aparelho (não vai para a nuvem nem sai ao trocar de conta); desligado por padrão.
+ */
+export const nativeKeysOn = () => Repo.getNativeKeysTest();
+export const setNativeKeys = (on: boolean) => Repo.setNativeKeysTest(on);
+
 /** Vibração e som de uma tecla, conforme as configurações. Lidas a cada toque (mudam no app). */
 export function keyTapFeedback(kind: TapSound) {
   const level = VIBRATIONS.indexOf(vibration());

@@ -1927,4 +1927,8 @@ export const ES: Record<string, string> = {
   "Pausar": "Pausar",
   "Pausar o áudio": "Pausar el audio",
   "Posição do áudio": "Posición del audio",
+  "Teclado novo (teste)": "Teclado nuevo (prueba)",
+  "As letras desenhadas pelo próprio iPhone, para digitar mais rápido. O corretor e o layout são os mesmos. Desligado, volta o teclado clássico. Vale na próxima vez que o teclado abrir.": "Teclas dibujadas por el propio iPhone, para escribir más rápido. El corrector y el diseño son los mismos. Desactivado, vuelve el teclado clásico. Se aplica la próxima vez que se abra el teclado.",
+  "Medido no teclado novo (teste).": "Medido en el teclado nuevo (prueba).",
+  "Medido no teclado clássico.": "Medido en el teclado clásico.",
 };

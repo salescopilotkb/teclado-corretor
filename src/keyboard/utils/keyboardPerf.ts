@@ -23,6 +23,8 @@ const KEEP = 60;
 
 let count = 0;
 const samples: number[] = [];
+/** Teclado que está medindo (iPhone: o clássico ou o novo, em teste). */
+let engine: 'native' | 'classic' = 'classic';
 
 const percentile = (p: number) => {
   const sorted = [...samples].sort((a, b) => a - b);
@@ -37,22 +39,37 @@ async function save() {
     at: Date.now(),
     ...memory,
     ...(samples.length >= 5
-      ? { keyMs: percentile(0.5), keySlowMs: percentile(0.9) }
-      : { keyMs: last?.keyMs, keySlowMs: last?.keySlowMs }),
+      ? { keyMs: percentile(0.5), keySlowMs: percentile(0.9), engine }
+      : { keyMs: last?.keyMs, keySlowMs: last?.keySlowMs, engine: last?.engine }),
   });
+}
+
+function record(ms: number) {
+  if (!(ms >= 0 && ms < 5000)) return;
+  samples.push(ms);
+  if (samples.length > KEEP) samples.shift();
+  runWhenIdle('keyboardPerf', () => save().catch(() => {}), 1000);
+}
+
+/** Qual teclado digita agora: trocou, as medidas do outro não se misturam. */
+export function setKeyEngine(next: 'native' | 'classic') {
+  if (next === engine) return;
+  engine = next;
+  samples.length = 0;
+  count = 0;
 }
 
 /** Uma tecla acabou de ser solta (`timestamp` do toque, no relógio do iPhone). */
 export function sampleKey(timestamp: number) {
   if (!Native || ++count % EVERY) return;
   Native.sinceTouch(timestamp)
-    .then(ms => {
-      if (!(ms >= 0 && ms < 5000)) return;
-      samples.push(ms);
-      if (samples.length > KEEP) samples.shift();
-      runWhenIdle('keyboardPerf', () => save().catch(() => {}), 1000);
-    })
+    .then(record)
     .catch(() => {});
+}
+
+/** Teclado novo (teste): o próprio iPhone já mediu (do dedo até a letra no campo). */
+export function recordKeyMs(ms: number) {
+  if (Native) record(ms);
 }
 
 /** O teclado abriu: mede a memória quando a pessoa parar de digitar. */

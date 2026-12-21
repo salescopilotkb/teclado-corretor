@@ -6,6 +6,7 @@
 #import <React/RCTEventEmitter.h>
 #import <React/RCTImageCache.h>
 #import <React/RCTRootView.h>
+#import <React/RCTViewManager.h>
 // Vídeos prontos para colar (ios/Shared)
 #import "KeyconSmartVideo.h"
 #import "KeyconVideoEncoder.h"

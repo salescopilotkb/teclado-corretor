@@ -46,6 +46,21 @@ const PRESSED: Record<'dark' | 'light', Record<KeyFaceKind, string>> = {
 export const pressedColor = (kind: KeyFaceKind | 'space', dark: boolean): string =>
   PRESSED[dark ? 'dark' : 'light'][kind === 'space' ? 'char' : kind];
 
+/**
+ * As cores do degradê de cada tecla (normal e ativa: "char", "char.active"...) e a cor da
+ * apertada, para as teclas nativas do iPhone (teclado novo, teste) ficarem iguais a estas.
+ */
+export function keyFaceColors(dark: boolean) {
+  const normal = dark ? DARK : LIGHT;
+  const active = dark ? DARK_ACTIVE : LIGHT_ACTIVE;
+  const faces: Record<string, { top: string; bottom: string }> = {};
+  for (const kind of ['char', 'func', 'enter'] as const) {
+    faces[kind] = { top: normal[kind].top, bottom: normal[kind].bottom };
+    faces[`${kind}.active`] = { top: active[kind].top, bottom: active[kind].bottom };
+  }
+  return { faces, pressed: { ...PRESSED[dark ? 'dark' : 'light'] } };
+}
+
 export const KeyFace = memo(({ kind, active = false, radius }: { kind: KeyFaceKind; active?: boolean; radius: number }) => {
   const colors = useColors();
   const dark = colors.scheme === 'dark';

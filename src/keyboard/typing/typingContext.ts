@@ -280,10 +280,24 @@ export class TypingContext {
   /** O campo atual já foi lido ao menos uma vez. */
   private read = false;
 
-  /** Relê o campo (teclado abriu, trocou de campo ou o cursor mudou por fora). */
-  resync() {
+  /**
+   * Teclado novo do iPhone: a frase começa depois de trocar os `count` caracteres antes do
+   * cursor por `text`? (a maiúscula que vale depois do espaço que as teclas nativas digitam)
+   */
+  atSentenceStartAfter(count: number, text: string): boolean {
+    const saved = this.before;
+    this.before = saved.slice(0, saved.length - count) + text;
+    try {
+      return this.atSentenceStart();
+    } finally {
+      this.before = saved;
+    }
+  }
+
+  /** Relê o campo (teclado abriu, trocou de campo ou o cursor mudou por fora). Termina com a resposta. */
+  resync(): Promise<void> {
     const asked = this.version;
-    this.readContext()
+    return this.readContext()
       .then(ctx => {
         // Digitou enquanto a resposta vinha: a cópia local é mais nova
         if (this.version !== asked) return;
@@ -304,14 +318,14 @@ export class TypingContext {
   }
 
   /** Campo novo (o teclado abriu): esquece o que sabia do campo anterior. */
-  reset() {
+  reset(): Promise<void> {
     this.read = false;
     this.before = '';
     this.after = '';
     this.cursor = null;
     this.expected = [];
     this.version++;
-    this.resync();
+    return this.resync();
   }
 
   /** Aviso do sistema de que o cursor mudou. */

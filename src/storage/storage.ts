@@ -76,6 +76,8 @@ const KEYS = {
   keyboardSeenAt: 'keyboard.seenAt',
   /** Memória e resposta das teclas medidas pelo teclado do iPhone (src/keyboard/utils/keyboardPerf.ts). */
   keyboardPerf: 'keyboard.perf',
+  /** iPhone, TESTE: "Teclado novo" (teclas em UIKit). Do aparelho, desligado por padrão. */
+  nativeKeysTest: 'keyboard.nativeKeysTest',
   /** iPhone: a pessoa marcou "Não avisar novamente" no cartão de colar a foto/arquivo. */
   pasteHintOff: 'keyboard.pasteHintOff',
   /** iPhone: preparo dos vídeos do Locker para o teclado (src/native/videoWarmup.ts). */
@@ -95,7 +97,7 @@ export const KEYBOARD_ACCOUNT_KEYS = {
 /** Prefixos das Configurações do teclado e do dicionário (src/keyboard/keyboardSettings.ts). */
 const KEYBOARD_SETTING_PREFIXES = ['typing.userWords.', 'keyboard.'];
 /** Do aparelho, não da conta: não sai ao trocar de conta. */
-const DEVICE_KEYBOARD_KEYS: string[] = [KEYS.keyboardSeenAt, KEYS.keyboardPerf];
+const DEVICE_KEYBOARD_KEYS: string[] = [KEYS.keyboardSeenAt, KEYS.keyboardPerf, KEYS.nativeKeysTest];
 
 /** Dados do usuário (apagados ao criar conta ou ao trocar de conta). */
 const USER_DATA_KEYS = [
@@ -333,6 +335,9 @@ export const Repo = {
   /** O que o teclado do iPhone mediu (null = ainda não mediu, ou Android). */
   getKeyboardPerf: (): KeyboardPerf | null => getJSON<KeyboardPerf | null>(KEYS.keyboardPerf, null),
   setKeyboardPerf: (p: KeyboardPerf) => setJSON(KEYS.keyboardPerf, p),
+  /** iPhone, TESTE: o "Teclado novo" (teclas em UIKit) está ligado neste aparelho? */
+  getNativeKeysTest: () => storage.getBoolean(KEYS.nativeKeysTest) === true,
+  setNativeKeysTest: (on: boolean) => storage.set(KEYS.nativeKeysTest, on),
   getKeyboardSeenAt: (): number => storage.getNumber(KEYS.keyboardSeenAt) ?? 0,
 
   /** iPhone: vídeos do Locker que o app já tentou preparar (o endereço sem a assinatura → como foi). */

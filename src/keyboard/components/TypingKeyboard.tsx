@@ -2,13 +2,13 @@ import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, u
 import { Platform, Text, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent } from 'react-native';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
-import type { ClipInfo, InputContext } from '../../native/KeyboardBridge';
+import type { ClipInfo, InputContext, NativeKeyEvent, NativeKeysState } from '../../native/KeyboardBridge';
 import { makeStyles, onCoralText, radius, useColors } from '../theme';
-import { isKnownWord, predictNext, prepareLexicon, suggest, warmLexicon } from '../typing/lexicon';
+import { isKnownWord, lexiconSnapshot, predictNext, prepareLexicon, suggest, warmLexicon } from '../typing/lexicon';
 import type { Suggestions } from '../typing/lexicon';
 import { acceptWord, flushUserWords, isElongated, learnWord, reloadUserWords } from '../typing/userWords';
 import { autocorrectOn, suggestionsOn, syncUserWordsOwner } from '../typing/userWordsStore';
-import { autoCapsOn, clipPreviewOn, doubleSpaceOn, keyFontScale, keyTapFeedback, signature } from '../keyboardSettings';
+import { autoCapsOn, clipPreviewOn, doubleSpaceOn, keyFontScale, keyTapFeedback, nativeKeysOn, signature, tapFeedbackConfig } from '../keyboardSettings';
 import type { TapSound } from '../keyboardSettings';
 import { storage } from '../../storage/storage';
 import { resolveLetter } from '../typing/keyResolver';
@@ -17,12 +17,14 @@ import type { KeyRect } from '../typing/keyResolver';
 import { TypingContext } from '../typing/typingContext';
 import { createDeleteRepeater } from '../utils/deleteRepeater';
 import { cancelIdle, noteTyping, runWhenIdle } from '../utils/idle';
-import { sampleKey } from '../utils/keyboardPerf';
+import { recordKeyMs, sampleKey, setKeyEngine } from '../utils/keyboardPerf';
 import { refreshSystemLexicon } from '../utils/systemLexiconSync';
 import { shortcutFor } from '../typing/systemLexicon';
 import type { IconName } from './Icon';
-import { Icon } from './Icon';
-import { KeyFace, pressedColor } from './KeyFace';
+import { Icon, iconShapes } from './Icon';
+import { KeyFace, keyFaceColors, pressedColor } from './KeyFace';
+import { NativeKeys, nativeKeysAvailable } from './NativeKeys';
+import type { NativeKeysConfig } from './NativeKeys';
 import { LANGUAGES, getTypingLanguage, t, onTypingLanguageChange } from '../../i18n';
 import type { Lang } from '../../i18n';
 import { useLanguage } from '../../i18n/useLanguage';
@@ -299,6 +301,26 @@ interface AccentSession {
   optW: number;
 }
 
+/**
+ * O que a correção automática faria agora (sem fazer): trocar os `count` caracteres antes
+ * do cursor pela palavra certa, e as palavras para aprender quando o espaço entrar.
+ * O teclado novo do iPhone recebe isto antes do espaço e o faz sozinho, na hora.
+ */
+interface AutocorrectPlan {
+  edit: { count: number; original: string; fixed: string } | null;
+  learn: Array<[word: string, prev: string | undefined]>;
+}
+
+/** Teclas nativas: ids dos espaços prontos (o espaço que entrou diz qual foi). */
+let spacePlanIds = 0;
+/** Dicionário já mandado às teclas nativas (o idioma). */
+let nativeLexiconLang: string | null = null;
+
+/** Enter (as teclas nativas mandam o enter para o JS). */
+const ENTER_KEY: KeyDef = { id: 'enter', label: '↵', icon: 'enter', kind: 'enter', flex: 1.5, action: { t: 'enter' } };
+/** Ícones que as teclas nativas desenham. */
+const NATIVE_ICONS: IconName[] = ['shift', 'capsLock', 'apagar', 'enter', 'emoji', 'globo'];
+
 /** Última correção automática, para o ⌫ logo em seguida desfazer. */
 interface LastFix {
   original: string;
@@ -343,6 +365,16 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const [mode, setModeState] = useState<Mode>(initialMode);
   const [shift, setShiftState] = useState<ShiftState>('off');
 
+  /**
+   * iPhone, TESTE (Configurações do teclado › "Teclado novo"): as letras são as teclas
+   * nativas (NativeKeys). Elas mandam cada tecla (onNativeKey) e o JS responde com o
+   * estado dele (sendHint). Conferido de novo cada vez que o teclado abre.
+   */
+  const canNative = Platform.OS === 'ios' && !internal && KeyboardBridge.isIosKeyboard && nativeKeysAvailable();
+  const [nativeKeys, setNativeMode] = useState(() => canNative && nativeKeysOn());
+  const nativeRef = useRef(nativeKeys);
+  nativeRef.current = nativeKeys;
+
   // Os toques chegam fora do ciclo do React: o estado atual fica também em refs
   const modeRef = useRef<Mode>(initialMode);
   const shiftRef = useRef<ShiftState>('off');
@@ -363,16 +395,23 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   // Só redesenha quando muda: a cada letra o shift é conferido, e um setState à toa
   // redesenhava o teclado inteiro
+  // Teclado novo: as teclas nativas desenham o modo e o shift (nada a redesenhar aqui)
   const setMode = useCallback((m: Mode) => {
     if (modeRef.current === m) return;
     modeRef.current = m;
-    setModeState(m);
+    if (!nativeRef.current) setModeState(m);
   }, []);
   const setShift = useCallback((s: ShiftState) => {
     if (shiftRef.current === s) return;
     shiftRef.current = s;
-    setShiftState(s);
+    if (!nativeRef.current) setShiftState(s);
   }, []);
+  // Voltou ao clássico: as teclas do React mostram o modo e o shift de agora
+  useEffect(() => {
+    if (nativeKeys) return;
+    setModeState(modeRef.current);
+    setShiftState(shiftRef.current);
+  }, [nativeKeys]);
 
   useLanguage();
   const [fontScale, setFontScale] = useState(keyFontScale);
@@ -506,11 +545,13 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     // Campo que não quer sugestões, ou desligadas nas Configurações do teclado (app)
     if (!context.allowsSuggestions() || !suggestionsOn()) {
       suggestionBar.current?.show(emailItem);
+      sendPlan();
       return;
     }
     // Escrevendo um e-mail no meio do texto: só a sugestão do e-mail (nada de corrigir "gm")
     if (token.includes('@')) {
       suggestionBar.current?.show(emailItem);
+      sendPlan();
       return;
     }
     // Cursor no meio de uma palavra ("pala|vra"): as sugestões são para a palavra inteira
@@ -524,6 +565,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       const offer = revertOffer.current;
       if (offer && revertTargetsFix(offer, word)) {
         suggestionBar.current?.show([...emailItem, { text: offer.original, literal: true, revert: true }]);
+        sendPlan();
         return;
       }
       // Logo depois do espaço (ou no começo): as próximas palavras prováveis
@@ -535,6 +577,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       const cased = (w: string) => (sentenceStart && autoCapsOn() ? w.charAt(0).toUpperCase() + w.slice(1) : w);
       const items: SuggestionItem[] = next.map(text => ({ text: cased(text), literal: false }));
       suggestionBar.current?.show(offerSign ? [{ text: sign, literal: false, signature: true }, ...items] : items);
+      sendPlan();
       return;
     }
     // ⌫ logo depois de uma correção: a palavra digitada volta "entre aspas" na frente,
@@ -560,11 +603,14 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     const quick = suggest(word, 3, prev, true, contextWords, recent);
     show(quick);
     if (quick.partial) {
+      // Teclado novo: o espaço pronto espera a busca ampla (a correção vem dela)
       fullTimer.current = setTimeout(() => {
         fullTimer.current = null;
-        if (context.currentWord() + context.wordTail() === word) show(suggest(word, 3, prev, false, contextWords, recent));
+        if (context.currentWord() + context.wordTail() !== word) return;
+        show(suggest(word, 3, prev, false, contextWords, recent));
+        sendPlan();
       }, FULL_SUGGEST_DELAY_MS);
-    }
+    } else sendPlan();
   };
 
   /**
@@ -588,55 +634,61 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
    * e o `trail` entram numa só edição, com o cursor logo depois (nunca espaço a
    * menos ou a mais).
    */
-  const applyAutocorrect = (trail: string): boolean => {
-    if (!context.allowsAutoCorrect()) return false;
+  const planAutocorrect = (): AutocorrectPlan => {
+    const none: AutocorrectPlan = { edit: null, learn: [] };
+    if (!context.allowsAutoCorrect()) return none;
     const token = context.currentToken();
     // Substituição de texto do iPhone ("obg" → "obrigado", Ajustes › Teclado): como no
     // teclado da Apple, vale mesmo com a correção desligada. ⌫ logo depois oferece o atalho de volta
     const expansion = !context.wordTail() && !keepAsTyped.current.has(token.toLowerCase()) ? shortcutFor(token) : undefined;
-    if (expansion) {
-      out.current.replaceTextBeforeCursor(token.length, expansion + trail);
-      context.replace(token.length, expansion + trail);
-      lastFix.current = { original: token, fixed: expansion, trail };
-      return true;
-    }
+    if (expansion) return { edit: { count: token.length, original: token, fixed: expansion }, learn: [] };
     // E-mail (com @, ou o começo de um e-mail guardado): fica como a pessoa escreveu
-    if (token.includes('@') || suggestEmail(token, false)) return false;
+    if (token.includes('@') || suggestEmail(token, false)) return none;
     // Desligada nas Configurações do teclado (app): só aprende, não troca a palavra
     if (!autocorrectOn()) {
       const typed = context.currentWord();
-      if (typed) learn(typed, context.previousWord());
-      return false;
+      return { edit: null, learn: typed ? [[typed, context.previousWord()]] : [] };
     }
     const word = context.currentWord();
-    if (!word) return false;
+    if (!word) return none;
     // Espaço no meio de uma palavra: a pessoa está separando, não terminando a palavra
-    if (context.wordTail()) return false;
+    if (context.wordTail()) return none;
     const prev = context.previousWord();
     // Alongada de propósito ("Boaaaa", "kkkkk"): fica como a pessoa escreveu
-    if (isElongated(word)) return false;
+    if (isElongated(word)) return none;
     // Mantida pela pessoa, ou com maiúscula no meio da frase (nome, apelido): fica como está
     if (keepAsTyped.current.has(word.toLowerCase()) || (word[0] !== word[0].toLowerCase() && !context.wordStartsSentence())) {
-      learn(word, prev);
-      return false;
+      return { edit: null, learn: [[word, prev]] };
     }
     const contextWords = context.previousWords(CONTEXT_WORDS);
     const { autocorrect } = suggest(word, 3, prev, false, contextWords, context.recentWords(RECENT_WORDS));
-    if (!autocorrect || autocorrect === word) {
-      learn(word, prev);
-      return false;
-    }
-    out.current.replaceTextBeforeCursor(word.length, autocorrect + trail);
-    context.replace(word.length, autocorrect + trail);
-    lastFix.current = { original: word, fixed: autocorrect, trail };
+    if (!autocorrect || autocorrect === word) return { edit: null, learn: [[word, prev]] };
     // Separação ("quero estar"): conta cada parte e o par, para a próxima vez já saber
+    const learnParts: AutocorrectPlan['learn'] = [];
     let before = prev;
     for (const part of autocorrect.split(' ')) {
-      learn(part, before);
+      learnParts.push([part, before]);
       before = part.toLowerCase();
     }
-    return true;
+    return { edit: { count: word.length, original: word, fixed: autocorrect }, learn: learnParts };
   };
+
+  /**
+   * Faz o que o plano diz: a palavra corrigida e o `trail` entram numa só edição.
+   * `applied`: as teclas nativas (teclado novo) já trocaram no campo; só a cópia local muda.
+   */
+  const commitAutocorrect = (plan: AutocorrectPlan, trail: string, applied = false): boolean => {
+    const edit = plan.edit;
+    if (edit) {
+      if (!applied) out.current.replaceTextBeforeCursor(edit.count, edit.fixed + trail);
+      context.replace(edit.count, edit.fixed + trail);
+      lastFix.current = { original: edit.original, fixed: edit.fixed, trail };
+    }
+    for (const [w, prev] of plan.learn) learn(w, prev);
+    return !!edit;
+  };
+
+  const applyAutocorrect = (trail: string): boolean => commitAutocorrect(planAutocorrect(), trail);
 
   /**
    * A oferta de desfazer ainda vale para o que está antes do cursor (`word` = palavra
@@ -693,7 +745,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   // Contexto do campo: ao abrir, ao trocar de campo e quando o cursor muda por fora
   useEffect(() => {
-    context.reset();
+    holdHints(context.reset());
     // Campo do próprio teclado: só o cursor muda por fora (toque entre as letras, colar)
     if (internal) {
       const off = out.current.onSelectionChange?.(() => context.onSelectionChange({}));
@@ -711,7 +763,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       setFontScale(keyFontScale());
       // Trocou de campo: guarda os e-mails do campo anterior antes de reler
       rememberEmails(false);
-      context.reset();
+      // Teclado novo: as teclas nativas esperam o campo novo ser lido
+      holdHints(context.reset());
       setEmojiOpen(false);
       // Se o campo for numérico no Android (telefone/números), abre em numeric; senão, SEMPRE letras (alpha)
       const isNumericField = !!(e?.inputType && ((e.inputType & 0xf) === 0x2 || (e.inputType & 0xf) === 0x3));
@@ -733,11 +786,14 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   // ── Ações ────────────────────────────────────────────────────────────
 
   const typeText = useCallback(
-    (v: string) => {
+    // applied: teclado novo, a letra já entrou no campo (as teclas nativas só mandam direto letra comum)
+    (v: string, applied = false) => {
       const lastIsAutoSpace = autoSpace.current !== null && context.lastChar() === ' ';
       autoSpace.current = null;
       lastFix.current = null;
-      if (lastIsAutoSpace && SNAP_PUNCTUATION.includes(v)) {
+      if (applied) {
+        context.insert(v);
+      } else if (lastIsAutoSpace && SNAP_PUNCTUATION.includes(v)) {
         // "palavra ." → "palavra. " (depois da sugestão escolhida ou da correção automática)
         out.current.replaceTextBeforeCursor(1, `${v} `);
         context.replace(1, `${v} `);
@@ -807,16 +863,18 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   }, [setShift]);
 
   /** Um ⌫ (desfaz a correção automática logo depois dela). */
-  const deleteOnceRef = useRef(() => Promise.resolve(false));
-  deleteOnceRef.current = () => {
+  const deleteOnceRef = useRef<(applied?: boolean) => Promise<boolean>>(() => Promise.resolve(false));
+  // applied: teclado novo, o ⌫ já apagou no campo (só quando não havia correção para desfazer)
+  deleteOnceRef.current = (applied = false) => {
     autoSpace.current = null;
-    if (undoAutocorrect()) {
+    if (applied) lastFix.current = null;
+    else if (undoAutocorrect()) {
       refresh.current();
       return Promise.resolve(true);
     }
     context.deleteOne();
     refresh.current();
-    return out.current.deleteBackward();
+    return applied ? Promise.resolve(true) : out.current.deleteBackward();
   };
   const deleteOnce = useCallback(() => {
     deleteOnceRef.current();
@@ -1340,6 +1398,231 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     rowBoxes.current[i] = { x, y, w: width, h: height };
   };
 
+  // ── Teclado novo do iPhone (teste): conversa com as teclas nativas ─────
+  // Cada tecla vem numerada (onNativeKey). Letras comuns, o ⌫ simples e o espaço pronto já
+  // entraram no campo (applied): aqui só a cópia local e o resto (corretor, barra, maiúscula).
+  // O resto o JS faz como no clássico. Depois, o estado volta para as teclas (sendHint).
+
+  /** Última tecla nativa já tratada (o estado mandado vale a partir dela). */
+  const nativeSeq = useRef(0);
+  /** Relendo o campo (teclado abriu, cursor andou): as teclas nativas esperam pelo JS. */
+  const hintHold = useRef(0);
+  /** Os últimos espaços prontos mandados (o que entrar diz qual foi). */
+  const spacePlans = useRef<Array<{ id: number; plan: AutocorrectPlan }>>([]);
+
+  /** Diz às teclas nativas o estado do JS depois da última tecla tratada. */
+  const sendHint = (space: NativeKeysState['space'] = null) => {
+    if (!nativeRef.current || hintHold.current > 0) return;
+    KeyboardBridge.setNativeKeysState({
+      seq: nativeSeq.current,
+      shift: shiftRef.current,
+      mode: modeRef.current,
+      word: context.currentWord(),
+      deleteFast: !lastFix.current,
+      space,
+    });
+  };
+
+  /**
+   * O que o espaço faria agora (a mesma conta do typeSpace), para as teclas nativas fazerem
+   * sozinhas. null = o JS decide: logo depois de outro espaço (dois espaços viram ponto, o
+   * espaço da sugestão engole o seguinte).
+   */
+  const planSpace = (): NativeKeysState['space'] => {
+    if (context.lastChar() === ' ') return null;
+    const plan = planAutocorrect();
+    const count = plan.edit ? plan.edit.count : 0;
+    const text = plan.edit ? `${plan.edit.fixed} ` : ' ';
+    const id = ++spacePlanIds;
+    spacePlans.current = [...spacePlans.current.slice(-3), { id, plan }];
+    const shiftAfter: ShiftState =
+      shiftRef.current === 'lock' ? 'lock' : autoCapsOn() && context.atSentenceStartAfter(count, text) ? 'once' : 'off';
+    return { id, count, text, shiftAfter };
+  };
+
+  /** Estado + espaço pronto (depois que a barra calculou a palavra atual). */
+  const sendPlan = () => {
+    if (nativeRef.current && hintHold.current === 0) sendHint(planSpace());
+  };
+
+  /** Segura o estado até o campo ser relido (enquanto isso as teclas nativas mandam tudo para o JS). */
+  const holdHints = (reading: Promise<void>) => {
+    hintHold.current++;
+    reading.finally(() => {
+      hintHold.current--;
+      sendPlan();
+    });
+  };
+
+  /** O espaço pronto entrou pelas teclas nativas: a cópia local e o resto do typeSpace. */
+  const commitNativeSpace = (id: number | undefined) => {
+    const ready = spacePlans.current.find(p => p.id === id);
+    spacePlans.current = [];
+    rememberEmails(true);
+    autoSpace.current = null;
+    lastFix.current = null;
+    if (ready) {
+      if (commitAutocorrect(ready.plan, ' ', true)) autoSpace.current = 'fix';
+      else context.insert(' ');
+    } else {
+      // Não devia acontecer (o espaço não é um que o JS mandou): relê o campo
+      holdHints(context.resync());
+    }
+    lastSpaceAt.current = Date.now();
+    if (modeRef.current !== 'alpha') setMode('alpha');
+    refresh.current();
+  };
+
+  /** Uma tecla das teclas nativas. Depois, o estado volta para elas. */
+  const onNativeKey = useRef<(e: NativeKeyEvent) => void>(() => {});
+  onNativeKey.current = e => {
+    nativeSeq.current = e.seq;
+    // O trabalho de fundo (nuvem, dicionário) espera a pessoa parar de digitar
+    noteTyping();
+    switch (e.t) {
+      case 'char':
+        typeText(e.v, e.applied);
+        if (e.ms !== undefined) recordKeyMs(e.ms);
+        else if (!e.applied) sampleKey(e.ts);
+        break;
+      case 'delete':
+        deleteOnceRef.current(e.applied);
+        break;
+      case 'space':
+        if (e.applied) commitNativeSpace(e.id);
+        else typeSpace();
+        if (e.ms !== undefined) recordKeyMs(e.ms);
+        else if (!e.applied) sampleKey(e.ts);
+        break;
+      case 'enter':
+        runRef.current(ENTER_KEY);
+        break;
+      case 'shift':
+        setShift(e.state);
+        sendPlan();
+        return;
+      case 'mode':
+        setMode(e.to);
+        sendPlan();
+        return;
+      case 'emoji':
+        setEmojiOpen(true);
+        break;
+      case 'cursor':
+        autoSpace.current = null;
+        lastFix.current = null;
+        // O cursor andou: relê o campo antes de as teclas voltarem a digitar sozinhas
+        if (e.phase === 'end') {
+          holdHints(context.resync());
+          return;
+        }
+        break;
+      case 'sync':
+        // Toque fora das teclas (barra, menu) já tratado, ou vista nova das teclas
+        sendPlan();
+        return;
+      default:
+        break;
+    }
+    sendHint();
+  };
+  useEffect(() => {
+    if (!canNative) return;
+    return KeyboardBridge.onNativeKey(e => onNativeKey.current(e));
+  }, [canNative]);
+
+  /** Vibração e som (as teclas nativas tocam sozinhas): relidos quando o teclado abre. */
+  const [tapConfig, setTapConfig] = useState(tapFeedbackConfig);
+  useEffect(() => {
+    if (!canNative) return;
+    return KeyboardBridge.onKeyboardShow(() => {
+      // A chave do teste pode ter mudado no app com o teclado fechado
+      setNativeMode(nativeKeysOn());
+      setTapConfig(prev => {
+        const next = tapFeedbackConfig();
+        return next.level === prev.level && next.sound === prev.sound ? prev : next;
+      });
+    });
+  }, [canNative]);
+
+  // Configurações › Desempenho do teclado: de qual teclado é a medida
+  useEffect(() => {
+    if (!internal) setKeyEngine(nativeKeys ? 'native' : 'classic');
+  }, [internal, nativeKeys]);
+
+  // A "tecla invisível" nativa usa o mesmo dicionário: vai uma vez por idioma, com o teclado parado
+  useEffect(() => {
+    if (!nativeKeys) return;
+    const send = () => {
+      if (nativeLexiconLang === typingLang) return;
+      const snap = lexiconSnapshot(typingLang);
+      if (!snap) {
+        runWhenIdle('nativeLexicon', send, 1500);
+        return;
+      }
+      nativeLexiconLang = snap.lang;
+      KeyboardBridge.setNativeLexicon(snap.lang, snap.text);
+    };
+    runWhenIdle('nativeLexicon', send, 800);
+    return () => cancelIdle('nativeLexicon');
+  }, [nativeKeys, typingLang]);
+
+  /** O desenho das teclas nativas: as mesmas fileiras, cores, fontes e ícones do clássico. */
+  const colors = useColors();
+  const nativeConfig = useMemo((): NativeKeysConfig | null => {
+    if (!nativeKeys) return null;
+    const { faces, pressed } = keyFaceColors(colors.scheme === 'dark');
+    const layer = (m: Mode) =>
+      buildRows(m, 'off', typingLang).map(row =>
+        row.map(k => ({ id: k.id, label: k.label, icon: k.icon, kind: k.kind, flex: k.flex, action: k.action, letter: k.letter })),
+      );
+    return {
+      lang: typingLang,
+      layers: { alpha: layer('alpha'), numeric: layer('numeric'), symbols: layer('symbols') },
+      accents: ACCENTS,
+      icons: Object.fromEntries(NATIVE_ICONS.map(n => [n, iconShapes(n)])),
+      style: {
+        faces,
+        pressed,
+        text: colors.text,
+        textSecondary: colors.textSecondary,
+        onPrimary: colors.onPrimary,
+        primary: colors.primary,
+        popup: colors.key,
+        keyRadius: radius.key + 2,
+        popupRadius: radius.sm,
+        optionRadius: radius.key,
+        rowGap: compact ? 5 : ROW_GAP,
+        keyGap: KEY_GAP,
+        padH: 3,
+        padTop: compact ? 1 : 2,
+        padBottom: compact ? 2 : 4,
+        fontScale,
+        blankOpacity: 0.55,
+      },
+      feedback: tapConfig,
+      timing: {
+        longPressMs: LONG_PRESS_MS,
+        doubleTapMs: DOUBLE_TAP_MS,
+        repeatDelayMs: REPEAT_DELAY_MS,
+        repeatIntervalMs: REPEAT_INTERVAL_MS,
+        repeatMaxMs: MAX_REPEAT_MS,
+      },
+      cursor: {
+        start: CURSOR_START,
+        step: CURSOR_STEP,
+        startV: CURSOR_START_V,
+        lineStep: CURSOR_LINE_STEP,
+        slow: CURSOR_SLOW,
+        fast: CURSOR_FAST,
+        maxGain: CURSOR_MAX_GAIN,
+        tickMs: CURSOR_TICK_MS,
+      },
+      snap: SNAP_PUNCTUATION,
+      sampleEvery: 8,
+    };
+  }, [nativeKeys, colors, typingLang, compact, fontScale, tapConfig]);
+
   if (emojiOpen) {
     return (
       <View style={styles.container} testID="typing-keyboard">
@@ -1365,31 +1648,36 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         onDismissClip={dismissClip}
       />
 
-      <View ref={areaRef} style={styles.keysArea} onLayout={measureOrigin} {...responder}>
-        {/* As teclas só desenham: quem recebe o toque é a área inteira */}
-        <View style={[styles.rows, compact && styles.rowsCompact]} pointerEvents="none">
-          {rows.map((row, i) => (
-            <View key={i} style={styles.row} onLayout={onRowLayout(i)}>
-              {rowInset(row) > 0 && <View style={{ flex: rowInset(row) }} />}
-              {row.map(k => (
-                <KeyView
-                  key={k.id}
-                  label={k.label}
-                  icon={k.icon}
-                  kind={k.kind}
-                  flex={k.flex}
-                  active={k.action.t === 'shift' && shift !== 'off'}
-                  scale={fontScale}
-                  blank={trackpad}
-                />
-              ))}
-              {rowInset(row) > 0 && <View style={{ flex: rowInset(row) }} />}
-            </View>
-          ))}
+      {nativeConfig ? (
+        // Teclado novo (teste): as teclas do próprio iPhone (NativeKeys)
+        <NativeKeys style={styles.keysArea} config={nativeConfig} />
+      ) : (
+        <View ref={areaRef} style={styles.keysArea} onLayout={measureOrigin} {...responder}>
+          {/* As teclas só desenham: quem recebe o toque é a área inteira */}
+          <View style={[styles.rows, compact && styles.rowsCompact]} pointerEvents="none">
+            {rows.map((row, i) => (
+              <View key={i} style={styles.row} onLayout={onRowLayout(i)}>
+                {rowInset(row) > 0 && <View style={{ flex: rowInset(row) }} />}
+                {row.map(k => (
+                  <KeyView
+                    key={k.id}
+                    label={k.label}
+                    icon={k.icon}
+                    kind={k.kind}
+                    flex={k.flex}
+                    active={k.action.t === 'shift' && shift !== 'off'}
+                    scale={fontScale}
+                    blank={trackpad}
+                  />
+                ))}
+                {rowInset(row) > 0 && <View style={{ flex: rowInset(row) }} />}
+              </View>
+            ))}
+          </View>
+          <PressFeedback ref={feedback} scale={fontScale} />
+          <AccentPopup ref={accentPopup} />
         </View>
-        <PressFeedback ref={feedback} scale={fontScale} />
-        <AccentPopup ref={accentPopup} />
-      </View>
+      )}
     </View>
   );
 }
