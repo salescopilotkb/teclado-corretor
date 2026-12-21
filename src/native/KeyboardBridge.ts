@@ -49,6 +49,8 @@ interface KeyboardBridgeNative {
   shareAsFiles?(urls: string[], names: string[]): Promise<ShareResult>;
   // Só no iPhone: o teclado precisa do "Acesso Total" para internet, dados do app e copiar fotos
   hasFullAccess?(): Promise<boolean>;
+  // Só no iPhone: nomes da agenda e substituições de texto (UILexicon)
+  getSystemLexicon?(): Promise<Array<{ input: string; text: string }>>;
   prefetchMedia?(urls: string[]): Promise<number>;
   openApp?(): Promise<boolean>;
   openUrl?(url: string): Promise<boolean>;
@@ -374,6 +376,12 @@ export const KeyboardBridge = {
   /** iPhone: o "Acesso Total" está ligado? (no Android é sempre sim) */
   hasFullAccess: (): Promise<boolean> =>
     Native?.hasFullAccess ? Native.hasFullAccess().catch(() => true) : Promise.resolve(true),
+  /**
+   * iPhone: os nomes da agenda e as substituições de texto da pessoa (Ajustes › Teclado ›
+   * Substituição de Texto), para o corretor. Sem o recurso (Android, versão antiga): lista vazia.
+   */
+  getSystemLexicon: (): Promise<Array<{ input: string; text: string }>> =>
+    Native?.getSystemLexicon ? Native.getSystemLexicon().catch(() => []) : Promise.resolve([]),
 
   onKeyboardShow(cb: (e: KeyboardShowEvent) => void) {
     const sub = emitter?.addListener('onKeyboardShow', cb);

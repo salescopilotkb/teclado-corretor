@@ -18,6 +18,8 @@ import { TypingContext } from '../typing/typingContext';
 import { createDeleteRepeater } from '../utils/deleteRepeater';
 import { cancelIdle, noteTyping, runWhenIdle } from '../utils/idle';
 import { sampleKey } from '../utils/keyboardPerf';
+import { refreshSystemLexicon } from '../utils/systemLexiconSync';
+import { shortcutFor } from '../typing/systemLexicon';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyFace, pressedColor } from './KeyFace';
@@ -517,6 +519,13 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     const contextWords = context.previousWords(CONTEXT_WORDS);
     const recent = context.recentWords(RECENT_WORDS);
     if (!word) {
+      // ⌫ depois de um atalho que termina em pontuação ("omw" → "Estou a caminho!"):
+      // o atalho digitado volta "entre aspas", como numa correção
+      const offer = revertOffer.current;
+      if (offer && revertTargetsFix(offer, word)) {
+        suggestionBar.current?.show([...emailItem, { text: offer.original, literal: true, revert: true }]);
+        return;
+      }
       // Logo depois do espaço (ou no começo): as próximas palavras prováveis
       const last = context.lastChar();
       const atGap = last === '' || /\s/.test(last);
@@ -531,11 +540,20 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     // ⌫ logo depois de uma correção: a palavra digitada volta "entre aspas" na frente,
     // para a pessoa escolher (só assim ela volta e entra no dicionário)
     const offer = revertOffer.current;
-    if (offer && (offer.fixed !== word || context.wordTail())) revertOffer.current = null;
+    // Palavras separadas ("queroestar" → "quero estar"): a palavra atual é só a última parte
+    if (offer && (!revertTargetsFix(offer, word) || context.wordTail())) revertOffer.current = null;
     const revertItem: SuggestionItem[] = revertOffer.current ? [{ text: revertOffer.current.original, literal: true, revert: true }] : [];
+    // Atalho de uma substituição de texto do iPhone: o texto dela vai na frente
+    const expansion = shortcutFor(token);
+    const shortcutItem: SuggestionItem[] = expansion ? [{ text: expansion, literal: false }] : [];
     const show = (r: Suggestions) =>
       suggestionBar.current?.show(
-        [...emailItem, ...revertItem, ...barItems(word, isKnownWord(word), r).filter(i => !(revertItem.length && i.literal))].slice(0, 3),
+        [
+          ...emailItem,
+          ...shortcutItem,
+          ...revertItem,
+          ...barItems(word, isKnownWord(word), r).filter(i => !(revertItem.length && i.literal) && i.text !== expansion),
+        ].slice(0, 3),
       );
     // Barra rápida (erros simples); a busca ampla (erros de várias letras) só depois
     // de uma pausa, para nunca segurar a próxima tecla. O espaço reaproveita a conta
@@ -572,8 +590,17 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
    */
   const applyAutocorrect = (trail: string): boolean => {
     if (!context.allowsAutoCorrect()) return false;
-    // E-mail (com @, ou o começo de um e-mail guardado): fica como a pessoa escreveu
     const token = context.currentToken();
+    // Substituição de texto do iPhone ("obg" → "obrigado", Ajustes › Teclado): como no
+    // teclado da Apple, vale mesmo com a correção desligada. ⌫ logo depois oferece o atalho de volta
+    const expansion = !context.wordTail() && !keepAsTyped.current.has(token.toLowerCase()) ? shortcutFor(token) : undefined;
+    if (expansion) {
+      out.current.replaceTextBeforeCursor(token.length, expansion + trail);
+      context.replace(token.length, expansion + trail);
+      lastFix.current = { original: token, fixed: expansion, trail };
+      return true;
+    }
+    // E-mail (com @, ou o começo de um e-mail guardado): fica como a pessoa escreveu
     if (token.includes('@') || suggestEmail(token, false)) return false;
     // Desligada nas Configurações do teclado (app): só aprende, não troca a palavra
     if (!autocorrectOn()) {
@@ -602,9 +629,22 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     out.current.replaceTextBeforeCursor(word.length, autocorrect + trail);
     context.replace(word.length, autocorrect + trail);
     lastFix.current = { original: word, fixed: autocorrect, trail };
-    learn(autocorrect, prev);
+    // Separação ("quero estar"): conta cada parte e o par, para a próxima vez já saber
+    let before = prev;
+    for (const part of autocorrect.split(' ')) {
+      learn(part, before);
+      before = part.toLowerCase();
+    }
     return true;
   };
+
+  /**
+   * A oferta de desfazer ainda vale para o que está antes do cursor (`word` = palavra
+   * atual)? Vale a palavra corrigida, a última parte de uma separação ("quero estar")
+   * e o fim de um atalho, mesmo com pontuação ("Estou a caminho!").
+   */
+  const revertTargetsFix = (offer: { fixed: string }, word: string) =>
+    offer.fixed === word || (offer.fixed.endsWith(word) && context.endsWith(offer.fixed));
 
   /**
    * ⌫ logo depois de uma correção automática: apaga só o espaço (ou a pontuação). A
@@ -636,6 +676,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
 
   // Dicionário montado logo depois de abrir, em fatias (as primeiras letras não esperam)
   useEffect(() => {
+    if (!internal) refreshSystemLexicon();
     const cancel = prepareLexicon(() => {
       refresh.current();
       runWhenIdle('warmLexicon', warmLexicon, 500);
@@ -665,6 +706,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       // O app pode ter mudado o "Meu dicionário" (ou a conta) com o teclado fechado: relê
       syncUserWordsOwner();
       reloadUserWords();
+      // iPhone: nomes da agenda e substituições de texto (de 5 em 5 minutos, fora da digitação)
+      refreshSystemLexicon();
       setFontScale(keyFontScale());
       // Trocou de campo: guarda os e-mails do campo anterior antes de reler
       rememberEmails(false);
@@ -932,13 +975,24 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         learn(item.text, prev);
         out.current.insertText(`${item.text}${space}`);
         context.insert(`${item.text}${space}`);
-      } else if (item.revert && word) {
-        // A palavra de antes da correção: volta a ela e ela entra no dicionário
+      } else if (item.revert && (word || revertOffer.current)) {
+        // A palavra de antes da correção: volta a ela e ela entra no dicionário.
+        // Numa separação ("quero estar") troca as duas partes, não só a última
+        const offer = revertOffer.current;
         revertOffer.current = null;
+        const span = offer && offer.fixed !== word && revertTargetsFix(offer, word) ? offer.fixed.length : word.length;
+        const before = span > word.length ? context.textBefore().slice(0, -span) : '';
+        // A palavra antes da separação (como em TypingContext.previousWord)
+        const prevOfFix =
+          span <= word.length
+            ? prev
+            : !before.trim() || /[.!?…\n]\s*$/.test(before)
+              ? '^'
+              : /([A-Za-zÀ-ÖØ-öø-ÿ]+)[\s,]+$/.exec(before)?.[1]?.toLowerCase();
         keepAsTyped.current.add(item.text.toLowerCase());
-        accept(item.text, prev);
-        out.current.replaceTextBeforeCursor(word.length, `${item.text}${space}`);
-        context.replace(word.length, `${item.text}${space}`);
+        accept(item.text, prevOfFix);
+        out.current.replaceTextBeforeCursor(span, `${item.text}${space}`);
+        context.replace(span, `${item.text}${space}`);
       } else if (item.literal || !word) {
         // Manter o que foi digitado (e não corrigir mais essa palavra). Tocar na
         // palavra "entre aspas" é o único jeito de uma palavra nova entrar no dicionário
