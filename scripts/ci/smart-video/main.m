@@ -178,6 +178,19 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
   adopted = call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module adopt:@"keycon-upload://9-9/video" remoteUrl:final resolver:a rejecter:b]; });
   check([adopted isEqual:@NO], @"adotou uma versão que não existe");
 
+  printf("Envio cancelado enquanto a versão dele é preparada: para na hora\n");
+  dispatch_semaphore_t stopped = dispatch_semaphore_create(0);
+  __block id gaveUp = nil;
+  [module prepareLocal:big.absoluteString remoteUrl:@"keycon-upload://2-2/video"
+              resolver:^(id r) { gaveUp = r; dispatch_semaphore_signal(stopped); }
+              rejecter:^(NSString *c, NSString *m, NSError *e) { gaveUp = e; dispatch_semaphore_signal(stopped); }];
+  [NSThread sleepForTimeInterval:1.5];
+  NSDate *asked = [NSDate date];
+  call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module adopt:@"keycon-upload://2-2/video" remoteUrl:@"" resolver:a rejecter:b]; });
+  dispatch_semaphore_wait(stopped, DISPATCH_TIME_FOREVER);
+  check([gaveUp isKindOfClass:[NSError class]] && KeyconVideoIsError(gaveUp, KeyconVideoErrorCancelled) && -asked.timeIntervalSinceNow < 5, @"continuou convertendo");
+  check(filesIn(@"smart-video-tmp") == 0, @"sobrou arquivo temporário");
+
   printf("Teclado sem memória: desiste sem fechar, e o app prepara primeiro\n");
   NSURL *heavy = [NSURL URLWithString:@"https://r2.teste/casos/pesado.mp4?X=1"];
   NSString *(^stateOf)(NSURL *) = ^NSString *(NSURL *url) {

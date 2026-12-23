@@ -294,10 +294,16 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 }
 
 + (void)cancelAll {
+  [self cancel:nil];
+}
+
+/** `key` = só este vídeo; nil = todos. */
++ (void)cancel:(nullable NSString *)key {
   NSMutableDictionary<NSString *, NSMutableArray<KeyconVideoRun *> *> *running = [self running];
   @synchronized(running) {
-    for (NSArray<KeyconVideoRun *> *runs in running.allValues) {
-      for (KeyconVideoRun *run in runs) run.cancelled = YES;
+    for (NSString *each in running) {
+      if (key && ![each isEqualToString:key]) continue;
+      for (KeyconVideoRun *run in running[each]) run.cancelled = YES;
     }
   }
 }
@@ -651,9 +657,11 @@ RCT_EXPORT_METHOD(adopt:(NSString *)pendingUrl
     resolve(@NO);
     return;
   }
+  NSString *key = [KeyconSmartVideo keyForURL:pending];
+  // O envio não deu certo: nem termina de converter
+  if (!remote) [KeyconSmartVideo cancel:key];
   // Na fila: espera a conversão dele terminar
   dispatch_async([KeyconSmartVideo workQueue], ^{
-    NSString *key = [KeyconSmartVideo keyForURL:pending];
     NSURL *file = [KeyconSmartVideo readyFileForKey:key];
     NSData *json = [NSData dataWithContentsOfURL:[KeyconSmartVideo file:key ext:@"json"]];
     NSDictionary *record = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
