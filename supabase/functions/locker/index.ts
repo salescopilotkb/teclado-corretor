@@ -27,6 +27,10 @@
  *   { action: "copy", keys: [...] }          → { copies: { key: novaKey } }  ("Fazer uma cópia"; confere o espaço)
  *   { action: "usage" }                      → { used, limit, plan }
  *
+ * Formato que não dá para colar na conversa pelo teclado do iPhone (vídeo WebM/MKV,
+ * áudio Ogg/Opus/WebM/AMR, SVG...): 415 unsupported_format (a mesma regra de
+ * src/files/sendable.ts; vale também para versões antigas do app).
+ *
  * Erros do plano: 413 file_too_large { max } · 413 quota_exceeded { used, limit, plan }
  * · 403 plan_limit { limit: "files", max } · 403 plan_limit { limit: "dependent" } (dependente só lê)
  */
@@ -82,6 +86,26 @@ const EXTENSION_BY_TYPE: Record<string, string> = {
   'audio/ogg': 'ogg',
   'application/pdf': 'pdf',
 };
+
+/** Mesma regra de src/files/sendable.ts: só formatos que dão para colar na conversa. */
+const VIDEO_MIME = new Set(['video/mp4', 'video/quicktime', 'video/x-m4v', 'video/3gpp', 'video/3gpp2']);
+const AUDIO_MIME = new Set(['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/x-aac', 'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/wave']);
+const IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'heic', 'heif', 'webp', 'avif', 'bmp', 'tif', 'tiff']);
+const VIDEO_EXT = new Set(['mp4', 'mov', 'm4v', '3gp', '3g2']);
+const AUDIO_EXT = new Set(['m4a', 'aac', 'mp3', 'wav']);
+const DOC_EXT = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'rtf', 'pages', 'numbers', 'key', 'odt', 'ods', 'odp']);
+const DOC_MIME = /^(application\/pdf|text\/(plain|csv|rtf)|application\/(msword|rtf|vnd\.ms-|vnd\.openxmlformats-officedocument\.|vnd\.oasis\.opendocument\.|vnd\.apple\.))/;
+
+function sendable(mimeIn: string, name: string): boolean {
+  const m = mimeIn.toLowerCase().split(';')[0].trim();
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase() ?? '';
+  const generic = !m || m === 'application/octet-stream' || m === 'binary/octet-stream';
+  if (!generic && m.startsWith('image/')) return m !== 'image/svg+xml' && ext !== 'svg';
+  if (!generic && m.startsWith('video/')) return VIDEO_MIME.has(m);
+  if (!generic && m.startsWith('audio/')) return AUDIO_MIME.has(m);
+  if (!generic) return DOC_MIME.test(m) || DOC_EXT.has(ext);
+  return IMAGE_EXT.has(ext) || VIDEO_EXT.has(ext) || AUDIO_EXT.has(ext) || DOC_EXT.has(ext);
+}
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -154,6 +178,7 @@ Deno.serve(async req => {
     const mime = String(body.mime ?? 'application/octet-stream').slice(0, 100);
     const name = String(body.name ?? 'arquivo');
     if (!Number.isFinite(size) || size < 0) return json({ error: 'bad_size' }, 400);
+    if (!sendable(mime, name)) return json({ error: 'unsupported_format' }, 415);
     const plan = await planOf(supabase);
     const max = plan.max[kindOf(mime)];
     if (size > max) return json({ error: 'file_too_large', max, plan: plan.plan }, 413);
@@ -174,6 +199,7 @@ Deno.serve(async req => {
     const mime = String(body.mime ?? 'application/octet-stream').slice(0, 100);
     const name = String(body.name ?? 'arquivo');
     if (!Number.isFinite(size) || size <= 0) return json({ error: 'bad_size' }, 400);
+    if (!sendable(mime, name)) return json({ error: 'unsupported_format' }, 415);
     const plan = await planOf(supabase);
     const max = plan.max[kindOf(mime)];
     if (size > max) return json({ error: 'file_too_large', max, plan: plan.plan }, 413);

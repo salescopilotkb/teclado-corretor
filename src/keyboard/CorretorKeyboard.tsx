@@ -4,7 +4,7 @@
  * letras (fixo) em cima; embaixo Arquivos, Produtos, Atalhos, Agenda, CRM e
  * Mais, na ordem que o usuário escolher (segurar e arrastar).
  */
-import { t, tSell } from '../i18n';
+import { t } from '../i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Platform, Pressable, Text, View } from 'react-native';
 import { canTranslate } from '../native/Translator';
@@ -571,7 +571,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       }
       sending.current = true;
       showToast(t('Baixando foto...'), 30000);
-      let reason: string;
       try {
         const result = await KeyboardBridge.commitImage(url, title);
         if (result === 'sent') {
@@ -585,28 +584,35 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           });
           return;
         }
-        reason = result === 'unsupported' ? t('Este app não recebe fotos pelo teclado') : t('O app recusou a foto');
+        // Android, app que não recebe foto pelo teclado: vai o ARQUIVO pelo compartilhamento
+        // (nunca um link no lugar da foto)
+        const shared = await KeyboardBridge.shareMedia([url]).catch(() => null);
+        if (shared) {
+          showToast(t('Escolha a conversa para enviar'), 2500);
+          return;
+        }
+        showToast(result === 'unsupported' ? t('Este app não recebe fotos pelo teclado') : t('O app recusou a foto'), 4000);
       } catch (e) {
         if (tooBigToCopy(e) && (await shareViaApp([url], ''))) {
           showToast(t('Foto grande: abrindo o KEYCON para enviar'), 2500);
           return;
         }
-        reason = t(describeError(e));
+        // Não deu para mandar a foto: avisa o motivo (nada de link no lugar dela)
+        showToast(t(describeError(e)), 4500);
       } finally {
         sending.current = false;
       }
-      const ok = await KeyboardBridge.insertText(`[${tSell('Foto')}] ${title}: ${url}`).catch(() => false);
-      showToast(ok ? t('{v} Link inserido.', { v: sentence(reason) }) : reason, 4000);
     },
     [showToast, showPasteHint],
   );
 
   /**
    * Áudio, vídeo e várias fotos: baixa e abre o compartilhamento do Android
-   * (direto no app em foco, quando possível). Se falhar, insere o texto/link.
+   * (direto no app em foco, quando possível); no iPhone, copia para colar. Se não der,
+   * avisa o motivo: nunca manda um link no lugar do arquivo.
    */
   const shareMedia = useCallback(
-    async (urls: string[], fallbackText: string, kind?: MediaKind) => {
+    async (urls: string[], kind?: MediaKind) => {
       if (sending.current) {
         showToast(t('Aguarde o envio anterior'));
         return;
@@ -641,9 +647,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showToast(t('Arquivo grande: abrindo o KEYCON para enviar'), 2500);
           return;
         }
-        const reason = t(describeError(e));
-        const ok = await KeyboardBridge.insertText(fallbackText).catch(() => false);
-        showToast(ok ? t('{v} Link inserido.', { v: sentence(reason) }) : reason, 4000);
+        showToast(t(describeError(e)), 4500);
       } finally {
         sending.current = false;
       }
@@ -656,7 +660,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
    * vão copiados (os bytes originais) para colar; grande demais, pelo app.
    */
   const shareFiles = useCallback(
-    async (urls: string[], names: string[], fallbackText: string) => {
+    async (urls: string[], names: string[]) => {
       if (sending.current) {
         showToast(t('Aguarde o envio anterior'));
         return;
@@ -677,9 +681,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showToast(t('Arquivo grande: abrindo o KEYCON para enviar'), 2500);
           return;
         }
-        const reason = t(describeError(e));
-        const ok = await KeyboardBridge.insertText(fallbackText).catch(() => false);
-        showToast(ok ? t('{v} Link inserido.', { v: sentence(reason) }) : reason, 4000);
+        showToast(t(describeError(e)), 4500);
       } finally {
         sending.current = false;
       }

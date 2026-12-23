@@ -25,6 +25,7 @@ import { getLanguage, t } from '../i18n';
 import { supabase } from '../services/supabase';
 import { deleteUploadedMedia, UploadError, uploadMedia } from '../services/mediaUpload';
 import { isLockerPlan, LOCKER_PLANS, lockerSizeError } from './limits';
+import { unsendableReason } from './sendable';
 import { getPlan, limitMessage } from '../plans/plan';
 import type { LockerPlanId } from './limits';
 import type { LocalMedia, UploadedMedia } from '../services/mediaUpload';
@@ -129,6 +130,8 @@ function refusalOf(reply: { status: number; error: string; max?: number }, mime:
     return new UploadError(t('Seu Locker está cheio. Libere espaço ou mude de plano para enviar mais arquivos.'));
   }
   if (reply.error === 'file_too_large') return new UploadError(lockerSizeError(mime, size, sizes) ?? t('O arquivo é grande demais para o Locker.'));
+  // Formato que não dá para colar na conversa (o servidor também recusa)
+  if (reply.error === 'unsupported_format') return new UploadError(unsendableReason(mime) ?? t('Este formato não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.'));
   // Plano grátis: até 3 arquivos (supabase/plans.sql)
   if (reply.error === 'plan_limit') return new UploadError(limitMessage('files', reply.max ?? 3));
   if (reply.status === 401) return new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));

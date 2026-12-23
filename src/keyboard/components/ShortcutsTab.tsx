@@ -44,7 +44,8 @@ interface Props {
   seller: SellerProfile;
   onInsert: (text: string) => void;
   /** Compartilhamento do Android; fallbackText é inserido se falhar. */
-  onShare: (urls: string[], fallbackText: string, kind?: MediaKind) => void;
+  /** Áudio: Android, compartilhamento; iPhone, copiar e colar. Nunca vira link. */
+  onShare: (urls: string[], kind?: MediaKind) => void;
   /**
    * Tamanho do teclado: a lista abre um pouco mais alta (para ver mais
    * atalhos); busca e formulários em tela grande (o teclado de letras escreve neles).
@@ -85,7 +86,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
     list();
   };
   const sendText = (item: TextShortcut) => onInsert(applyTemplate(item.text, seller));
-  const sendAudio = (item: AudioShortcut) => onShare([item.audioUrl], audioLink(item), 'audio');
+  const sendAudio = (item: AudioShortcut) => onShare([item.audioUrl], 'audio');
   const sendLink = (item: LinkShortcut) => onInsert(linkMessage(item));
 
   if (screen.name === 'form') {

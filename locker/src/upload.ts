@@ -13,6 +13,7 @@
  */
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../../src/config/supabase';
 import { lockerSizeError } from '../../src/files/limits';
+import { unsendableReason } from '../../src/files/sendable';
 import type { LockerSizeLimits } from '../../src/files/limits';
 
 /** Tamanho máximo de cada tipo no plano da conta (o Drive informa ao abrir). */
@@ -266,6 +267,7 @@ function refuse(reply: { status: number; error: string }, mime: string, size: nu
   if (reply.error === 'quota_exceeded') throw new UploadFail(t('Seu Locker está cheio. Libere espaço ou mude de plano para enviar mais arquivos.'));
   if (reply.error === 'file_too_large') throw new UploadFail(lockerSizeError(mime, size, sizeLimits) ?? t('O arquivo é grande demais para o Locker.'));
   if (reply.error === 'plan_limit') throw new UploadFail(t('Seu plano não permite enviar mais arquivos. Mude de plano no app KEYCON.'));
+  if (reply.error === 'unsupported_format') throw new UploadFail(unsendableReason(mime) ?? t('Este formato não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.'));
   if (reply.status === 401) throw new UploadFail(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
   throw new Offline(t('Sem conexão com a internet. Verifique e tente de novo.'));
 }
@@ -286,6 +288,7 @@ async function toR2(jobId: string, file: File, mime: string): Promise<Stored | n
     if (reply.error === 'quota_exceeded') throw new UploadFail(t('Seu Locker está cheio. Libere espaço ou mude de plano para enviar mais arquivos.'));
     if (reply.error === 'file_too_large') throw new UploadFail(lockerSizeError(mime, file.size, sizeLimits) ?? t('O arquivo é grande demais para o Locker.'));
     if (reply.error === 'plan_limit') throw new UploadFail(t('Seu plano não permite enviar mais arquivos. Mude de plano no app KEYCON.'));
+    if (reply.error === 'unsupported_format') throw new UploadFail(unsendableReason(mime) ?? t('Este formato não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.'));
     if (reply.status === 401) throw new UploadFail(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
     throw new Offline(t('Sem conexão com a internet. Verifique e tente de novo.'));
   }
@@ -360,9 +363,10 @@ export async function startUploads(picked: PickedFile[], target: string | null, 
     const id = `up-${Date.now()}-${rand()}${rand()}`;
     const mime = mimeOf(file);
     const folderId = folders.get(dirs.join('/')) ?? target;
-    const tooBig = lockerSizeError(mime, file.size, sizeLimits);
-    add({ id, name: file.name, size: file.size, mime, status: tooBig ? 'error' : 'waiting', progress: 0, error: tooBig ?? undefined });
-    if (tooBig) continue;
+    // Formato que não dá para colar na conversa pelo teclado do iPhone: nem sobe
+    const refused = unsendableReason(mime, file.name) ?? lockerSizeError(mime, file.size, sizeLimits);
+    add({ id, name: file.name, size: file.size, mime, status: refused ? 'error' : 'waiting', progress: 0, error: refused ?? undefined });
+    if (refused) continue;
 
     const task = async () => {
       if (jobs.find(j => j.id === id)?.status === 'canceled') return;
@@ -421,8 +425,8 @@ export async function replaceUpload(target: LockerFile, file: File, onSaved: () 
   const session = data.session;
   if (!session) return t('Sessão expirada. Entre na conta de novo para enviar arquivos.');
   const mime = mimeOf(file);
-  const tooBig = lockerSizeError(mime, file.size, sizeLimits);
-  if (tooBig) return tooBig;
+  const refused = unsendableReason(mime, file.name) ?? lockerSizeError(mime, file.size, sizeLimits);
+  if (refused) return refused;
 
   const id = `up-${Date.now()}-${rand()}${rand()}`;
   add({ id, name: t('Nova versão de {name}', { name: target.name }), size: file.size, mime, status: 'waiting', progress: 0 });

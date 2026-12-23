@@ -1888,4 +1888,7 @@ export const ES: Record<string, string> = {
   "Não foi possível copiar o arquivo. Tente de novo.": "No se pudo copiar el archivo. Inténtalo de nuevo.",
   "Sem link: só você vê esta pasta.": "Sin enlace: solo tú ves esta carpeta.",
   "Sem link: só você e a sua equipe veem esta pasta. Os links de cada arquivo continuam abrindo para quem os recebeu.": "Sin enlace: solo tú y tu equipo ven esta carpeta. Los enlaces de cada archivo siguen abriéndose para quien los recibió.",
+  "O formato {format} não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.": "El formato {format} no se puede enviar desde el teclado (no se puede pegar en la conversación). Usa foto (JPG, PNG), video (MP4, MOV), audio (M4A, MP3) o PDF.",
+  "Este formato não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.": "Este formato no se puede enviar desde el teclado (no se puede pegar en la conversación). Usa foto (JPG, PNG), video (MP4, MOV), audio (M4A, MP3) o PDF.",
+  "Este navegador grava áudio num formato que não dá para enviar pelo teclado. Grave pelo app KEYCON no celular.": "Este navegador graba audio en un formato que no se puede enviar desde el teclado. Grábalo en la app KEYCON en el celular.",
 };

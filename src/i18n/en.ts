@@ -1888,4 +1888,7 @@ export const EN: Record<string, string> = {
   "Não foi possível copiar o arquivo. Tente de novo.": "Couldn't copy the file. Try again.",
   "Sem link: só você vê esta pasta.": "No link: only you see this folder.",
   "Sem link: só você e a sua equipe veem esta pasta. Os links de cada arquivo continuam abrindo para quem os recebeu.": "No link: only you and your team see this folder. Each file's link still opens for whoever received it.",
+  "O formato {format} não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.": "The {format} format can't be sent from the keyboard (it can't be pasted in the chat). Use a photo (JPG, PNG), video (MP4, MOV), audio (M4A, MP3) or PDF.",
+  "Este formato não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.": "This format can't be sent from the keyboard (it can't be pasted in the chat). Use a photo (JPG, PNG), video (MP4, MOV), audio (M4A, MP3) or PDF.",
+  "Este navegador grava áudio num formato que não dá para enviar pelo teclado. Grave pelo app KEYCON no celular.": "This browser records audio in a format that can't be sent from the keyboard. Record it in the KEYCON app on your phone.",
 };

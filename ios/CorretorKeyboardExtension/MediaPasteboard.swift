@@ -162,8 +162,9 @@ enum MediaPasteboard {
             return .success(([type.identifier: data], data.count))
         }
         guard let jpeg = jpegCopy(of: file) else {
-            // O iPhone não abre esta foto: como arquivo, vai o original; senão, não cola em lugar nenhum
-            return original ? .success(([type.identifier: data], data.count)) : .failure(Failure.unsupported)
+            // O iPhone não abre esta foto: não cola em lugar nenhum, então nem copia
+            // (nunca vai um arquivo que o app da conversa não aceita)
+            return .failure(Failure.unsupported)
         }
         var item: [String: Any] = [UTType.jpeg.identifier: jpeg]
         var bytes = jpeg.count
@@ -219,6 +220,10 @@ enum MediaPasteboard {
         if has("RIFF", at: 0), has("WEBP", at: 8) { return .webP }
         if has("RIFF", at: 0), has("WAVE", at: 8) { return .wav }
         if has("%PDF", at: 0) { return .pdf }
+        if has("BM", at: 0), b.count >= 10, b[6...9].allSatisfy({ $0 == 0 }) { return .bmp }
+        if b.count >= 4, (b[0] == 0x49 && b[1] == 0x49 && b[2] == 0x2A && b[3] == 0x00) || (b[0] == 0x4D && b[1] == 0x4D && b[2] == 0x00 && b[3] == 0x2A) {
+            return .tiff
+        }
         if has("ID3", at: 0) { return .mp3 }
         // Gravado no navegador (WebM) ou Ogg/Opus: o iPhone não cola nem converte
         if has("OggS", at: 0) { return nil }
@@ -244,8 +249,16 @@ enum MediaPasteboard {
                 return .mpeg4Movie
             }
         }
-        // Não reconheceu pelo conteúdo: só um tipo que o iPhone conhece (documentos etc.)
-        return declared.isDynamic || declared == .data ? nil : declared
+        // MOV antigo (de câmera), sem "ftyp": começa direto pelos blocos do vídeo
+        if ["moov", "mdat", "wide", "free", "skip"].contains(where: { has($0, at: 4) }) {
+            return declared.conforms(to: .movie) ? declared : .quickTimeMovie
+        }
+        // Não reconheceu pelo conteúdo: só documento que o iPhone conhece (Word, Excel,
+        // texto...). Áudio, vídeo ou foto que não reconheceu (AMR, FLAC, MKV, AVI, SVG...):
+        // nenhum app de conversa cola, então nem copia
+        if declared.isDynamic || declared == .data { return nil }
+        if declared.conforms(to: .audiovisualContent) || declared.conforms(to: .image) { return nil }
+        return declared
     }
 
     private static func utType(mime: String?, url: URL) -> UTType {

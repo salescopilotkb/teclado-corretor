@@ -12,6 +12,7 @@ import { PickError } from '../../native/MediaPicker';
 import { UploadError, uploadMedia } from '../../services/mediaUpload';
 import type { LocalMedia, PickBatch, UploadedMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
+import { unsendableReason } from '../../files/sendable';
 
 export interface SourceOption {
   key: string;
@@ -101,6 +102,12 @@ export function useUploader() {
         const failed: string[] = [];
         for (let i = 0; i < total; i++) {
           const media = files[i];
+          // Formato que não dá para colar na conversa (no iPhone): nem sobe
+          const blocked = unsendableReason(media.mimeType, media.name);
+          if (blocked) {
+            failed.push(blocked);
+            continue;
+          }
           const count = total > 1 ? { index: i + 1, total } : {};
           setUploading({ name: media.name, progress: 0, ...count });
           try {
