@@ -1,0 +1,72 @@
+// KeyconVideoEncoder (iOS) — analisa e converte vídeos para o KeyconSmartVideo.
+// Ver KeyconVideoEncoder.m.
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+typedef NS_ENUM(NSInteger, KeyconVideoError) {
+  KeyconVideoErrorFailed = 1,
+  KeyconVideoErrorUnreadable,
+  KeyconVideoErrorNoSpace,
+  /// O app foi para o segundo plano: o iPhone não deixa converter vídeo lá
+  KeyconVideoErrorInterrupted,
+  KeyconVideoErrorMemory,
+  KeyconVideoErrorCancelled,
+};
+
+/// Erro com a mensagem para a pessoa (em português; o JS traduz).
+FOUNDATION_EXPORT NSError *KeyconVideoMakeError(KeyconVideoError code);
+FOUNDATION_EXPORT BOOL KeyconVideoIsError(NSError *_Nullable error, KeyconVideoError code);
+FOUNDATION_EXPORT long long KeyconVideoFileSize(NSURL *file);
+FOUNDATION_EXPORT void KeyconVideoRemove(NSURL *_Nullable file);
+
+/// Uma preparação em andamento: a pessoa pode cancelar e o iPhone pode suspender.
+@interface KeyconVideoRun : NSObject
+@property(atomic, assign) BOOL cancelled;
+@property(atomic, assign) BOOL expired;
+/// O motivo para parar (nil = segue).
+@property(nonatomic, readonly, nullable) NSError *stopError;
+@end
+
+typedef struct {
+  NSInteger width;
+  NSInteger height;
+  double videoBps;
+  double audioBps;
+  double fps;
+} KeyconVideoPlan;
+
+/// Chamado a cada quadro, com o andamento (0 a 1). Um erro para a conversão.
+typedef NSError *_Nullable (^KeyconVideoFrame)(double fraction);
+
+@interface KeyconVideoEncoder : NSObject
+
+/// Tamanho, duração, resolução, FPS, bitrate e codecs do vídeo.
++ (NSDictionary<NSString *, id> *)analyze:(NSURL *)file;
+
+/// Dá para colar como está? (senão, ganha uma versão otimizada)
++ (BOOL)isReady:(NSDictionary *)info limit:(long long)limit;
+
+/// O arquivo gerado está inteiro? (abre, tem imagem, tem o som e a duração do original)
++ (BOOL)isIntact:(NSDictionary *)result source:(NSDictionary *)source;
+
+/// Abaixo deste bitrate a imagem não presta: um vídeo longo demais fica maior que o limite.
++ (double)minVideoBps;
+
+/// Resolução e bitrate que cabem em `target` bytes. `scale` < 1 = nova tentativa (a anterior passou do tamanho).
++ (KeyconVideoPlan)planFor:(NSDictionary *)info target:(long long)target scale:(double)scale maxShort:(double)maxShort;
+
+/// Converte para MP4 (H.264 + AAC), quadro a quadro. nil = deu certo; com erro, `output` não fica no disco.
++ (nullable NSError *)encode:(NSURL *)input
+                          to:(NSURL *)output
+                        plan:(KeyconVideoPlan)plan
+                    duration:(double)duration
+                         run:(KeyconVideoRun *)run
+                     onFrame:(nullable KeyconVideoFrame)onFrame;
+
+/// MOV que já serve: troca a embalagem para MP4 (o que mais apps colam), sem recomprimir.
++ (BOOL)repack:(NSURL *)mov to:(NSURL *)output;
+
+@end
+
+NS_ASSUME_NONNULL_END

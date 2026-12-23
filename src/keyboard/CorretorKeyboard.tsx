@@ -94,6 +94,17 @@ async function shareViaApp(urls: string[], caption: string): Promise<boolean> {
   return openInApp({ action: { type: 'share', urls, caption } }).catch(() => false);
 }
 
+/** iPhone: andamento do envio (baixar o arquivo, preparar o vídeo), de 0 a 100. */
+interface MediaProgress {
+  phase: 'download' | 'optimize';
+  pct: number;
+}
+/** Uma foto baixa num instante: a barra só aparece quando demora mais que isto. */
+const PROGRESS_AFTER_MS = 700;
+
+/** iPhone: a pessoa tocou em Cancelar no envio. */
+const wasCancelled = (error: unknown) => (error as { code?: string } | null)?.code === 'E_CANCELLED';
+
 /** Garante ponto final para juntar duas frases no aviso. */
 function sentence(text: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
@@ -235,6 +246,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   /** "Não avisar novamente" marcado (vale a partir do próximo envio). */
   const [pasteHintOff, setPasteHintOff] = useState(false);
   const pasteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [mediaProgress, setMediaProgress] = useState<MediaProgress | null>(null);
   /** Evita disparar vários downloads ao tocar repetidas vezes. */
   const sending = useRef(false);
   /** Última aba da área de vendas — o botão do teclado volta para ela. */
@@ -558,23 +570,23 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   );
 
   /**
-   * iPhone: mostra a porcentagem enquanto o teclado baixa o arquivo e prepara o vídeo. Para
-   * de ouvir antes do resultado: um andamento atrasado não cobre o cartão de colar.
+   * iPhone: mostra a porcentagem e o Cancelar enquanto o teclado baixa o arquivo e prepara o
+   * vídeo. Para de ouvir antes do resultado: um andamento atrasado não cobre o cartão de colar.
    */
-  const withProgress = useCallback(
-    async <T,>(work: () => Promise<T>): Promise<T> => {
-      const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
-        const pct = Math.round(progress * 100);
-        showToast(phase === 'optimize' ? t('Preparando o vídeo para a conversa... {pct}%', { pct }) : t('Baixando... {pct}%', { pct }), 120000);
-      });
-      try {
-        return await work();
-      } finally {
-        stop();
-      }
-    },
-    [showToast],
-  );
+  const withProgress = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
+    const start = Date.now();
+    const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
+      if (phase === 'download' && Date.now() - start < PROGRESS_AFTER_MS) return;
+      setToast(null);
+      setMediaProgress({ phase, pct: Math.round(progress * 100) });
+    });
+    try {
+      return await work();
+    } finally {
+      stop();
+      setMediaProgress(null);
+    }
+  }, []);
 
   /**
    * Foto direto na conversa (mesmo recurso dos GIFs do Gboard). Se o app não
@@ -734,6 +746,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         } else showToast(t('Escolha a conversa: a foto vai com o texto, numa mensagem só'), 3500);
       } catch (e) {
         const reason = t(describeError(e));
+        if (wasCancelled(e)) {
+          showToast(reason);
+          return;
+        }
         const ok = await KeyboardBridge.insertText(caption).catch(() => false);
         showToast(ok ? t('{v} Texto inserido sem a foto.', { v: sentence(reason) }) : reason, 4000);
       } finally {
@@ -1032,6 +1048,30 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             ) : null}
           </View>
         )}
+        {mediaProgress && (
+          <View style={styles.progress} testID="media-progress">
+            <View style={styles.progressTexts}>
+              <Text style={[styles.toastText, styles.progressText]}>
+                {mediaProgress.phase === 'optimize'
+                  ? t('Preparando o vídeo para a conversa... {pct}%', { pct: mediaProgress.pct })
+                  : t('Baixando... {pct}%', { pct: mediaProgress.pct })}
+              </Text>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${mediaProgress.pct}%` }]} />
+              </View>
+            </View>
+            <Pressable
+              testID="media-progress-cancel"
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => {
+                KeyboardBridge.cancelMedia().catch(() => {});
+              }}
+              style={({ pressed }) => pressed && { opacity: 0.6 }}>
+              <Text style={[styles.toastText, styles.progressCancel]}>{t('Cancelar')}</Text>
+            </Pressable>
+          </View>
+        )}
         {toast && (
           <Animated.View pointerEvents="none" style={[styles.toast, { opacity: toastOpacity }]}>
             <Text style={styles.toastText}>{toast}</Text>
@@ -1160,6 +1200,26 @@ const useStyles = makeStyles(colors => ({
     paddingVertical: 8,
     zIndex: 99,
   },
+  // Embaixo, como o aviso rápido: dá para continuar digitando enquanto o vídeo é preparado
+  progress: {
+    position: 'absolute',
+    bottom: 12,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: colors.toastBg,
+    borderRadius: radius.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    zIndex: 98,
+  },
+  progressTexts: { flex: 1, gap: 7 },
+  progressText: { textAlign: 'left' },
+  progressTrack: { height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.border },
+  progressFill: { height: 3, borderRadius: 2, backgroundColor: colors.primary },
+  progressCancel: { fontWeight: '700' },
   // No topo do teclado: perto do campo da mensagem, para onde a seta aponta
   pasteCard: {
     position: 'absolute',

@@ -1,11 +1,11 @@
 /** Na web não há teclado do iPhone: nada a preparar (ver SmartVideo.ts). */
 import type { LocalMedia, UploadedMedia } from '../services/mediaUpload';
 
-export type VideoCopyMode = 'auto' | 'data' | 'file';
-
 export const SmartVideo = null;
 
-export function prepareUploadedVideo(_media: LocalMedia, _uploaded: UploadedMedia): void {}
+export function prepareWhileUploading(_media: LocalMedia): (uploaded: UploadedMedia | null) => void {
+  return () => {};
+}
 
 export function startVideoWarmup(): () => void {
   return () => {};

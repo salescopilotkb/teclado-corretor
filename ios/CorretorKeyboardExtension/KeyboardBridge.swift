@@ -224,10 +224,21 @@ final class KeyboardBridge: RCTEventEmitter {
                     // Ficha do produto: o texto entra no campo; a foto vai copiada para colar junto
                     if let caption = caption, !caption.isEmpty { vc.insert(caption) }
                     resolve("copied")
+                case .failure(MediaPasteboard.Failure.cancelled):
+                    reject("E_CANCELLED", MediaPasteboard.Failure.cancelled.errorDescription, nil)
                 case .failure(let error):
                     reject("E_COPY", error.localizedDescription, error)
                 }
             }
+        }
+    }
+
+    /// Botão Cancelar, enquanto baixa e prepara o arquivo.
+    @objc func cancelMedia(_ resolve: @escaping RCTPromiseResolveBlock,
+                           rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            MediaPasteboard.cancel()
+            resolve(true)
         }
     }
 

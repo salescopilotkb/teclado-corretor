@@ -49,6 +49,7 @@ interface KeyboardBridgeNative {
   shareAsFiles?(urls: string[], names: string[]): Promise<ShareResult>;
   // Só no iPhone: o teclado precisa do "Acesso Total" para internet, dados do app e copiar fotos
   hasFullAccess?(): Promise<boolean>;
+  cancelMedia?(): Promise<boolean>;
   // Só no iPhone: nomes da agenda e substituições de texto (UILexicon)
   getSystemLexicon?(): Promise<Array<{ input: string; text: string }>>;
   prefetchMedia?(urls: string[]): Promise<number>;
@@ -428,6 +429,8 @@ export const KeyboardBridge = {
     }
     return null;
   },
+  /** iPhone: para o envio em andamento (baixar e preparar o vídeo); ele termina com o código E_CANCELLED. */
+  cancelMedia: (): Promise<boolean> => (isIosKeyboard && Native?.cancelMedia ? Native.cancelMedia() : Promise.resolve(false)),
   /** iPhone: andamento do envio (baixar e preparar o vídeo), de 0 a 1. */
   onMediaProgress(cb: (e: { phase: 'download' | 'optimize'; progress: number }) => void) {
     const sub = isIosKeyboard ? emitter?.addListener('onMediaProgress', cb) : undefined;

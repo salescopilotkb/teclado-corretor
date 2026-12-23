@@ -13,7 +13,7 @@ import { UploadError, uploadMedia } from '../../services/mediaUpload';
 import type { LocalMedia, PickBatch, UploadedMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
 import { unsendableReason } from '../../files/sendable';
-import { prepareUploadedVideo } from '../../native/SmartVideo';
+import { prepareWhileUploading } from '../../native/SmartVideo';
 
 export interface SourceOption {
   key: string;
@@ -111,15 +111,20 @@ export function useUploader() {
           }
           const count = total > 1 ? { index: i + 1, total } : {};
           setUploading({ name: media.name, progress: 0, ...count });
+          // iPhone: enquanto o vídeo sobe, já prepara a versão que o teclado cola na conversa
+          const uploadedVideo = prepareWhileUploading(media);
           try {
             const uploaded = await upload(media, progress => {
               if (id === runId.current) setUploading({ name: media.name, progress, ...count });
             });
-            if (id !== runId.current) return;
+            if (id !== runId.current) {
+              uploadedVideo(null);
+              return;
+            }
             onDone(uploaded, media);
-            // iPhone: já deixa pronta a versão do vídeo que o teclado cola na conversa
-            prepareUploadedVideo(media, uploaded);
+            uploadedVideo(uploaded);
           } catch (e) {
+            uploadedVideo(null);
             if (id !== runId.current) return;
             failed.push(errorText(e));
           }

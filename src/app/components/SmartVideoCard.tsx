@@ -2,17 +2,19 @@
  * Configurações do teclado › Vídeos na conversa (só iPhone): o tamanho máximo do vídeo que
  * o teclado cola e como ele é copiado. Vídeos maiores ganham uma versão otimizada
  * (src/native/SmartVideo.ts). Serve também para achar, num iPhone de verdade, o maior
- * tamanho que o WhatsApp cola sem falhar.
+ * tamanho que o WhatsApp cola sem falhar: o relatório leva os números dos últimos envios.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import { Share, Text } from 'react-native';
 import { formatBytes } from '../../files/limits';
 import { getLanguage, t } from '../../i18n';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { makeStyles, spacing, typography } from '../../keyboard/theme';
 import { SmartVideo } from '../../native/SmartVideo';
-import type { SmartVideoConfig, VideoCopyMode } from '../../native/SmartVideo';
+import type { SmartVideoConfig, VideoCopyMode, VideoReport } from '../../native/SmartVideo';
+import { Repo } from '../../storage/storage';
 import { Button, Card, CardText, CardTitle } from './ui';
+import { videoReportText } from './videoReport';
 
 const LIMITS_MB = [5, 10, 15, 20, 30, 50, 64, 100];
 
@@ -20,10 +22,12 @@ export function SmartVideoCard() {
   const styles = useStyles();
   const [config, setConfig] = useState<SmartVideoConfig | null>(null);
   const [cache, setCache] = useState({ files: 0, bytes: 0 });
+  const [report, setReport] = useState<VideoReport | null>(null);
 
   const refresh = useCallback(() => {
     SmartVideo?.getConfig().then(setConfig).catch(() => {});
     SmartVideo?.cacheInfo().then(setCache).catch(() => {});
+    SmartVideo?.getReport().then(setReport).catch(() => {});
   }, []);
   useEffect(refresh, [refresh]);
 
@@ -69,6 +73,16 @@ export function SmartVideoCard() {
           label={t('Apagar vídeos prontos')}
           onPress={() => {
             native.clearCache().then(refresh).catch(refresh);
+          }}
+        />
+      ) : null}
+      {report?.entries.length ? (
+        <Button
+          testID="kbset-video-report"
+          variant="secondary"
+          label={t('Enviar relatório dos últimos vídeos')}
+          onPress={() => {
+            Share.share({ message: videoReportText(report, config, Repo.getKeyboardPerf()) }).catch(() => {});
           }}
         />
       ) : null}

@@ -20,22 +20,28 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 /// A versão já preparada deste vídeo (nil = ainda não tem, ou foi feita para outro limite).
 + (nullable NSURL *)readyFileForURL:(NSURL *)remote NS_SWIFT_NAME(readyFile(for:));
 
-/// Tamanho, duração, resolução, FPS, bitrate e codecs do vídeo.
-+ (NSDictionary<NSString *, id> *)analyzeFile:(NSURL *)file NS_SWIFT_NAME(analyze(file:));
+/// O vídeo já baixado, de uma preparação que o iPhone interrompeu (nil = precisa baixar).
++ (nullable NSURL *)keptSourceForURL:(NSURL *)remote NS_SWIFT_NAME(keptSource(for:));
 
 /**
  * Deixa o vídeo pronto para colar: se já serve (formato e tamanho), guarda como está;
  * senão, faz uma versão MP4 (H.264 + AAC) que cabe no limite. O original nunca é alterado.
- *   consume: o arquivo é temporário (pode ser movido ou apagado);
+ *   consume: o arquivo é temporário (baixado): sai do disco no fim;
  *   lowMemory: no teclado, que tem pouca memória (no máximo 720p).
  */
 + (void)prepareFile:(NSURL *)file
-             remote:(nullable NSURL *)remote
+             remote:(NSURL *)remote
             consume:(BOOL)consume
           lowMemory:(BOOL)lowMemory
            progress:(nullable KeyconVideoProgress)progress
          completion:(KeyconVideoReady)completion
     NS_SWIFT_NAME(prepare(file:remote:consume:lowMemory:progress:completion:));
+
+/// Para as preparações pedidas até agora.
++ (void)cancelAll;
+
+/// Anota um passo no relatório dos testes (só números; ver "Relatório").
++ (void)report:(NSDictionary<NSString *, id> *)entry NS_SWIFT_NAME(report(_:));
 
 @end
 
