@@ -21,6 +21,7 @@ import { Repo, storage } from '../storage/storage';
 import type { CRMLead, KeyboardData, MainSystemTab, MenuTab, SellerProfile, ThemePreference } from '../types';
 import { pushProfile } from '../services/auth';
 import { onLockerChange, pullLocker, startLockerSync } from '../files/locker';
+import { onCompanyProductsChange, pullCompanyProducts, startCompanySync } from '../company/companySync';
 import { onCloudBackupChange, pullCloudBackup, startCloudBackup } from '../sync/cloudBackup';
 import { keyboardView } from '../files/files';
 import { FilesTab } from './components/FilesTab';
@@ -165,6 +166,9 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     if (!loggedIn) return;
     const stop = startLockerSync();
     const offChange = onLockerChange(onDataChanged);
+    // Funcionário: os produtos e o Locker da empresa chegam sozinhos
+    const stopCompany = startCompanySync();
+    const offCompany = onCompanyProductsChange(onDataChanged);
     // Produtos, atalhos, agenda e clientes: o que for cadastrado aqui também vai para a nuvem
     const stopBackup = startCloudBackup();
     const offBackup = onCloudBackupChange(onDataChanged);
@@ -177,6 +181,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         () => {
           pullLocker().catch(() => {});
           pullCloudBackup().catch(() => {});
+          pullCompanyProducts().catch(() => {});
           // O plano pode ter mudado no app (compra, vencimento)
           refreshPlan().catch(() => {});
         },
@@ -186,6 +191,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     return () => {
       stop();
       offChange();
+      stopCompany();
+      offCompany();
       stopBackup();
       offBackup();
       offShow();

@@ -623,13 +623,23 @@ as $$
 $$;
 grant execute on function public.locker_company_for_me() to authenticated;
 
--- Leitura do Locker da empresa pelos dependentes (soma às outras regras de leitura)
-drop policy if exists "pastas da empresa (dependentes leem)" on public.locker_folders;
-create policy "pastas da empresa (dependentes leem)" on public.locker_folders
-  for select using (user_id = public.locker_company_for_me() and trashed_at is null);
-drop policy if exists "arquivos da empresa (dependentes leem)" on public.locker_files;
-create policy "arquivos da empresa (dependentes leem)" on public.locker_files
-  for select using (user_id = public.locker_company_for_me() and trashed_at is null);
+-- Leitura do Locker da empresa pelos dependentes (soma às outras regras de leitura).
+-- Só cria se ainda não existir: locker-members.sql e company-sync.sql trocam por
+-- regras mais estreitas (o espaço de cada funcionário, o "só para mim" da empresa),
+-- e rodar este arquivo de novo não pode desfazer isso.
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'locker_folders'
+                 and policyname = 'pastas da empresa (dependentes leem)') then
+    create policy "pastas da empresa (dependentes leem)" on public.locker_folders
+      for select using (user_id = public.locker_company_for_me() and trashed_at is null);
+  end if;
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'locker_files'
+                 and policyname = 'arquivos da empresa (dependentes leem)') then
+    create policy "arquivos da empresa (dependentes leem)" on public.locker_files
+      for select using (user_id = public.locker_company_for_me() and trashed_at is null);
+  end if;
+end $$;
 
 -- Dependente não guarda arquivos próprios no Locker (o Locker dele é o da empresa)
 create or replace function public.plan_check_not_dependent()

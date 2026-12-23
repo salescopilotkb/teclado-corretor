@@ -37,6 +37,12 @@ export const storage = new MMKV({ id: 'corretor-keyboard' });
 const KEYS = {
   seller: 'broker.profile',
   folders: 'products.folders',
+  /**
+   * Funcionário de uma conta empresa: as pastas de produtos da empresa, como vieram
+   * da nuvem (src/company/companyCatalog.ts). Só para ver e enviar; não vão na cópia
+   * da conta dele nem contam no limite do plano.
+   */
+  companyFolders: 'company.products',
   shortcuts: 'user.shortcuts',
   agenda: 'user.agenda',
   crm: 'user.crm',
@@ -91,6 +97,7 @@ const DEVICE_KEYBOARD_KEYS: string[] = [KEYS.keyboardSeenAt, KEYS.keyboardPerf];
 const USER_DATA_KEYS = [
   KEYS.seller,
   KEYS.folders,
+  KEYS.companyFolders,
   KEYS.shortcuts,
   KEYS.agenda,
   KEYS.crm,
@@ -170,6 +177,25 @@ export const Repo = {
     );
   },
   setFolders: (f: ProductFolder[]) => setJSON(KEYS.folders, f),
+
+  /** Funcionário: as pastas de produtos da empresa (marcadas fromCompany). */
+  getCompanyFolders: (): ProductFolder[] => {
+    const list = getJSON<ProductFolder[]>(KEYS.companyFolders, []);
+    if (!Array.isArray(list)) return [];
+    return positionedFirst(list.filter(f => f && typeof f.id === 'string' && Array.isArray(f.products))).map(f => ({ ...f, fromCompany: true }));
+  },
+  setCompanyFolders: (f: ProductFolder[]) => (f.length ? setJSON(KEYS.companyFolders, f) : storage.delete(KEYS.companyFolders)),
+
+  /**
+   * O que a pessoa vê e envia: as pastas da empresa (funcionário) e depois as dela.
+   * Editar, contar no plano e a cópia na nuvem usam só getFolders.
+   */
+  getCatalog(): ProductFolder[] {
+    const company = this.getCompanyFolders();
+    if (!company.length) return this.getFolders();
+    const own = this.getFolders().filter(f => !company.some(c => c.id === f.id));
+    return [...company, ...own];
+  },
 
   getShortcuts: (): ShortcutsData => {
     const sc = getJSON<ShortcutsData>(KEYS.shortcuts, EMPTY_SHORTCUTS);
@@ -539,7 +565,7 @@ export const Repo = {
    * mudou: o teclado não precisa ler e redesenhar tudo de novo.
    */
   dataSignature(): string {
-    return [KEYS.seller, KEYS.folders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.files, KEYS.theme]
+    return [KEYS.seller, KEYS.folders, KEYS.companyFolders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.files, KEYS.theme]
       .map(k => storage.getString(k) ?? '')
       .join('\u0000');
   },
@@ -547,7 +573,7 @@ export const Repo = {
   loadAll(): KeyboardData {
     return {
       seller: this.getSeller(),
-      folders: this.getFolders(),
+      folders: this.getCatalog(),
       shortcuts: this.getShortcuts(),
       agenda: this.getAgenda(),
       crm: this.getCRM(),

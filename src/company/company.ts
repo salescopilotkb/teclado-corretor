@@ -113,9 +113,13 @@ export async function addMember(input: { name: string; email: string; password: 
   await callCompany({ action: 'add', name: input.name, email: input.email, password: input.password, teamId: input.teamId });
 }
 
-/** Remove a pessoa: o login dela deixa de existir (o que estava só no celular dela fica lá). */
-export async function removeMember(memberId: string): Promise<void> {
-  await callCompany({ action: 'remove', memberId });
+/**
+ * Remove a pessoa da empresa: ela é desconectada e perde o acesso ao que é da
+ * empresa (a conta dela continua, como uma conta comum). O que ela pôs no espaço
+ * dela do Locker vai para uma pasta só da empresa, para revisão (folderName).
+ */
+export async function removeMember(memberId: string, folderName?: string): Promise<void> {
+  await callCompany({ action: 'remove', memberId, ...(folderName ? { folderName } : {}) });
 }
 
 export async function setMemberPassword(memberId: string, password: string): Promise<void> {

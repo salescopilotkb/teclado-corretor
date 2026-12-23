@@ -32,6 +32,7 @@ import {
 } from '../../company/company';
 import type { CompanyInvite, CompanyMember, CompanyTeam } from '../../company/company';
 import { openPlans, refreshPlan } from '../../plans/plan';
+import { pullLocker } from '../../files/locker';
 import { usePlan } from '../../plans/usePlan';
 import { Button, Card, CardText, CardTitle, EmptyState, MenuGroup, MenuRow, Page, SubHeader } from '../components/ui';
 
@@ -428,17 +429,32 @@ function MemberDetail({
     }
   };
 
-  const remove = () =>
+  const remove = () => {
+    const folderName = t('Arquivos de {name} (removido em {date})', { name: member.name || member.email, date: shortDate(new Date().toISOString()) });
     Alert.alert(
       t('Remover {name}', { name: member.name }),
-      t('{name} deixa de entrar no app e perde o acesso ao Locker da empresa. O que estava só no celular dela fica lá.', {
-        name: member.name,
-      }),
+      t(
+        '{name} sai da empresa: a conta é desconectada do app e perde o acesso aos produtos e ao Locker da empresa. O que essa pessoa pôs no espaço dela vai para a pasta "{folder}" do seu Locker, só para você revisar.',
+        { name: member.name, folder: folderName },
+      ),
       [
         { text: t('Cancelar'), style: 'cancel' },
-        { text: t('Remover'), style: 'destructive', onPress: () => run(() => removeMember(member.id)) },
+        {
+          text: t('Remover'),
+          style: 'destructive',
+          onPress: () =>
+            run(
+              async () => {
+                await removeMember(member.id, folderName);
+                // A pasta com os arquivos da pessoa aparece já no Locker
+                pullLocker().catch(() => {});
+              },
+              t('{name} saiu da empresa. Os arquivos ficaram na pasta "{folder}" do seu Locker.', { name: member.name, folder: folderName }),
+            ),
+        },
       ],
     );
+  };
 
   return (
     <Page>

@@ -87,7 +87,10 @@ export function ProductsManagerScreen({
   const [segment] = useState(() => getSegment(Repo.getSegment()));
   const market = currentMarketInfo();
   const { item, items } = segment.terms;
-  const [folders, setFolders] = useState<ProductFolder[]>(() => Repo.getFolders());
+  // Funcionário: as pastas da empresa vêm primeiro, só para ver (Repo.getCatalog)
+  const [folders, setFolders] = useState<ProductFolder[]>(() => Repo.getCatalog());
+  /** As pastas desta conta: as únicas que o cadastro de produto pode usar. */
+  const ownFolders = folders.filter(f => !f.fromCompany);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
 
@@ -102,7 +105,7 @@ export function ProductsManagerScreen({
   const uploader = useUploader();
 
   const refreshFolders = () => {
-    setFolders(Repo.getFolders());
+    setFolders(Repo.getCatalog());
   };
 
   const folder = folders.find(f => f.id === selectedFolderId);
@@ -131,7 +134,8 @@ export function ProductsManagerScreen({
     !!(productForm || product || folder),
   );
 
-  const makeEmptyProductForm = (defaultFolderId?: string): ProductForm => emptyDraft(defaultFolderId ?? (folders[0]?.id || ''));
+  const makeEmptyProductForm = (defaultFolderId?: string): ProductForm =>
+    emptyDraft(defaultFolderId && ownFolders.some(f => f.id === defaultFolderId) ? defaultFolderId : ownFolders[0]?.id || '');
 
   /** Plano grátis: avisa antes de abrir o formulário (null = pode criar). */
   const blockedBy = (what: 'products' | 'productFolders') => {
@@ -143,7 +147,7 @@ export function ProductsManagerScreen({
   const startCreateProduct = (defaultFolderId?: string) => {
     if (blockedBy('products')) return;
     setFolderForm(null);
-    setIsCreatingNewCategory(folders.length === 0);
+    setIsCreatingNewCategory(ownFolders.length === 0);
     setShowLinkInput(false);
     setLinkInputUrl('');
     setProductForm(makeEmptyProductForm(defaultFolderId));
@@ -341,9 +345,9 @@ export function ProductsManagerScreen({
           {/* 1. Categoria */}
           <View style={styles.fieldBlock}>
             <Text style={styles.label}>{t('Categoria')}</Text>
-            {folders.length > 0 ? (
+            {ownFolders.length > 0 ? (
               <View style={styles.categoryChipsRow}>
-                {folders.map(f => {
+                {ownFolders.map(f => {
                   const isSelected = productForm.folderId === f.id && !isCreatingNewCategory;
                   return (
                     <Pressable
@@ -370,9 +374,9 @@ export function ProductsManagerScreen({
               </View>
             ) : null}
 
-            {(isCreatingNewCategory || folders.length === 0) && (
+            {(isCreatingNewCategory || ownFolders.length === 0) && (
               <TextInput
-                style={[styles.input, folders.length > 0 && { marginTop: spacing.sm }]}
+                style={[styles.input, ownFolders.length > 0 && { marginTop: spacing.sm }]}
                 placeholder={t('Nome da nova categoria (ex: Roupas, Imóveis...)')}
                 placeholderTextColor={colors.textMuted}
                 value={productForm.newCategoryName}
@@ -547,14 +551,18 @@ export function ProductsManagerScreen({
           <Text style={styles.price}>{formatPrice(product, segment)}</Text>
           {product.shortDescription ? <Text style={styles.desc}>{product.shortDescription}</Text> : null}
 
-          <View style={styles.formBtnsRow}>
-            <Pressable style={styles.cancelBtn} onPress={() => startEditProduct(product, folder.id)}>
-              <Text style={styles.cancelBtnText}>{t('Editar')}</Text>
-            </Pressable>
-            <Pressable style={styles.dangerBtn} onPress={() => handleDeleteProduct(product)}>
-              <Text style={styles.dangerBtnText}>{t('Excluir')}</Text>
-            </Pressable>
-          </View>
+          {folder.fromCompany ? (
+            <Text style={styles.itemSub}>{t('Da empresa: só a empresa muda ou exclui.')}</Text>
+          ) : (
+            <View style={styles.formBtnsRow}>
+              <Pressable style={styles.cancelBtn} onPress={() => startEditProduct(product, folder.id)}>
+                <Text style={styles.cancelBtnText}>{t('Editar')}</Text>
+              </Pressable>
+              <Pressable style={styles.dangerBtn} onPress={() => handleDeleteProduct(product)}>
+                <Text style={styles.dangerBtnText}>{t('Excluir')}</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
       </ScrollView>
     );
@@ -572,31 +580,39 @@ export function ProductsManagerScreen({
             <Icon name="voltar" size={18} color={colors.textMuted} />
             <Text style={styles.backBtnText}>{t('Pastas')}</Text>
           </Pressable>
-          <Pressable
-            style={styles.addBtn}
-            onPress={() => startCreateProduct(folder.id)}>
-            <CoralSheen />
-            <Icon name="adicionar" size={18} color={colors.onPrimary} />
-            <Text style={styles.addBtnText}>{t('Novo {item}', { item })}</Text>
-          </Pressable>
+          {folder.fromCompany ? null : (
+            <Pressable
+              style={styles.addBtn}
+              onPress={() => startCreateProduct(folder.id)}>
+              <CoralSheen />
+              <Icon name="adicionar" size={18} color={colors.onPrimary} />
+              <Text style={styles.addBtnText}>{t('Novo {item}', { item })}</Text>
+            </Pressable>
+          )}
         </View>
 
         {/* O nome da pasta tem a linha toda (ao lado do botão ele era cortado) */}
         <Text style={[styles.headerTitle, styles.folderTitle]} numberOfLines={2}>
           {folder.name}
         </Text>
-        <View style={styles.folderActions}>
-          <Pressable
-            hitSlop={6}
-            onPress={() => {
-              setFolderForm({ id: folder.id, name: folder.name, description: folder.description ?? '' });
-            }}>
-            <Text style={styles.linkText}>{t('Editar pasta')}</Text>
-          </Pressable>
-          <Pressable hitSlop={6} onPress={() => handleDeleteFolder(folder)}>
-            <Text style={styles.deleteText}>{t('Excluir pasta')}</Text>
-          </Pressable>
-        </View>
+        {folder.fromCompany ? (
+          <View style={styles.folderActions}>
+            <Text style={styles.itemSub}>{t('Pasta da empresa: chega sozinha e fica sempre igual à da empresa.')}</Text>
+          </View>
+        ) : (
+          <View style={styles.folderActions}>
+            <Pressable
+              hitSlop={6}
+              onPress={() => {
+                setFolderForm({ id: folder.id, name: folder.name, description: folder.description ?? '' });
+              }}>
+              <Text style={styles.linkText}>{t('Editar pasta')}</Text>
+            </Pressable>
+            <Pressable hitSlop={6} onPress={() => handleDeleteFolder(folder)}>
+              <Text style={styles.deleteText}>{t('Excluir pasta')}</Text>
+            </Pressable>
+          </View>
+        )}
 
         <FlatList
           // O formulário da pasta rola junto com a lista (o teclado não o esconde)
@@ -611,7 +627,11 @@ export function ProductsManagerScreen({
             <EmptyState
               icon="arquivos"
               title={t('Nenhum {item} nesta pasta', { item })}
-              text={t('Toque em "Novo {item}" e cadastre com preço, descrição e foto.', { item })}
+              text={
+                folder.fromCompany
+                  ? t('A empresa ainda não pôs nenhum {item} nesta pasta.', { item })
+                  : t('Toque em "Novo {item}" e cadastre com preço, descrição e foto.', { item })
+              }
             />
           }
           renderItem={({ item: p }) => (
@@ -704,6 +724,7 @@ export function ProductsManagerScreen({
             <View style={styles.itemInfo}>
               <Text style={styles.itemTitle}>{f.name}</Text>
               <Text style={styles.itemSub}>
+                {f.fromCompany ? `${t('Da empresa')} • ` : ''}
                 {f.description ? `${f.description} • ` : ''}
                 {f.products.length} {f.products.length === 1 ? item : items}
               </Text>

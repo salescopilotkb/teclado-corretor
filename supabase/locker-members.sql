@@ -62,6 +62,8 @@ declare
   parent uuid;
   parent_text text;
 begin
+  -- Funcionário removido: company_remove_member (company-sync.sql) arquiva o que era dele
+  if current_setting('keycon.member_archive', true) = 'on' then return new; end if;
   if tg_table_name = 'locker_folders' then parent_text := new.parent_id; else parent_text := new.folder_id; end if;
   if parent_text is null then return new; end if;
   select f.member_id into parent from public.locker_folders f where f.id = parent_text;
