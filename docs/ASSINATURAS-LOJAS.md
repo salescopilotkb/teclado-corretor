@@ -154,13 +154,22 @@ do mês grátis, a assinatura renova sozinha pelo preço normal, a menos que a p
   A oferta "MAGNETICO - 1 mes gratis do Pro (curso)" já existe (criada em 2026-12-21: novos e
   expirados, todos os países, renova sozinha). O **código personalizado** só pode ser criado
   depois que o KEYCON Pro for aprovado e o app estiver "Pronto para distribuição": falta esse passo.
-- **Google Play:** Monetizar → **Códigos promocionais** → criar uma promoção de **assinatura**
-  para `keycon_pro_monthly`, código personalizado `MAGNETICO`, 30 dias grátis.
-- **No app:** Conta › Planos › **Tem um cupom?** → a pessoa digita o código e a loja abre com ele
-  preenchido (iPhone: `apps.apple.com/redeem?ctx=offercodes&id=6840694446&code=...`;
-  Android: `play.google.com/redeem?code=...`). Ao voltar, o app relê o plano
-  (`redeemCode` em `src/plans/billing.ts`). Também dá para resgatar direto na App Store
-  (foto › Resgatar cartão-presente ou código) ou na Play Store (Pagamentos › Resgatar código).
+- **Google Play:** Monetizar → **Códigos promocionais** → promoção **"MAGNETICO 30 dias Pro"**
+  (id 132014062, criada em 2026-12-21): assinatura KEYCON Pro, **30 dias** de teste grátis,
+  código personalizado, **5.000 resgates**, de 21/12/2026 18:30 a 20/12/2027 00:00 (a Google
+  não deixa passar de 365 dias: renovar a promoção antes do fim). A Google gravou o código como
+  **`MAGNET1C0`** (número 1 no lugar do I, zero no lugar do O) mesmo digitado com letras: o
+  alfabeto dela não usa I nem O. Mínimo de 2.000 resgates por código personalizado.
+  **Código personalizado de assinatura só é aceito dentro da compra**, não na Play Store nem no
+  link `play.google.com/redeem`.
+- **No app:** Conta › Planos › **Tem um cupom?**
+  - iPhone: a pessoa digita o código e a App Store abre com ele preenchido
+    (`apps.apple.com/redeem?ctx=offercodes&id=6840694446&code=...`, `redeemCode` em
+    `src/plans/billing.ts`). Também dá para resgatar direto na App Store (foto › Resgatar
+    cartão-presente ou código).
+  - Android: o botão explica o caminho e abre a compra do Pro; na folha da Google Play a pessoa
+    toca na seta da forma de pagamento → **Resgatar código** e digita o cupom.
+  - Ao voltar, o app relê o plano.
 
 ## 7. Preços no app
 
