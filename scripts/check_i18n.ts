@@ -51,6 +51,9 @@ const EXTRA_KEYS = [
   'Não foi possível baixar o arquivo. Confira a internet.',
   'Arquivo grande demais para enviar pelo teclado. Envie pelo app KEYCON.',
   'Link do arquivo inválido.',
+  'O iPhone não conseguiu ler este vídeo.',
+  'Não foi possível preparar o vídeo. Tente de novo.',
+  'Falta espaço no iPhone para preparar o vídeo.',
   'O microfone está bloqueado para o KEYCON. Libere em Ajustes › KEYCON › Microfone.',
   // Tradução do teclado: campo do painel e erros que chegam do Android
   'Sua mensagem',

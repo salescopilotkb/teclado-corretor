@@ -428,6 +428,11 @@ export const KeyboardBridge = {
     }
     return null;
   },
+  /** iPhone: andamento do envio (baixar e preparar o vídeo), de 0 a 1. */
+  onMediaProgress(cb: (e: { phase: 'download' | 'optimize'; progress: number }) => void) {
+    const sub = isIosKeyboard ? emitter?.addListener('onMediaProgress', cb) : undefined;
+    return () => sub?.remove();
+  },
   onClipboard(cb: (clip: ClipInfo) => void) {
     const sub = emitter?.addListener('onClipboard', cb);
     return () => sub?.remove();

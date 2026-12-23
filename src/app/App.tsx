@@ -24,6 +24,7 @@ import {
 import { pullProfile, pullTheme, pushTheme, restoreSession, signOut, startAuthSync } from '../services/auth';
 import { startLockerSync } from '../files/locker';
 import { onCompanyProductsChange, startCompanySync } from '../company/companySync';
+import { startVideoWarmup } from '../native/SmartVideo';
 import { onCloudBackupChange, startCloudBackup } from '../sync/cloudBackup';
 import { supabase } from '../services/supabase';
 import { getSegment } from '../segments/segments';
@@ -222,7 +223,10 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
     // Funcionário: os produtos e o Locker da empresa chegam sozinhos (src/company/companySync.ts)
     const stopCompany = startCompanySync();
     const offCompany = onCompanyProductsChange(() => setTabVisit(v => v + 1));
+    // iPhone: prepara aos poucos os vídeos do Locker para o teclado colar (src/native/SmartVideo.ts)
+    const stopWarmup = startVideoWarmup();
     return () => {
+      stopWarmup();
       offCompany();
       stopCompany();
       stopLocker();

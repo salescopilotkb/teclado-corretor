@@ -29,7 +29,7 @@ final class KeyboardBridge: RCTEventEmitter {
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed", "onClipboard"] }
+    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed", "onClipboard", "onMediaProgress"] }
     override func startObserving() { hasListeners = true }
     override func stopObserving() { hasListeners = false }
 
@@ -214,7 +214,11 @@ final class KeyboardBridge: RCTEventEmitter {
                 reject("E_FULL_ACCESS", MediaPasteboard.Failure.noFullAccess.errorDescription, nil)
                 return
             }
-            MediaPasteboard.copy(urls, original: original) { result in
+            // Andamento (baixar e preparar o vídeo): o JS mostra a porcentagem
+            let progress: MediaPasteboard.Progress = { phase, fraction in
+                DispatchQueue.main.async { KeyboardBridge.emit("onMediaProgress", body: ["phase": phase, "progress": fraction]) }
+            }
+            MediaPasteboard.copy(urls, original: original, progress: progress) { result in
                 switch result {
                 case .success:
                     // Ficha do produto: o texto entra no campo; a foto vai copiada para colar junto
@@ -240,7 +244,7 @@ final class KeyboardBridge: RCTEventEmitter {
         copyMedia(urls, caption: nil, resolve, reject)
     }
 
-    /// Fotos e vídeos como arquivo: os bytes originais, sem converter nem comprimir.
+    /// Fotos e vídeos como arquivo: os bytes originais, sem converter nem otimizar.
     @objc func shareAsFiles(_ urls: [String],
                             names: [String],
                             resolver resolve: @escaping RCTPromiseResolveBlock,

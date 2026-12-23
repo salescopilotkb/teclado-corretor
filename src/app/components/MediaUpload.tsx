@@ -13,6 +13,7 @@ import { UploadError, uploadMedia } from '../../services/mediaUpload';
 import type { LocalMedia, PickBatch, UploadedMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
 import { unsendableReason } from '../../files/sendable';
+import { prepareUploadedVideo } from '../../native/SmartVideo';
 
 export interface SourceOption {
   key: string;
@@ -116,6 +117,8 @@ export function useUploader() {
             });
             if (id !== runId.current) return;
             onDone(uploaded, media);
+            // iPhone: já deixa pronta a versão do vídeo que o teclado cola na conversa
+            prepareUploadedVideo(media, uploaded);
           } catch (e) {
             if (id !== runId.current) return;
             failed.push(errorText(e));

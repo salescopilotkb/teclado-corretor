@@ -8,6 +8,7 @@
  *    cresce junto (mais fácil para quem enxerga ou acerta menos as teclas).
  *  - Vibração e som ao tocar (desligados por padrão).
  *  - Idiomas que o botão de idioma do teclado alterna.
+ *  - Vídeos na conversa (iPhone): tamanho máximo do vídeo que o teclado cola.
  *  - Prévia do que foi copiado (Android), assinatura e tom de pele dos emojis.
  *  - Meu dicionário: as palavras que a pessoa marcou como certas (ou que o teclado
  *    aprendeu de tanto ela usar) e que não estão no dicionário do idioma. Dá para
@@ -31,6 +32,7 @@ import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { Repo } from '../../storage/storage';
 import { Button, Card, CardText, CardTitle, Page, SubHeader } from '../components/ui';
 import { MenuOrderPreview } from '../components/MenuOrderPreview';
+import { SmartVideoCard } from '../components/SmartVideoCard';
 import { useDragScroll } from '../../keyboard/components/Reorder';
 import { getSegment } from '../../segments/segments';
 
@@ -350,6 +352,8 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
       </Card>
 
       <PerfCard />
+
+      <SmartVideoCard />
 
       {Platform.OS === 'android' ? (
         <Card>

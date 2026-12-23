@@ -84,17 +84,15 @@ interface PasteHint {
 
 /**
  * iPhone: o teclado não pode pôr foto, áudio nem vídeo na conversa. Ele copia o arquivo
- * e a pessoa cola no campo, sem sair da conversa. Só um arquivo grande demais para a
- * memória do teclado vai pelo app KEYCON (que abre o compartilhamento).
+ * e a pessoa cola no campo, sem sair da conversa (vídeo grande ganha antes uma versão
+ * otimizada). O app KEYCON só abre quando a PESSOA toca em "Enviar pelo KEYCON" no cartão
+ * de colar; nunca sozinho.
  * false = não deu para abrir o app.
  */
 async function shareViaApp(urls: string[], caption: string): Promise<boolean> {
   if (!KeyboardBridge.isIosKeyboard || !canOpenInApp || !urls.length) return false;
   return openInApp({ action: { type: 'share', urls, caption } }).catch(() => false);
 }
-
-/** iPhone: o arquivo não coube na memória do teclado (MediaPasteboard.tooBig). */
-const tooBigToCopy = (e: unknown) => KeyboardBridge.isIosKeyboard && /grande demais/i.test(describeError(e));
 
 /** Garante ponto final para juntar duas frases no aviso. */
 function sentence(text: string): string {
@@ -560,6 +558,25 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   );
 
   /**
+   * iPhone: mostra a porcentagem enquanto o teclado baixa o arquivo e prepara o vídeo. Para
+   * de ouvir antes do resultado: um andamento atrasado não cobre o cartão de colar.
+   */
+  const withProgress = useCallback(
+    async <T,>(work: () => Promise<T>): Promise<T> => {
+      const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
+        const pct = Math.round(progress * 100);
+        showToast(phase === 'optimize' ? t('Preparando o vídeo para a conversa... {pct}%', { pct }) : t('Baixando... {pct}%', { pct }), 120000);
+      });
+      try {
+        return await work();
+      } finally {
+        stop();
+      }
+    },
+    [showToast],
+  );
+
+  /**
    * Foto direto na conversa (mesmo recurso dos GIFs do Gboard). Se o app não
    * aceitar imagem ou o link não for de um arquivo, insere o link como antes.
    */
@@ -572,7 +589,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       sending.current = true;
       showToast(t('Baixando foto...'), 30000);
       try {
-        const result = await KeyboardBridge.commitImage(url, title);
+        const result = await withProgress(() => KeyboardBridge.commitImage(url, title));
         if (result === 'sent') {
           showToast(t('Foto enviada para a conversa'));
           return;
@@ -593,17 +610,13 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         }
         showToast(result === 'unsupported' ? t('Este app não recebe fotos pelo teclado') : t('O app recusou a foto'), 4000);
       } catch (e) {
-        if (tooBigToCopy(e) && (await shareViaApp([url], ''))) {
-          showToast(t('Foto grande: abrindo o KEYCON para enviar'), 2500);
-          return;
-        }
         // Não deu para mandar a foto: avisa o motivo (nada de link no lugar dela)
         showToast(t(describeError(e)), 4500);
       } finally {
         sending.current = false;
       }
     },
-    [showToast, showPasteHint],
+    [showToast, showPasteHint, withProgress],
   );
 
   /**
@@ -620,7 +633,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       sending.current = true;
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
-        const result = await KeyboardBridge.shareMedia(urls);
+        const result = await withProgress(() => KeyboardBridge.shareMedia(urls));
         if (result === 'copied') {
           const share = { urls, caption: '' };
           if (kind === 'audio') {
@@ -643,21 +656,17 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           }
         } else showToast(t('Escolha a conversa para enviar'), 2500);
       } catch (e) {
-        if (tooBigToCopy(e) && (await shareViaApp(urls, ''))) {
-          showToast(t('Arquivo grande: abrindo o KEYCON para enviar'), 2500);
-          return;
-        }
         showToast(t(describeError(e)), 4500);
       } finally {
         sending.current = false;
       }
     },
-    [showToast, showPasteHint],
+    [showToast, showPasteHint, withProgress],
   );
 
   /**
    * Locker: fotos e vídeos como ARQUIVO (documento), na qualidade original. No iPhone
-   * vão copiados (os bytes originais) para colar; grande demais, pelo app.
+   * vão copiados (os bytes originais) para colar.
    */
   const shareFiles = useCallback(
     async (urls: string[], names: string[]) => {
@@ -668,7 +677,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       sending.current = true;
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
-        const result = await KeyboardBridge.shareAsFiles(urls, names);
+        const result = await withProgress(() => KeyboardBridge.shareAsFiles(urls, names));
         if (result === 'copied') {
           showPasteHint(
             urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Arquivo copiado: agora cole na conversa'),
@@ -677,16 +686,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           );
         } else showToast(t('Vai como arquivo, na qualidade original'), 2500);
       } catch (e) {
-        if (tooBigToCopy(e) && (await shareViaApp(urls, ''))) {
-          showToast(t('Arquivo grande: abrindo o KEYCON para enviar'), 2500);
-          return;
-        }
         showToast(t(describeError(e)), 4500);
       } finally {
         sending.current = false;
       }
     },
-    [showToast, showPasteHint],
+    [showToast, showPasteHint, withProgress],
   );
 
   /** Agenda e CRM: enviou para a conversa, volta ao teclado de letras e mostra a conversa. */
@@ -714,7 +719,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       sending.current = true;
       showToast(t('Baixando foto...'), 60000);
       try {
-        const result = await KeyboardBridge.shareWithCaption(urls, caption);
+        const result = await withProgress(() => KeyboardBridge.shareWithCaption(urls, caption));
         if (result === 'copied') {
           // iPhone: o texto já entrou no campo; a foto vai copiada e falta colar
           showPasteHint(
@@ -728,10 +733,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showToast(t('Foto e texto enviados na conversa'), 2000);
         } else showToast(t('Escolha a conversa: a foto vai com o texto, numa mensagem só'), 3500);
       } catch (e) {
-        if (tooBigToCopy(e) && (await shareViaApp(urls, caption))) {
-          showToast(t('Foto grande: abrindo o KEYCON para enviar'), 2500);
-          return;
-        }
         const reason = t(describeError(e));
         const ok = await KeyboardBridge.insertText(caption).catch(() => false);
         showToast(ok ? t('{v} Texto inserido sem a foto.', { v: sentence(reason) }) : reason, 4000);
@@ -739,7 +740,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         sending.current = false;
       }
     },
-    [showToast, showPasteHint],
+    [showToast, showPasteHint, withProgress],
   );
 
   // O botão do teclado alterna entre a área de vendas e o teclado de letras (como no simulador).

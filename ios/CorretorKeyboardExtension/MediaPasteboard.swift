@@ -1,6 +1,7 @@
 import UIKit
 import ImageIO
 import UniformTypeIdentifiers
+import os
 
 /**
  * MediaPasteboard — envio de fotos, vídeos e áudios pelo teclado do iPhone.
@@ -13,30 +14,39 @@ import UniformTypeIdentifiers
  * copiado. Por isso o tipo é descoberto pelos primeiros bytes do arquivo (o
  * servidor às vezes diz "application/octet-stream", e sites mandam WebP/AVIF com
  * nome .jpg) e vai com os nomes que os apps procuram (o áudio m4a vai com os dois
- * nomes dele). Formato que nenhum app cola não é copiado: o teclado avisa e manda
- * o link, em vez de deixar a pessoa procurando um "Colar" que nunca aparece.
+ * nomes dele). Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
+ *
+ * Vídeos (KeyconSmartVideo): o que já está pronto no App Group nem é baixado; o que
+ * não serve ou passa do limite ganha uma versão otimizada. O app KEYCON nunca é
+ * aberto por causa do tamanho.
  *
  * Memória: a extensão tem pouca (~50–70 MB) e passar disso fecha o teclado no meio
- * da cópia (o "Colar" não aparecia). Agora o arquivo é lido sem carregar na memória
- * (mapeado do disco) e a foto que precisa virar JPEG é reduzida pelo ImageIO, sem
- * abrir a foto inteira (uma foto de 12 MP aberta ocupava ~48 MB).
+ * da cópia (o "Colar" não aparecia). O arquivo é baixado e lido do disco, a foto que
+ * precisa virar JPEG é reduzida pelo ImageIO sem abrir inteira, e o arquivo grande é
+ * entregue POR ARQUIVO (NSItemProvider): o iPhone copia do disco quando a pessoa cola,
+ * sem passar pela memória do teclado.
  *
- * Precisa do Acesso Total (internet + área de transferência). Arquivos muito
- * grandes não são copiados (vão pelo app KEYCON).
+ * Precisa do Acesso Total (internet + área de transferência).
  */
 enum MediaPasteboard {
 
-    /// Maior arquivo que o teclado copia (o resto vai pelo app).
-    static let maxFileBytes = 25 * 1024 * 1024
-    static let maxTotalBytes = 40 * 1024 * 1024
+    /// Até aqui o conteúdo vai na memória (e continua copiado mesmo se o teclado fechar);
+    /// acima, por arquivo. Também depende da memória livre na hora (ver `write`).
+    static let maxInMemoryBytes = 24 * 1024 * 1024
+    /// Maior arquivo que os apps de conversa recebem (documento no WhatsApp: 2 GB).
+    static let maxFileBytes: Int64 = 2 * 1024 * 1024 * 1024
     /// Foto convertida para JPEG: lado maior (os apps de conversa reduzem para menos que isso).
     static let maxImagePixels = 2560
+
+    /// Andamento: "download" ou "optimize", de 0 a 1.
+    typealias Progress = (_ phase: String, _ fraction: Double) -> Void
 
     enum Failure: LocalizedError {
         case noFullAccess
         case badUrl
         case download
         case tooBig
+        case noSpace
         case unsupported
         case pasteboard
 
@@ -46,10 +56,24 @@ enum MediaPasteboard {
                 return "Ligue o Acesso Total do KEYCON (Ajustes › Geral › Teclado › Teclados › KEYCON) para enviar arquivos pelo teclado."
             case .badUrl: return "Link do arquivo inválido."
             case .download: return "Não foi possível baixar o arquivo. Confira a internet."
-            // O teclado procura "grande demais" para abrir o app (CorretorKeyboard.tsx)
             case .tooBig: return "Arquivo grande demais para enviar pelo teclado. Envie pelo app KEYCON."
+            case .noSpace: return "Falta espaço no iPhone para preparar o vídeo."
             case .unsupported: return "Este formato de arquivo não pode ser colado na conversa."
             case .pasteboard: return "Não foi possível copiar o arquivo. Tente de novo."
+            }
+        }
+    }
+
+    /// O que vai para a área de transferência.
+    private enum Entry {
+        /// Foto: { tipo: conteúdo } (um ou mais tipos)
+        case data([String: Any], bytes: Int)
+        /// Vídeo, áudio, documento: o arquivo no disco e os nomes do tipo dele
+        case file(URL, types: [String], bytes: Int)
+
+        var bytes: Int {
+            switch self {
+            case .data(_, let bytes), .file(_, _, let bytes): return bytes
             }
         }
     }
@@ -60,41 +84,49 @@ enum MediaPasteboard {
     }
 
     /// Baixa os arquivos e põe todos na área de transferência (um item por arquivo).
-    static func copy(_ urls: [String], original: Bool = false, completion: @escaping (Result<Void, Error>) -> Void) {
+    /// `original`: os bytes como estão, sem otimizar ("como arquivo").
+    static func copy(_ urls: [String], original: Bool = false, progress: Progress? = nil,
+                     completion: @escaping (Result<Void, Error>) -> Void) {
         let parsed = urls.compactMap { URL(string: $0) }
         guard !parsed.isEmpty, parsed.count == urls.count else {
             completion(.failure(Failure.badUrl))
             return
         }
-        // A cópia anterior já está com o iPhone: os arquivos dela podem sair
+        // Os arquivos da cópia anterior podem sair (só a última vale)
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        var items = [[String: Any]](repeating: [:], count: parsed.count)
+        var entries = [Entry?](repeating: nil, count: parsed.count)
         var failure: Error?
-        var total = 0
         let lock = NSLock()
         let group = DispatchGroup()
+        // Com vários arquivos ao mesmo tempo, a porcentagem de cada um ficaria pulando
+        let report = parsed.count == 1 ? progress : nil
 
         for (index, url) in parsed.enumerated() {
             group.enter()
-            var request = URLRequest(url: url)
-            // Sites e CDNs escolhem o formato pelo Accept: sem ele, mandam WebP/AVIF, que não colam
-            request.setValue("image/jpeg,image/png,image/gif;q=0.9,video/*;q=0.9,audio/*;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
-            URLSession.shared.downloadTask(with: request) { location, response, error in
-                defer { group.leave() }
-                let result = item(from: location, response: response, error: error, url: url, original: original)
+            let finish: (Result<Entry, Error>) -> Void = { result in
                 lock.lock()
-                defer { lock.unlock() }
                 switch result {
-                case .success(let (item, bytes)):
-                    total += bytes
-                    if total > maxTotalBytes { failure = failure ?? Failure.tooBig }
-                    items[index] = item
-                case .failure(let e):
-                    failure = failure ?? e
+                case .success(let entry): entries[index] = entry
+                case .failure(let error): failure = failure ?? error
                 }
-            }.resume()
+                lock.unlock()
+                group.leave()
+            }
+            // Vídeo já preparado (pelo app ou num envio anterior): não baixa nem converte de novo
+            if !original, let ready = KeyconSmartVideo.readyFile(for: url) {
+                finish(.success(videoEntry(ready)))
+                continue
+            }
+            download(url, original: original, progress: report) { result in
+                switch result {
+                case .failure(let error):
+                    finish(.failure(error))
+                case .success(let (file, response)):
+                    entry(from: file, response: response, url: url, original: original, progress: report, completion: finish)
+                }
+            }
         }
 
         group.notify(queue: .main) {
@@ -102,54 +134,185 @@ enum MediaPasteboard {
                 completion(.failure(failure))
                 return
             }
-            let board = UIPasteboard.general
-            let before = board.changeCount
-            // Só neste iPhone: sem mandar dezenas de MB para o Mac e o iPad (Área de Transferência
-            // Universal), o que atrasava o "Colar"
-            board.setItems(items, options: [.localOnly: true])
-            // O iPhone guardou mesmo? (sem isso, a pessoa procuraria um "Colar" que não vem)
-            guard board.changeCount != before, board.numberOfItems == items.count else {
-                completion(.failure(Failure.pasteboard))
-                return
-            }
-            completion(.success(()))
+            completion(write(entries.compactMap { $0 }))
         }
+    }
+
+    // MARK: - Área de transferência
+
+    /**
+     * Na memória quando cabe com folga; por arquivo quando é grande. O ajuste "Modo de
+     * cópia" (Configurações do teclado) força um dos dois, para comparar nos testes.
+     */
+    private static func write(_ entries: [Entry]) -> Result<Void, Error> {
+        let board = UIPasteboard.general
+        let before = board.changeCount
+        let total = entries.reduce(0) { $0 + $1.bytes }
+        // Quanto ainda cabe antes de o iPhone fechar o teclado (0 no simulador). Metade é a
+        // folga: ao entregar o conteúdo, o iPhone faz cópias dele
+        let available = Int(os_proc_available_memory())
+        let fits = total <= maxInMemoryBytes && (available == 0 || total <= available / 2)
+        let mode = KeyconSmartVideo.copyMode()
+
+        // Só neste iPhone: sem mandar dezenas de MB para o Mac e o iPad (Área de Transferência
+        // Universal), o que atrasava o "Colar"
+        if mode == "data" || (mode == "auto" && fits) {
+            var items: [[String: Any]] = []
+            for entry in entries {
+                switch entry {
+                case .data(let item, _):
+                    items.append(item)
+                case .file(let url, let types, _):
+                    // Lido direto do disco (mapeado), sem ocupar a memória da extensão
+                    guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return .failure(Failure.pasteboard) }
+                    var item: [String: Any] = [:]
+                    for type in types { item[type] = data }
+                    items.append(item)
+                }
+            }
+            board.setItems(items, options: [.localOnly: true])
+        } else {
+            board.setItemProviders(entries.map(provider(for:)), localOnly: true, expirationDate: nil)
+        }
+        // O iPhone guardou mesmo? (sem isso, a pessoa procuraria um "Colar" que não vem)
+        guard board.changeCount != before, board.numberOfItems == entries.count else {
+            return .failure(Failure.pasteboard)
+        }
+        return .success(())
+    }
+
+    /// Entrega o arquivo só quando a pessoa cola, direto do disco.
+    private static func provider(for entry: Entry) -> NSItemProvider {
+        let provider = NSItemProvider()
+        switch entry {
+        case .data(let item, _):
+            for (type, value) in item {
+                guard let data = value as? Data else { continue }
+                provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { done in
+                    done(data, nil)
+                    return nil
+                }
+            }
+        case .file(let url, let types, _):
+            for type in types {
+                provider.registerFileRepresentation(forTypeIdentifier: type, fileOptions: [], visibility: .all) { done in
+                    done(url, false, nil)
+                    return nil
+                }
+            }
+        }
+        return provider
     }
 
     // MARK: - Um arquivo
 
-    /// Um item da área de transferência: { tipo do arquivo: conteúdo } (um ou mais tipos).
-    private static func item(from location: URL?, response: URLResponse?, error: Error?, url: URL, original: Bool)
-        -> Result<([String: Any], Int), Error>
-    {
-        guard error == nil, let location = location,
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
-        else { return .failure(Failure.download) }
-
-        let size = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? Int) ?? 0
-        if size > maxFileBytes { return .failure(Failure.tooBig) }
-        guard size > 0 else { return .failure(Failure.download) }
-
-        // O arquivo baixado some quando esta função termina: fica na pasta do teclado e é
-        // lido direto do disco (mapeado), sem ocupar a memória da extensão
-        let kept = folder.appendingPathComponent(UUID().uuidString)
-        do {
-            try FileManager.default.moveItem(at: location, to: kept)
-        } catch {
-            return .failure(Failure.download)
+    /// Baixa para o disco (nunca para a memória), com o andamento.
+    private static func download(_ url: URL, original: Bool, progress: Progress?,
+                                 completion: @escaping (Result<(URL, URLResponse?), Error>) -> Void) {
+        var request = URLRequest(url: url)
+        // Sites e CDNs escolhem o formato pelo Accept: sem ele, mandam WebP/AVIF, que não colam
+        request.setValue("image/jpeg,image/png,image/gif;q=0.9,video/*;q=0.9,audio/*;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+        var watcher: NSKeyValueObservation?
+        var stopped: Failure?
+        let task = URLSession.shared.downloadTask(with: request) { location, response, error in
+            watcher?.invalidate()
+            watcher = nil
+            if let stopped = stopped {
+                completion(.failure(stopped))
+                return
+            }
+            guard error == nil, let location = location,
+                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
+            else {
+                completion(.failure((error as NSError?)?.code == NSURLErrorCannotWriteToFile ? Failure.noSpace : Failure.download))
+                return
+            }
+            // O arquivo baixado some quando esta função termina: fica na pasta do teclado
+            let kept = folder.appendingPathComponent(UUID().uuidString)
+            do {
+                try FileManager.default.moveItem(at: location, to: kept)
+                completion(.success((kept, response)))
+            } catch {
+                completion(.failure(Failure.download))
+            }
         }
-        guard let data = try? Data(contentsOf: kept, options: .alwaysMapped), !data.isEmpty else {
-            return .failure(Failure.download)
+        var checked = false
+        var reported = -1.0
+        watcher = task.observe(\.countOfBytesReceived) { task, _ in
+            let expected = task.countOfBytesExpectedToReceive
+            guard expected > 0 else { return }
+            if !checked {
+                checked = true
+                if original, expected > maxFileBytes {
+                    stopped = .tooBig
+                    task.cancel()
+                    return
+                }
+                // Não cabe no iPhone: avisa já, em vez de baixar por minutos e falhar no fim
+                let free = (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                    .volumeAvailableCapacityForImportantUsage ?? 0
+                if free > 0, expected + 100 * 1024 * 1024 > free {
+                    stopped = .noSpace
+                    task.cancel()
+                    return
+                }
+            }
+            let fraction = min(1, Double(task.countOfBytesReceived) / Double(expected))
+            if fraction - reported >= 0.02 {
+                reported = fraction
+                progress?("download", fraction)
+            }
         }
+        task.resume()
+    }
 
+    /// Do arquivo baixado ao que vai para a área de transferência.
+    private static func entry(from file: URL, response: URLResponse?, url: URL, original: Bool, progress: Progress?,
+                              completion: @escaping (Result<Entry, Error>) -> Void) {
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        guard size > 0, let data = try? Data(contentsOf: file, options: .alwaysMapped) else {
+            completion(.failure(Failure.download))
+            return
+        }
         let declared = utType(mime: response?.mimeType, url: url)
-        guard let type = detectType(data.prefix(16), declared: declared) else { return .failure(Failure.unsupported) }
+        guard let type = detectType(data.prefix(16), declared: declared) else {
+            completion(.failure(Failure.unsupported))
+            return
+        }
+        if type.conforms(to: .image) {
+            completion(imageItem(data: data, file: file, type: type, original: original).map { Entry.data($0.0, bytes: $0.1) })
+            return
+        }
 
-        if type.conforms(to: .image) { return imageItem(data: data, file: kept, type: type, original: original) }
+        // Com a extensão do tipo: o iPhone reconhece o vídeo pelo nome do arquivo
+        var named = file
+        if let ext = type.preferredFilenameExtension {
+            let renamed = file.appendingPathExtension(ext)
+            if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
+        }
+        if type.conforms(to: .movie), !original {
+            KeyconSmartVideo.prepare(file: named, remote: url, consume: true, lowMemory: true,
+                                     progress: { progress?("optimize", $0) }) { ready, _, error in
+                if let ready = ready {
+                    completion(.success(videoEntry(ready)))
+                } else {
+                    completion(.failure(error ?? Failure.unsupported))
+                }
+            }
+            return
+        }
+        guard Int64(size) <= maxFileBytes else {
+            completion(.failure(Failure.tooBig))
+            return
+        }
+        completion(.success(.file(named, types: names(of: type), bytes: size)))
+    }
 
-        var item: [String: Any] = [:]
-        for name in names(of: type) { item[name] = data }
-        return .success((item, data.count))
+    /// Vídeo pronto (KeyconSmartVideo): o tipo vem da extensão.
+    private static func videoEntry(_ file: URL) -> Entry {
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        let type = UTType(filenameExtension: file.pathExtension.lowercased()) ?? .mpeg4Movie
+        return .file(file, types: [type.identifier], bytes: size)
     }
 
     /**

@@ -339,6 +339,7 @@ export const KeyboardBridge = {
   },
   pasteClipboard: (): Promise<boolean> => Promise.resolve(false),
   onClipboard: (_cb: (clip: never) => void) => () => undefined,
+  onMediaProgress: (_cb: (e: { phase: 'download' | 'optimize'; progress: number }) => void) => () => undefined,
   setBackEnabled: (enabled: boolean) => {
     backEnabled = enabled;
   },
