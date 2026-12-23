@@ -16,7 +16,7 @@ since() { printf '%4ds  %s\n' $SECONDS "$*"; }
 limite() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 
 videos() {
-  command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1
+  . "$HERE/../ffmpeg.sh"; ffmpeg_pronto "$W/ffmpeg" || return 1
   cd "$W/www" || return 1
   ff() { ffmpeg -hide_banner -loglevel error -y "$@" || echo "ffmpeg falhou: ${*: -1}"; }
   ff -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=6" -f lavfi -i "sine=frequency=440:duration=6:sample_rate=48000" \
