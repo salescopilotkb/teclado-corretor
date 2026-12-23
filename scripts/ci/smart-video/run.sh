@@ -8,11 +8,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../../.."
 W="$(mktemp -d)"; mkdir -p "$W/in" "$W/out" "$W/log"
 since() { printf '%4ds  %s\n' $SECONDS "$*"; }
 
-command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1 &
+. "$HERE/ffmpeg.sh"; ffmpeg_pronto "$W/ffmpeg" || exit 1
 clang -fobjc-arc -O1 -Wall -Wno-deprecated-declarations -I "$HERE/stubs" -I "$HERE/stubs-mac" -I "$ROOT/ios/Shared" \
   "$HERE/main.m" "$ROOT/ios/Shared/KeyconSmartVideo.m" "$ROOT/ios/Shared/KeyconVideoEncoder.m" -o "$W/teste" \
   -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -framework CoreGraphics || exit 1
-wait
 since "compilado"
 
 ff() { ffmpeg -hide_banner -loglevel error -y "$@" || echo "ffmpeg falhou: ${*: -1}"; }
@@ -101,7 +100,8 @@ for f in "$W"/out/0[2-79]*; do
   n="$(basename "$f")"; o="$(ls "$W"/in/"${n%.*}".*)"
   order="$(ffprobe -v trace "$f" 2>&1 | grep -oE "type:'(moov|mdat)'" | awk '!s[$0]++' | tr '\n' ' ')"
   size="$(ffprobe -v error -select_streams v -show_entries stream=codec_name,profile,width,height,color_transfer -of csv=p=0 "$f")"
-  ssim="$(ffmpeg -hide_banner -ss 2 -i "$f" -ss 2 -i "$o" -frames:v 1 -lavfi "[0:v]scale=270:-2,format=yuv420p[a];[1:v][0:v]scale2ref=270:-2[b][c];[c]nullsink;[b]format=yuv420p[d];[a][d]ssim" -f null - 2>&1 | grep -oE 'All:[0-9.]+' )"
+  small="$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0 "$f" | awk -F, '{ printf "scale=270:%d,format=yuv420p", int(270 * $2 / $1 / 2 + 0.5) * 2 }')"
+  ssim="$(ffmpeg -hide_banner -ss 2 -i "$f" -ss 2 -i "$o" -frames:v 1 -lavfi "[0:v]$small[a];[1:v]$small[b];[a][b]ssim" -f null - 2>&1 | grep -oE 'All:[0-9.]+' )"
   echo "$n | $order | $size | semelhança $ssim"
   case "$order" in "type:'moov'"*) ;; *) echo "    FALHOU: índice no fim"; FAIL=1;; esac
 done
