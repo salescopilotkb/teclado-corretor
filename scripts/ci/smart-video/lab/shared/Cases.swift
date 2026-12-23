@@ -48,8 +48,9 @@ enum Lab {
         list.append(LabCase(id: "converte-33", files: ["02-33mb.mp4"], limitMB: 24, timeout: 240))
         list.append(LabCase(id: "converte-33-denovo", files: ["02-33mb.mp4"], limitMB: 24))
         list.append(LabCase(id: "cancela", action: "cancel", files: ["06-longo.mp4"], limitMB: 24, paste: false))
-        list.append(LabCase(id: "sai-no-meio", action: "leave", files: ["06-longo.mp4"], limitMB: 24, paste: false, timeout: 90))
-        list.append(LabCase(id: "volta", files: ["06-longo.mp4"], limitMB: 24, timeout: 300))
+        // Sai do app no meio e volta: o envio continua sozinho. Depois, o mesmo vídeo já está pronto
+        list.append(LabCase(id: "sai-no-meio", action: "leave", files: ["06-longo.mp4"], limitMB: 24, timeout: 420))
+        list.append(LabCase(id: "volta", files: ["06-longo.mp4"], limitMB: 24))
         return list
     }()
 }

@@ -56,7 +56,7 @@ final class LabKeyboard: UIInputViewController {
         }) { result in
             let peak = meter.stop()
             var message = "ok"
-            if case .failure(let error) = result { message = error.localizedDescription }
+            if case .failure(let error) = result { message = error.reason.localizedDescription }
             self.label.text = "\(id)\n\(message)"
             Lab.write("lab-result.json", [
                 "id": id, "message": message, "seconds": round(Date().timeIntervalSince(start) * 10) / 10,
