@@ -5,6 +5,7 @@
 set -uo pipefail
 [ "${CI:-}" = true ] || { echo "só na CI (muda index.js e a configuração)"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../../../.." && pwd)"
+export LAB_OUT="${LAB_OUT:-$(mktemp -d)}"; mkdir -p "$LAB_OUT"
 cd "$ROOT" || exit 1
 
 sed -i '' 's/DEMO_MODE = false/DEMO_MODE = true/' src/config/demo.ts
@@ -29,6 +30,6 @@ JS
 
 cd ios || exit 1
 sed 's/^  preGenCommand:.*//' project.yml > project-lab.yml
-xcodegen generate -q --spec project-lab.yml && pod install > "${LAB_OUT:-/tmp}/pods.log" 2>&1 || { tail -40 "${LAB_OUT:-/tmp}/pods.log"; exit 1; }
+xcodegen generate -q --spec project-lab.yml && pod install > "$LAB_OUT/pods.log" 2>&1 || { tail -40 "$LAB_OUT/pods.log"; exit 1; }
 printf '%4ds  pods\n' $SECONDS
 LAB_APP=1 exec bash "$HERE/run.sh"
