@@ -310,6 +310,16 @@ export type MainSystemTab = MenuTab | 'keyboard';
 
 export type MoreSubMenu = 'settings' | null;
 
+/** iPhone: um vídeo do Locker que o app já tentou preparar para o teclado (src/native/videoWarmup.ts). */
+export interface TriedVideo {
+  /** Quando foi a última vez (ms). */
+  at: number;
+  /** Quantas vezes parou no meio (a pessoa saiu do app). */
+  stops: number;
+  /** O iPhone não consegue preparar este. */
+  failed?: boolean;
+}
+
 /** Medidas do teclado do iPhone, feitas por ele mesmo (em MB e em ms). */
 export interface KeyboardPerf {
   at: number;

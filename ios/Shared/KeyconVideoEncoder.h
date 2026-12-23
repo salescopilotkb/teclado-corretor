@@ -17,6 +17,8 @@ typedef NS_ENUM(NSInteger, KeyconVideoError) {
 /// Erro com a mensagem para a pessoa (em português; o JS traduz).
 FOUNDATION_EXPORT NSError *KeyconVideoMakeError(KeyconVideoError code);
 FOUNDATION_EXPORT BOOL KeyconVideoIsError(NSError *_Nullable error, KeyconVideoError code);
+/// Os códigos do iPhone por trás do erro, para o relatório dos testes (nil = não veio do iPhone).
+FOUNDATION_EXPORT NSString *_Nullable KeyconVideoCauseOf(NSError *error);
 FOUNDATION_EXPORT long long KeyconVideoFileSize(NSURL *file);
 FOUNDATION_EXPORT void KeyconVideoRemove(NSURL *_Nullable file);
 
@@ -24,6 +26,8 @@ FOUNDATION_EXPORT void KeyconVideoRemove(NSURL *_Nullable file);
 @interface KeyconVideoRun : NSObject
 @property(atomic, assign) BOOL cancelled;
 @property(atomic, assign) BOOL expired;
+/// Um vídeo antigo, que o app deixa pronto com calma: cede a vez a um que está sendo enviado.
+@property(atomic, assign) BOOL background;
 /// O motivo para parar (nil = segue).
 @property(nonatomic, readonly, nullable) NSError *stopError;
 @end

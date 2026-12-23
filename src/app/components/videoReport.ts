@@ -36,16 +36,21 @@ function line(e: VideoReportEntry): string {
     const items = (e.count ?? 1) > 1 ? `${e.count} arquivos, ` : '';
     return `${when} copiou ${items}${mb(e.size ?? 0)} ${MODES[e.mode ?? 'auto']} (livre ${e.freeMB ?? 0} MB)${e.ok ? '' : ': NÃO GUARDOU'}`;
   }
+  if (e.step === 'served') {
+    return `${when} o iPhone pegou o arquivo (${mb(e.size ?? 0)}) ${num(e.seconds ?? 0)} s depois da cópia${e.ok ? '' : ': ELE JÁ NÃO EXISTIA'}`;
+  }
+  if (e.step === 'closed') return `${when} o iPhone FECHOU O TECLADO no meio do preparo${e.side ? ` (${e.side}p)` : ''}`;
   const extra = [
     `${num(e.seconds ?? 0)} s`,
     ...((e.attempts ?? 1) > 1 ? [`${e.attempts} tentativas`] : []),
     ...(e.minFreeMB !== undefined ? [`menor memória livre ${e.minFreeMB} MB`] : []),
+    ...(e.maxDropMB ? [`maior queda ${e.maxDropMB} MB`] : []),
     `limite ${e.limitMB ?? 0} MB`,
   ].join(', ');
   return [
     `${when} preparou no ${e.step === 'keyboard' ? 'teclado' : 'app'} (${extra})`,
     ...(e.source ? [`  de: ${facts(e.source)}`] : []),
-    e.error ? `  ERRO: ${ERRORS[e.error] ?? e.error}` : e.result ? `  para: ${facts(e.result)}` : '',
+    e.error ? `  ERRO: ${ERRORS[e.error] ?? e.error}${e.cause ? ` [${e.cause}]` : ''}` : e.result ? `  para: ${facts(e.result)}` : '',
   ]
     .filter(Boolean)
     .join('\n');

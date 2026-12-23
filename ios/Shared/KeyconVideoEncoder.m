@@ -21,18 +21,34 @@ static const double kMinVideoBps = 200000;
 
 #pragma mark - Erros e arquivos
 
-NSError *KeyconVideoMakeError(KeyconVideoError code) {
+static NSError *KSVMakeError(KeyconVideoError code, NSError *_Nullable cause) {
   NSString *message = @"Não foi possível preparar o vídeo. Tente de novo.";
   if (code == KeyconVideoErrorUnreadable) message = @"O iPhone não conseguiu ler este vídeo.";
   if (code == KeyconVideoErrorNoSpace) message = @"Falta espaço no iPhone para preparar o vídeo.";
   if (code == KeyconVideoErrorInterrupted) message = @"A preparação do vídeo foi interrompida. Tente de novo.";
-  if (code == KeyconVideoErrorMemory) message = @"Este vídeo é pesado demais para o teclado preparar. Abra o app KEYCON e ele deixa o vídeo pronto para enviar.";
+  if (code == KeyconVideoErrorMemory) message = @"Este vídeo é pesado demais para o teclado preparar. Abra o app KEYCON e deixe aberto até ele avisar que o vídeo está pronto.";
   if (code == KeyconVideoErrorCancelled) message = @"Envio cancelado.";
-  return [NSError errorWithDomain:kErrorDomain code:code userInfo:@{NSLocalizedDescriptionKey : message}];
+  NSMutableDictionary *info = [@{NSLocalizedDescriptionKey : message} mutableCopy];
+  if (cause) info[NSUnderlyingErrorKey] = cause;
+  return [NSError errorWithDomain:kErrorDomain code:code userInfo:info];
+}
+
+NSError *KeyconVideoMakeError(KeyconVideoError code) {
+  return KSVMakeError(code, nil);
 }
 
 BOOL KeyconVideoIsError(NSError *error, KeyconVideoError code) {
   return [error.domain isEqualToString:kErrorDomain] && error.code == code;
+}
+
+NSString *KeyconVideoCauseOf(NSError *error) {
+  NSMutableArray<NSString *> *codes = [NSMutableArray array];
+  NSError *cause = error.userInfo[NSUnderlyingErrorKey];
+  for (int i = 0; i < 5 && [cause isKindOfClass:[NSError class]]; i++) {
+    [codes addObject:[NSString stringWithFormat:@"%@ %ld", cause.domain, (long)cause.code]];
+    cause = cause.userInfo[NSUnderlyingErrorKey];
+  }
+  return codes.count ? [codes componentsJoinedByString:@" < "] : nil;
 }
 
 long long KeyconVideoFileSize(NSURL *file) {
@@ -45,6 +61,7 @@ void KeyconVideoRemove(NSURL *file) {
 
 /// O motivo de o leitor ou o gravador do iPhone terem parado.
 static NSError *KSVErrorFrom(NSError *_Nullable reading, NSError *_Nullable writing) {
+  NSError *cause = writing ?: reading;
   NSMutableArray<NSError *> *chain = [NSMutableArray array];
   if (writing) [chain addObject:writing];
   if (reading) [chain addObject:reading];
@@ -53,18 +70,21 @@ static NSError *KSVErrorFrom(NSError *_Nullable reading, NSError *_Nullable writ
     BOOL av = [e.domain isEqualToString:AVFoundationErrorDomain];
     if ((av && e.code == AVErrorDiskFull) || ([e.domain isEqualToString:NSPOSIXErrorDomain] && e.code == ENOSPC) ||
         ([e.domain isEqualToString:NSCocoaErrorDomain] && e.code == NSFileWriteOutOfSpaceError)) {
-      return KeyconVideoMakeError(KeyconVideoErrorNoSpace);
+      return KSVMakeError(KeyconVideoErrorNoSpace, cause);
     }
 #if TARGET_OS_IPHONE
-    if (av && (e.code == AVErrorOperationInterrupted || e.code == AVErrorMediaServicesWereReset)) {
-      return KeyconVideoMakeError(KeyconVideoErrorInterrupted);
-    }
+    // O app saiu da frente: -11847, ou o codificador que não abre por isso (-16980 e -12985).
+    // Já o -11819 (o serviço de vídeo do iPhone caiu, em geral por memória) fica como falha:
+    // a próxima tentativa é numa resolução menor
+    BOOL away = (av && e.code == AVErrorOperationInterrupted) ||
+        ([e.domain isEqualToString:NSOSStatusErrorDomain] && (e.code == -16980 || e.code == -12985));
+    if (away) return KSVMakeError(KeyconVideoErrorInterrupted, cause);
 #endif
     NSError *under = e.userInfo[NSUnderlyingErrorKey];
     if ([under isKindOfClass:[NSError class]]) [chain addObject:under];
   }
   NSLog(@"[KeyconVideo] falhou: leitor %@ / gravador %@", reading, writing);
-  return KeyconVideoMakeError(KeyconVideoErrorFailed);
+  return KSVMakeError(KeyconVideoErrorFailed, cause);
 }
 
 @implementation KeyconVideoRun
@@ -86,24 +106,20 @@ static NSString *KSVCodecOf(AVAssetTrack *track) {
 
 /**
  * As faixas de som que a pessoa ouve. O iPhone 16 grava duas do mesmo som (AAC e Áudio
- * Espacial "apac", desligada): juntar as duas dobraria o volume. Já a gravação de tela tem
- * duas de verdade (o app e o microfone), as duas ligadas.
+ * Espacial "apac", uma delas desligada): juntar as duas dobraria o volume. Já a gravação de
+ * tela tem duas de verdade (o app e o microfone), as duas ligadas.
  */
 static NSArray<AVAssetTrack *> *KSVAudioTracks(AVAsset *asset) {
-  NSArray<AVAssetTrack *> *tracks = [asset tracksWithMediaType:AVMediaTypeAudio];
-  NSArray<NSPredicate *> *wanted = @[
-    [NSPredicate predicateWithBlock:^BOOL(AVAssetTrack *t, NSDictionary *_) {
-      return t.isEnabled;
-    }],
-    [NSPredicate predicateWithBlock:^BOOL(AVAssetTrack *t, NSDictionary *_) {
-      return ![KSVCodecOf(t) isEqualToString:@"apac"];
-    }],
-  ];
-  for (NSPredicate *test in wanted) {
-    NSArray<AVAssetTrack *> *kept = [tracks filteredArrayUsingPredicate:test];
-    if (kept.count) tracks = kept;
+  NSArray<AVAssetTrack *> *all = [asset tracksWithMediaType:AVMediaTypeAudio];
+  NSMutableArray<AVAssetTrack *> *common = [NSMutableArray array], *enabled = [NSMutableArray array];
+  for (AVAssetTrack *track in all) {
+    if ([KSVCodecOf(track) isEqualToString:@"apac"]) continue;
+    [common addObject:track];
+    if (track.isEnabled) [enabled addObject:track];
   }
-  return tracks;
+  if (enabled.count) return enabled;
+  // Só o Espacial está ligado: vai a versão comum do mesmo som
+  return common.count ? @[ common.firstObject ] : all;
 }
 
 /// Quadros por segundo: a gravação de tela varia, e a média ficaria baixa demais nos trechos com movimento.
@@ -126,10 +142,11 @@ static double KSVFps(AVAssetTrack *track) {
 /**
  * Passa as amostras do leitor para o gravador, no ritmo do gravador; `ended` avisa quando a
  * faixa acaba. Chamar o gravador depois de ele falhar lança uma exceção: aqui ela só para.
+ *   range: só grava o que está neste trecho (kCMTimeRangeInvalid = tudo).
  * Devolve a fila da faixa.
  */
 static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWriterInput *input, AVAssetReaderOutput *output,
-                                dispatch_semaphore_t ended, const char *label, void (^_Nullable onTime)(CMTime)) {
+                                CMTimeRange range, dispatch_semaphore_t ended, const char *label, void (^_Nullable onTime)(CMTime)) {
   dispatch_queue_t queue = dispatch_queue_create(label, DISPATCH_QUEUE_SERIAL);
   __block BOOL done = NO;
   [input requestMediaDataWhenReadyOnQueue:queue usingBlock:^{
@@ -139,7 +156,8 @@ static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWrite
           CMSampleBufferRef sample = [output copyNextSampleBuffer];
           if (sample) {
             CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
-            BOOL ok = [input appendSampleBuffer:sample];
+            BOOL inside = !CMTIMERANGE_IS_VALID(range) || CMTIMERANGE_IS_EMPTY(range) || CMTimeRangeContainsTime(range, time);
+            BOOL ok = !inside || [input appendSampleBuffer:sample];
             CFRelease(sample);
             if (!ok) job.stopped = YES;
             else if (onTime) onTime(time);
@@ -172,11 +190,20 @@ static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWrite
   info[@"container"] = file.pathExtension.lowercaseString ?: @"";
 
   AVURLAsset *asset = [AVURLAsset URLAssetWithURL:file options:@{AVURLAssetPreferPreciseDurationAndTimingKey : @YES}];
-  double duration = CMTimeGetSeconds(asset.duration);
+  AVAssetTrack *video = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
+  NSArray<AVAssetTrack *> *sounds = KSVAudioTracks(asset);
+
+  // Até onde vão a imagem e o som: outra faixa (uma legenda) pode ir além, e não vai na versão nova
+  double duration = 0;
+  for (AVAssetTrack *track in video ? [sounds arrayByAddingObject:video] : sounds) {
+    double end = CMTimeGetSeconds(CMTimeRangeGetEnd(track.timeRange));
+    if (isfinite(end)) duration = MAX(duration, end);
+  }
+  if (duration <= 0) duration = CMTimeGetSeconds(asset.duration);
   info[@"duration"] = @(isfinite(duration) && duration > 0 ? duration : 0);
 
-  AVAssetTrack *video = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
-  info[@"readable"] = @(video != nil && asset.isReadable && !asset.hasProtectedContent);
+  // isReadable só diz que dá para extrair os dados; isDecodable, que o iPhone toca o vídeo
+  info[@"readable"] = @(video != nil && video.isDecodable && asset.isReadable && !asset.hasProtectedContent);
   if (video) {
     CGRect shown = CGRectApplyAffineTransform((CGRect){CGPointZero, video.naturalSize}, video.preferredTransform);
     info[@"width"] = @(round(fabs(shown.size.width)));
@@ -186,7 +213,7 @@ static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWrite
     info[@"videoCodec"] = KSVCodecOf(video);
   }
 
-  AVAssetTrack *audio = KSVAudioTracks(asset).firstObject;
+  AVAssetTrack *audio = sounds.firstObject;
   info[@"hasAudio"] = @(audio != nil);
   if (audio) {
     info[@"audioBitrate"] = @(audio.estimatedDataRate);
@@ -199,7 +226,8 @@ static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWrite
   long long size = [info[@"size"] longLongValue];
   if (![info[@"readable"] boolValue] || size <= 0 || size > limit) return NO;
   if (![@[ @"mp4", @"m4v", @"mov" ] containsObject:info[@"container"]]) return NO;
-  if (![@[ @"avc1", @"avc3", @"hvc1", @"hev1" ] containsObject:info[@"videoCodec"] ?: @""]) return NO;
+  // As variantes "avc3" e "hev1" nem todo iPhone toca: essas são convertidas
+  if (![@[ @"avc1", @"hvc1" ] containsObject:info[@"videoCodec"] ?: @""]) return NO;
   return ![info[@"hasAudio"] boolValue] || [@[ @"aac ", @"aach", @"aacp" ] containsObject:info[@"audioCodec"] ?: @""];
 }
 
@@ -391,6 +419,8 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
     [writer addInput:audioIn];
   }
 
+  // O tempo a mais que o iPhone deu pode ter acabado entre uma tentativa e outra
+  if (run.stopError) return run.stopError;
   if (![reader startReading]) return reader.error ? KSVErrorFrom(reader.error, nil) : KeyconVideoMakeError(KeyconVideoErrorUnreadable);
   if (![writer startWriting]) {
     [reader cancelReading];
@@ -400,7 +430,8 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
 
   KSVJob *job = [KSVJob new];
   dispatch_semaphore_t ended = dispatch_semaphore_create(0);
-  dispatch_queue_t videoQueue = KSVPump(job, writer, videoIn, videoOut, ended, "com.keycon.video.imagem", ^(CMTime time) {
+  // Onde a imagem começa depois ou acaba antes do som, a composição entrega quadros pretos: ficam de fora
+  dispatch_queue_t videoQueue = KSVPump(job, writer, videoIn, videoOut, videoTrack.timeRange, ended, "com.keycon.video.imagem", ^(CMTime time) {
     double fraction = duration > 0 ? MIN(1.0, MAX(0.0, CMTimeGetSeconds(time) / duration)) : 0;
     NSError *stop = run.stopError ?: (onFrame ? onFrame(fraction) : nil);
     if (stop) {
@@ -408,7 +439,7 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
       job.stopped = YES;
     }
   });
-  dispatch_queue_t audioQueue = audioIn ? KSVPump(job, writer, audioIn, audioOut, ended, "com.keycon.video.som", nil) : nil;
+  dispatch_queue_t audioQueue = audioIn ? KSVPump(job, writer, audioIn, audioOut, kCMTimeRangeInvalid, ended, "com.keycon.video.som", nil) : nil;
 
   // Se o gravador falha, o iPhone para de pedir amostras e a faixa não avisa que acabou:
   // confere de tempo em tempo

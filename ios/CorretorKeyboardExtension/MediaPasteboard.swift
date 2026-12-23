@@ -20,11 +20,14 @@ import os
  * não serve ou passa do limite ganha uma versão otimizada. O app KEYCON nunca é
  * aberto por causa do tamanho.
  *
- * Memória: a extensão tem pouca (~50–70 MB) e passar disso fecha o teclado no meio
- * da cópia (o "Colar" não aparecia). O arquivo é baixado e lido do disco, a foto que
- * precisa virar JPEG é reduzida pelo ImageIO sem abrir inteira, e o arquivo grande é
- * entregue POR ARQUIVO (NSItemProvider): o iPhone copia do disco quando a pessoa cola,
- * sem passar pela memória do teclado.
+ * Tela apagada ou outro app na frente: o iPhone para o download e a conversão. O que já
+ * baixou fica guardado, e o envio continua sozinho quando o teclado volta (`obtain`).
+ *
+ * Memória: a extensão tem pouca (a Apple não diz quanta; já mediram de 77 a 177 MB,
+ * conforme o iPhone) e passar disso fecha o teclado no meio da cópia (o "Colar" não
+ * aparecia). O arquivo é baixado e lido do disco, a foto que precisa virar JPEG é
+ * reduzida pelo ImageIO sem abrir inteira, e o arquivo grande é entregue POR ARQUIVO
+ * (NSItemProvider), sem passar pela memória do teclado.
  *
  * Precisa do Acesso Total (internet + área de transferência).
  */
@@ -37,6 +40,8 @@ enum MediaPasteboard {
     static let maxFileBytes: Int64 = 2 * 1024 * 1024 * 1024
     /// Foto convertida para JPEG: lado maior (os apps de conversa reduzem para menos que isso).
     static let maxImagePixels = 2560
+    /// Quantas vezes o envio continua sozinho depois de parar (tela apagada, outro app, conexão caída).
+    private static let maxTries = 8
 
     /// Andamento: "download" ou "optimize", de 0 a 1.
     typealias Progress = (_ phase: String, _ fraction: Double) -> Void
@@ -45,6 +50,8 @@ enum MediaPasteboard {
         case noFullAccess
         case badUrl
         case download
+        /// A conexão caiu no meio do download: dá para continuar de onde parou
+        case dropped
         case tooBig
         case noSpace
         case unsupported
@@ -56,14 +63,20 @@ enum MediaPasteboard {
             case .noFullAccess:
                 return "Ligue o Acesso Total do KEYCON (Ajustes › Geral › Teclado › Teclados › KEYCON) para enviar arquivos pelo teclado."
             case .badUrl: return "Link do arquivo inválido."
-            case .download: return "Não foi possível baixar o arquivo. Confira a internet."
-            case .tooBig: return "Arquivo grande demais para enviar pelo teclado. Envie pelo app KEYCON."
-            case .noSpace: return "Falta espaço no iPhone para preparar o vídeo."
+            case .download, .dropped: return "Não foi possível baixar o arquivo. Confira a internet."
+            case .tooBig: return "Arquivo grande demais para colar na conversa (máximo de 2 GB)."
+            case .noSpace: return "Falta espaço no iPhone para baixar o arquivo."
             case .unsupported: return "Este formato de arquivo não pode ser colado na conversa."
             case .pasteboard: return "Não foi possível copiar o arquivo. Tente de novo."
             case .cancelled: return "Envio cancelado."
             }
         }
+    }
+
+    /// Por que o envio não deu certo e, com vários arquivos, qual deles falhou (a partir de 0).
+    struct CopyError: Error {
+        let reason: Error
+        let index: Int?
     }
 
     /// O que vai para a área de transferência.
@@ -80,55 +93,183 @@ enum MediaPasteboard {
         }
     }
 
+    /// Um dos arquivos do envio.
+    private struct Item {
+        let index: Int
+        let url: URL
+        /// "Como arquivo": os bytes como estão, sem otimizar
+        let original: Bool
+        let job: Job
+        let meter: Meter
+    }
+
     /// Um envio: os downloads dele (para parar) e a pasta dos arquivos baixados.
     private final class Job {
         let folder: URL
         private let lock = NSLock()
-        private var tasks: [URLSessionTask] = []
+        private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
         private var byPerson = false
+        private var keeping = true
+        private var waiting: [UUID: () -> Void] = [:]
+        private var hold: DispatchSemaphore?
 
         init() {
             folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
 
-        /// A pessoa tocou em Cancelar (e não um erro num dos arquivos)
-        var isCancelled: Bool {
+        private func locked<T>(_ body: () -> T) -> T {
             lock.lock()
             defer { lock.unlock() }
-            return byPerson
+            return body()
         }
 
-        func add(_ task: URLSessionTask) {
-            lock.lock()
-            tasks.append(task)
-            let late = stopped
-            lock.unlock()
+        /// Não vai mais sair: a pessoa cancelou ou um dos arquivos falhou
+        var isStopped: Bool { locked { stopped } }
+        /// A pessoa tocou em Cancelar (e não um erro num dos arquivos)
+        var isCancelled: Bool { locked { byPerson } }
+
+        func add(_ task: URLSessionDownloadTask, url: URL) {
+            let late: Bool = locked {
+                downloads.append((task: task, url: url))
+                return stopped
+            }
             if late { task.cancel() }
         }
 
-        func stop(byPerson: Bool) {
-            lock.lock()
-            stopped = true
-            self.byPerson = self.byPerson || byPerson
-            let running = tasks
-            tasks = []
-            lock.unlock()
-            running.forEach { $0.cancel() }
-            KeyconSmartVideo.cancelAll()
+        /// `keep`: outro arquivo falhou, e o que já baixou destes fica para a próxima tentativa
+        /// (senão, sai do disco: a pessoa cancelou, ou falta espaço).
+        func stop(byPerson: Bool = false, keep: Bool) {
+            var running: [(task: URLSessionDownloadTask, url: URL)] = []
+            var waits: [() -> Void] = []
+            let keeping: Bool = locked {
+                stopped = true
+                self.byPerson = self.byPerson || byPerson
+                self.keeping = self.keeping && keep
+                running = downloads
+                downloads = []
+                waits = Array(waiting.values)
+                waiting = [:]
+                return self.keeping
+            }
+            for download in running {
+                if keeping {
+                    download.task.cancel(byProducingResumeData: { KeyconSmartVideo.keepPart($0, for: download.url) })
+                } else {
+                    download.task.cancel()
+                }
+            }
+            if keeping { KeyconSmartVideo.interruptAll() } else { KeyconSmartVideo.cancelAll() }
+            waits.forEach { $0() }
+        }
+
+        /// O iPhone vai suspender o teclado: guarda no disco o que já baixou, para continuar na
+        /// volta mesmo se ele fechar o teclado nesse meio-tempo.
+        private func pause() {
+            let running: [(task: URLSessionDownloadTask, url: URL)] = locked {
+                defer { downloads = [] }
+                return downloads
+            }
+            let saved = DispatchGroup()
+            for download in running {
+                saved.enter()
+                download.task.cancel(byProducingResumeData: { part in
+                    KeyconSmartVideo.keepPart(part, for: download.url)
+                    saved.leave()
+                })
+            }
+            _ = saved.wait(timeout: .now() + 2)
+        }
+
+        /// Espera um pouco antes de continuar; se o envio parar nesse meio-tempo, segue na hora.
+        func wait(_ seconds: Double, then work: @escaping () -> Void) {
+            let id = UUID()
+            let late: Bool = locked {
+                if !stopped { waiting[id] = work }
+                return stopped
+            }
+            if late {
+                work()
+                return
+            }
+            // O tempo não corre com o teclado suspenso: a espera termina logo que ele volta
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                let work: (() -> Void)? = self.locked { self.waiting.removeValue(forKey: id) }
+                work?()
+            }
+        }
+
+        /// Pede ao iPhone uns segundos a mais se a tela apagar ou a pessoa trocar de app no meio.
+        /// Quando acabam, o envio para e continua de onde parou na volta.
+        func stayAwake() {
+            let mine = DispatchSemaphore(value: 0)
+            let busy: Bool = locked {
+                if hold != nil { return true }
+                hold = mine
+                return false
+            }
+            if busy { return }
+            ProcessInfo.processInfo.performExpiringActivity(withReason: "KEYCON: baixar o arquivo") { [weak self] expired in
+                if expired {
+                    self?.pause()
+                    self?.letSleep()
+                } else {
+                    mine.wait()
+                }
+            }
+        }
+
+        func letSleep() {
+            let mine: DispatchSemaphore? = locked {
+                defer { hold = nil }
+                return hold
+            }
+            mine?.signal()
         }
 
         /// Só os arquivos da última cópia que deu certo ficam no disco (ela pode ainda ser colada).
         func cleanUp(copied: Bool) {
-            guard copied else {
-                try? FileManager.default.removeItem(at: folder)
-                return
-            }
-            let all = (try? FileManager.default.contentsOfDirectory(at: Job.root, includingPropertiesForKeys: nil)) ?? []
+            if copied { dropOthers() } else { try? FileManager.default.removeItem(at: folder) }
+        }
+
+        /// Apaga as pastas dos outros envios. `age`: só as que têm mais que isso, em segundos.
+        private func dropOthers(olderThan age: TimeInterval = 0) {
+            let all = (try? FileManager.default.contentsOfDirectory(at: Job.root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
             for old in all where old.lastPathComponent != folder.lastPathComponent {
-                try? FileManager.default.removeItem(at: old)
+                let date = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                if -date.timeIntervalSinceNow >= age { try? FileManager.default.removeItem(at: old) }
             }
+        }
+
+        private static var swept = false
+
+        /// O que sobrou de um envio que o iPhone fechou no meio, noutro dia (uma vez por processo).
+        func sweep() {
+            if Job.swept { return }
+            Job.swept = true
+            DispatchQueue.global(qos: .utility).async { self.dropOthers(olderThan: 24 * 60 * 60) }
+        }
+
+        /// Cabe no iPhone, com folga (e com a versão otimizada, se for vídeo)? Com pouco espaço, a
+        /// cópia anterior e os vídeos que esperam outra tentativa dão lugar a este.
+        func hasSpace(for bytes: Int64, optimizing: Bool) -> Bool {
+            let margin: Int64 = 100 * 1024 * 1024
+            let wanted = bytes + (optimizing ? KeyconSmartVideo.pasteLimitBytes() + margin : min(bytes, margin))
+            if Job.freeSpace() >= wanted { return true }
+            dropOthers()
+            KeyconSmartVideo.dropKeptSources()
+            // O tipo ainda não se sabe: uma foto cabe com bem menos
+            return Job.freeSpace() >= bytes + min(bytes, margin)
+        }
+
+        private static func freeSpace() -> Int64 {
+            // Um URL novo a cada vez: ele guarda o valor que já leu
+            let temp = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            let free = (try? temp.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                .volumeAvailableCapacityForImportantUsage ?? 0
+            // Sem a medida, tenta assim mesmo
+            return free > 0 ? free : .max
         }
 
         private static var root: URL {
@@ -136,42 +277,60 @@ enum MediaPasteboard {
         }
     }
 
-    /// O andamento de todos os arquivos juntos (a média), para a porcentagem não ficar pulando.
+    /// O andamento de todos os arquivos juntos. O download pesa pelos bytes (um vídeo vale mais que
+    /// dez fotos), e o preparo conta só os vídeos que passam por ele.
     private final class Meter {
         private let report: Progress?
         private let lock = NSLock()
-        private var downloads: [Double]
-        private var optimizes: [Double]
-        private var last = ("", -1.0)
+        private var downloading: Set<Int>
+        private var bytes: [Int: (received: Int64, expected: Int64)] = [:]
+        private var optimized: [Int: Double] = [:]
+        private var last = (phase: "", fraction: -1.0)
 
         init(count: Int, report: Progress?) {
             self.report = report
-            downloads = Array(repeating: 0, count: count)
-            optimizes = Array(repeating: 0, count: count)
+            downloading = Set(0..<count)
         }
 
-        func update(_ index: Int, _ phase: String, _ fraction: Double) {
-            lock.lock()
-            if phase == "download" {
-                downloads[index] = fraction
-            } else {
-                downloads[index] = 1
-                optimizes[index] = fraction
+        func downloaded(_ index: Int, _ received: Int64, of expected: Int64) {
+            update { bytes[index] = (received: received, expected: expected) }
+        }
+
+        func optimizing(_ index: Int, _ fraction: Double) {
+            update {
+                downloading.remove(index)
+                optimized[index] = fraction
             }
-            let downloading = downloads.contains { $0 < 1 }
-            let values = downloading ? downloads : optimizes
-            let now = (downloading ? "download" : "optimize", values.reduce(0, +) / Double(values.count))
-            let changed = now.0 != last.0 || abs(now.1 - last.1) >= 0.01
+        }
+
+        /// Terminou (ou falhou): não espera mais por este
+        func done(_ index: Int) {
+            update {
+                downloading.remove(index)
+                if optimized[index] != nil { optimized[index] = 1 }
+            }
+        }
+
+        private func update(_ change: () -> Void) {
+            lock.lock()
+            change()
+            let now = current()
+            let changed = now.phase != last.phase || abs(now.fraction - last.fraction) >= 0.01
             if changed { last = now }
             lock.unlock()
-            if changed { report?(now.0, now.1) }
+            // Sem fase: só fotos que já baixaram, ou um download que ainda não disse o tamanho
+            if changed, !now.phase.isEmpty { report?(now.phase, now.fraction) }
         }
 
-        func done(_ index: Int) {
-            lock.lock()
-            downloads[index] = 1
-            optimizes[index] = 1
-            lock.unlock()
+        private func current() -> (phase: String, fraction: Double) {
+            if downloading.isEmpty {
+                guard !optimized.isEmpty else { return (phase: "", fraction: 0) }
+                return (phase: "optimize", fraction: optimized.values.reduce(0, +) / Double(optimized.count))
+            }
+            let expected = bytes.values.reduce(Int64(0)) { $0 + $1.expected }
+            guard expected > 0 else { return (phase: "", fraction: 0) }
+            let received = bytes.values.reduce(Int64(0)) { $0 + $1.received }
+            return (phase: "download", fraction: min(1, Double(received) / Double(expected)))
         }
     }
 
@@ -180,77 +339,71 @@ enum MediaPasteboard {
 
     /// Botão Cancelar: para os downloads e a preparação do vídeo.
     static func cancel() {
-        current?.stop(byPerson: true)
+        current?.stop(byPerson: true, keep: false)
     }
 
     /// Baixa os arquivos e põe todos na área de transferência (um item por arquivo).
-    /// `original`: os bytes como estão, sem otimizar ("como arquivo").
+    /// `original`: os bytes como estão, sem otimizar ("como arquivo"). Deu certo com `true` =
+    /// algum passou do tamanho seguro para colar, e o Colar pode não aparecer na conversa.
     static func copy(_ urls: [String], original: Bool = false, progress: Progress? = nil,
-                     completion: @escaping (Result<Void, Error>) -> Void) {
+                     completion: @escaping (Result<Bool, CopyError>) -> Void) {
         let parsed = urls.compactMap { URL(string: $0) }
         guard !parsed.isEmpty, parsed.count == urls.count else {
-            completion(.failure(Failure.badUrl))
+            completion(.failure(CopyError(reason: Failure.badUrl, index: nil)))
             return
         }
+        // Com um arquivo só, não precisa dizer qual falhou
+        let several = parsed.count > 1
+        // Um vídeo que o teclado já tentou e não teve memória: nem baixa, só o app prepara
+        if !original {
+            for (index, url) in parsed.enumerated() {
+                guard let blocked = KeyconSmartVideo.blockedError(for: url) else { continue }
+                completion(.failure(CopyError(reason: blocked, index: several ? index : nil)))
+                return
+            }
+        }
+
         let job = Job()
         current = job
+        job.sweep()
+        job.stayAwake()
         let meter = Meter(count: parsed.count, report: progress)
         var entries = [Entry?](repeating: nil, count: parsed.count)
-        var failure: Error?
+        var failure: CopyError?
         let lock = NSLock()
         let group = DispatchGroup()
 
         for (index, url) in parsed.enumerated() {
             group.enter()
-            let finish: (Result<Entry, Error>) -> Void = { result in
+            obtain(Item(index: index, url: url, original: original, job: job, meter: meter)) { result in
                 var first = false
                 lock.lock()
                 switch result {
                 case .success(let entry): entries[index] = entry
                 case .failure(let error):
                     first = failure == nil
-                    if first { failure = error }
+                    if first { failure = CopyError(reason: error, index: several ? index : nil) }
                 }
                 lock.unlock()
                 meter.done(index)
-                // Um falhou: o envio não vai sair, então os outros nem terminam de baixar
-                if first { job.stop(byPerson: false) }
+                // Um falhou: o envio não vai sair, então os outros param
+                if first { job.stop(keep: !isFull(result)) }
                 group.leave()
-            }
-            let report: Progress = { meter.update(index, $0, $1) }
-            if !original {
-                // Vídeo já preparado (pelo app ou num envio anterior): não baixa nem converte de novo
-                if let ready = KeyconSmartVideo.readyFile(for: url) {
-                    finish(.success(videoEntry(ready)))
-                    continue
-                }
-                // Vídeo já baixado, de uma preparação que o iPhone interrompeu
-                if let source = KeyconSmartVideo.keptSource(for: url) {
-                    prepareVideo(source, url: url, progress: report, completion: finish)
-                    continue
-                }
-            }
-            download(url, job: job, original: original, progress: report) { result in
-                switch result {
-                case .failure(let error):
-                    finish(.failure(error))
-                case .success(let (file, response)):
-                    entry(from: file, response: response, url: url, original: original, progress: report, completion: finish)
-                }
             }
         }
 
         group.notify(queue: .main) {
             if current === job { current = nil }
-            let result: Result<Void, Error>
+            let result: Result<Bool, CopyError>
             if job.isCancelled {
-                result = .failure(Failure.cancelled)
+                result = .failure(CopyError(reason: Failure.cancelled, index: nil))
             } else if let failure = failure {
                 result = .failure(failure)
             } else {
                 result = write(entries.compactMap { $0 })
             }
             if case .success = result { job.cleanUp(copied: true) } else { job.cleanUp(copied: false) }
+            job.letSleep()
             completion(result)
         }
     }
@@ -261,14 +414,18 @@ enum MediaPasteboard {
      * Na memória quando cabe com folga; por arquivo quando é grande. O ajuste "Modo de
      * cópia" (Configurações do teclado) força um dos dois, para comparar nos testes.
      */
-    private static func write(_ entries: [Entry]) -> Result<Void, Error> {
+    private static func write(_ entries: [Entry]) -> Result<Bool, CopyError> {
         let board = UIPasteboard.general
         let before = board.changeCount
         let total = entries.reduce(0) { $0 + $1.bytes }
-        // Quanto ainda cabe antes de o iPhone fechar o teclado (0 no simulador). Metade é a
-        // folga: ao entregar o conteúdo, o iPhone faz cópias dele
+        // Quanto ainda cabe antes de o iPhone fechar o teclado. Metade é a folga: ao entregar o
+        // conteúdo, o iPhone faz cópias dele
+        #if targetEnvironment(simulator)
+        let available = 1024 * 1024 * 1024  // o simulador não diz, e lá não há limite
+        #else
         let available = Int(os_proc_available_memory())
-        let fits = total <= maxInMemoryBytes && (available == 0 || total <= available / 2)
+        #endif
+        let fits = total <= maxInMemoryBytes && total <= available / 2
         let mode = KeyconSmartVideo.copyMode()
 
         let inMemory = mode == "data" || (mode == "auto" && fits)
@@ -283,7 +440,9 @@ enum MediaPasteboard {
                     items.append(item)
                 case .file(let url, let types, _):
                     // Lido direto do disco (mapeado), sem ocupar a memória da extensão
-                    guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return .failure(Failure.pasteboard) }
+                    guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else {
+                        return .failure(CopyError(reason: Failure.pasteboard, index: nil))
+                    }
                     var item: [String: Any] = [:]
                     for type in types { item[type] = data }
                     items.append(item)
@@ -291,7 +450,8 @@ enum MediaPasteboard {
             }
             board.setItems(items, options: [.localOnly: true])
         } else {
-            board.setItemProviders(entries.map(provider(for:)), localOnly: true, expirationDate: nil)
+            let start = Date()
+            board.setItemProviders(entries.map { provider(for: $0, since: start) }, localOnly: true, expirationDate: nil)
         }
         // O iPhone guardou mesmo? (sem isso, a pessoa procuraria um "Colar" que não vem)
         let copied = board.changeCount != before && board.numberOfItems == entries.count
@@ -299,16 +459,21 @@ enum MediaPasteboard {
             "step": "copy", "mode": inMemory ? "data" : "file", "count": entries.count, "size": total,
             "freeMB": available / 1_048_576, "ok": copied,
         ])
-        return copied ? .success(()) : .failure(Failure.pasteboard)
+        guard copied else { return .failure(CopyError(reason: Failure.pasteboard, index: nil)) }
+        let limit = KeyconSmartVideo.pasteLimitBytes()
+        return .success(entries.contains { Int64($0.bytes) > limit })
     }
 
-    /// Entrega o arquivo só quando a pessoa cola, direto do disco.
-    private static func provider(for entry: Entry) -> NSItemProvider {
+    /// Entrega o arquivo direto do disco, quando o iPhone pede. Quando ele pede (ao copiar ou só ao
+    /// colar) a Apple não diz: o relatório dos testes anota ("served").
+    private static func provider(for entry: Entry, since start: Date) -> NSItemProvider {
         let provider = NSItemProvider()
         switch entry {
         case .data(let item, _):
-            for (type, value) in item {
-                guard let data = value as? Data else { continue }
+            // O original antes do JPEG: o app da conversa costuma pegar o primeiro tipo que aceita
+            let types = item.keys.sorted { $0 != UTType.jpeg.identifier && $1 == UTType.jpeg.identifier }
+            for type in types {
+                guard let data = item[type] as? Data else { continue }
                 provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { done in
                     done(data, nil)
                     return nil
@@ -318,6 +483,10 @@ enum MediaPasteboard {
             for type in types {
                 provider.registerFileRepresentation(forTypeIdentifier: type, fileOptions: [], visibility: .all) { done in
                     done(url, false, nil)
+                    KeyconSmartVideo.report([
+                        "step": "served", "size": entry.bytes, "seconds": (Date().timeIntervalSince(start) * 10).rounded() / 10,
+                        "ok": FileManager.default.fileExists(atPath: url.path),
+                    ])
                     return nil
                 }
             }
@@ -327,82 +496,154 @@ enum MediaPasteboard {
 
     // MARK: - Um arquivo
 
-    /// Baixa para o disco (nunca para a memória), com o andamento.
-    private static func download(_ url: URL, job: Job, original: Bool, progress: @escaping Progress,
-                                 completion: @escaping (Result<(URL, URLResponse?), Error>) -> Void) {
-        var request = URLRequest(url: url)
-        // Sites e CDNs escolhem o formato pelo Accept: sem ele, mandam WebP/AVIF, que não colam
-        request.setValue("image/jpeg,image/png,image/gif;q=0.9,video/*;q=0.9,audio/*;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
-        var watcher: NSKeyValueObservation?
+    /**
+     * Um arquivo, pelo caminho mais curto: o vídeo já pronto (pelo app ou num envio anterior), o
+     * vídeo já baixado, ou a nuvem. Se o iPhone parar tudo no meio (tela apagada, outro app na
+     * frente), espera o teclado voltar e continua de onde parou, sem a pessoa tocar de novo.
+     */
+    private static func obtain(_ item: Item, tries: Int = 0, completion: @escaping (Result<Entry, Error>) -> Void) {
+        let done: (Result<Entry, Error>) -> Void = { result in
+            guard case .failure(let error) = result, isPause(error), tries < maxTries, !item.job.isStopped else {
+                completion(result)
+                return
+            }
+            item.job.wait(min(8, pow(2, Double(tries)))) {
+                guard !item.job.isStopped else {
+                    completion(result)
+                    return
+                }
+                item.job.stayAwake()
+                obtain(item, tries: tries + 1, completion: completion)
+            }
+        }
+        if !item.original {
+            if let ready = KeyconSmartVideo.readyFile(for: item.url) {
+                done(.success(videoEntry(ready)))
+                return
+            }
+            if let source = KeyconSmartVideo.keptSource(for: item.url) {
+                prepareVideo(source, item, completion: done)
+                return
+            }
+        }
+        download(item, tries: tries, completion: done)
+    }
+
+    /// Parou por causa do iPhone ou da conexão, não do arquivo: vale continuar.
+    private static func isPause(_ error: Error) -> Bool {
+        (error as? Failure) == .dropped || KeyconVideoIsError(error, .interrupted)
+    }
+
+    /// Falta espaço no iPhone: guardar o que já baixou só atrapalharia a próxima tentativa.
+    private static func isFull(_ result: Result<Entry, Error>) -> Bool {
+        guard case .failure(let error) = result else { return false }
+        return (error as? Failure) == .noSpace || KeyconVideoIsError(error, .noSpace)
+    }
+
+    /// O que acompanha um download.
+    private final class Watch {
+        var observer: NSKeyValueObservation?
+        var checked = false
+        /// Parado por nós antes do fim, e por quê
         var stopped: Failure?
-        let task = URLSession.shared.downloadTask(with: request) { location, response, error in
-            watcher?.invalidate()
-            watcher = nil
-            if let stopped = stopped {
+    }
+
+    /// Baixa para o disco (nunca para a memória), com o andamento, continuando de onde parou.
+    private static func download(_ item: Item, tries: Int, completion: @escaping (Result<Entry, Error>) -> Void) {
+        let watch = Watch()
+        let part = KeyconSmartVideo.takePart(for: item.url)
+        let finished: (URL?, URLResponse?, Error?) -> Void = { location, response, error in
+            watch.observer?.invalidate()
+            watch.observer = nil
+            if let stopped = watch.stopped {
                 completion(.failure(stopped))
                 return
             }
-            guard error == nil, let location = location,
-                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
-            else {
-                completion(.failure((error as NSError?)?.code == NSURLErrorCannotWriteToFile ? Failure.noSpace : Failure.download))
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            guard error == nil, (200..<300).contains(status), let location = location else {
+                let reason = error as NSError?
+                let why = failure(reason, tries: tries)
+                let fresh = reason?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+                if part != nil, fresh == nil, why != .dropped, !item.job.isStopped {
+                    // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
+                    // temporários): recomeça do zero, com o link de agora
+                    download(item, tries: tries, completion: completion)
+                    return
+                }
+                // Parado por nós: quem parou já guardou a parte dele (ou a pessoa desistiu)
+                if reason?.code != NSURLErrorCancelled { KeyconSmartVideo.keepPart(fresh ?? part, for: item.url) }
+                completion(.failure(why))
                 return
             }
             // O arquivo baixado some quando esta função termina: fica na pasta do envio
-            let kept = job.folder.appendingPathComponent(UUID().uuidString)
-            do {
-                try FileManager.default.moveItem(at: location, to: kept)
-                completion(.success((kept, response)))
-            } catch {
+            let kept = item.job.folder.appendingPathComponent(UUID().uuidString)
+            guard (try? FileManager.default.moveItem(at: location, to: kept)) != nil else {
                 completion(.failure(Failure.download))
+                return
             }
+            entry(from: kept, response: response, item, completion: completion)
         }
-        var checked = false
-        var reported = -1.0
-        watcher = task.observe(\.countOfBytesReceived) { task, _ in
+        let task: URLSessionDownloadTask
+        if let part = part {
+            task = URLSession.shared.downloadTask(withResumeData: part, completionHandler: finished)
+        } else {
+            var request = URLRequest(url: item.url)
+            // Sites e CDNs escolhem o formato pelo Accept: sem ele, mandam WebP/AVIF, que não colam
+            request.setValue("image/jpeg,image/png,image/gif;q=0.9,video/*;q=0.9,audio/*;q=0.9,*/*;q=0.8", forHTTPHeaderField: "Accept")
+            task = URLSession.shared.downloadTask(with: request, completionHandler: finished)
+        }
+        watch.observer = task.observe(\.countOfBytesReceived) { task, _ in
             let expected = task.countOfBytesExpectedToReceive
             guard expected > 0 else { return }
-            if !checked {
-                checked = true
-                if original, expected > maxFileBytes {
-                    stopped = .tooBig
-                    task.cancel()
-                    return
+            if !watch.checked {
+                watch.checked = true
+                // Não cabe: avisa já, em vez de baixar por minutos e falhar no fim
+                if item.original, expected > maxFileBytes {
+                    watch.stopped = .tooBig
+                } else if !item.job.hasSpace(for: expected, optimizing: !item.original) {
+                    watch.stopped = .noSpace
                 }
-                // Não cabe no iPhone: avisa já, em vez de baixar por minutos e falhar no fim
-                let free = (try? job.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-                    .volumeAvailableCapacityForImportantUsage ?? 0
-                if free > 0, expected + 100 * 1024 * 1024 > free {
-                    stopped = .noSpace
+                if watch.stopped != nil {
                     task.cancel()
                     return
                 }
             }
-            let fraction = min(1, Double(task.countOfBytesReceived) / Double(expected))
-            if fraction - reported >= 0.02 {
-                reported = fraction
-                progress("download", fraction)
-            }
+            item.meter.downloaded(item.index, task.countOfBytesReceived, of: expected)
         }
-        job.add(task)
+        item.job.add(task, url: item.url)
         task.resume()
     }
 
+    private static func failure(_ reason: NSError?, tries: Int) -> Failure {
+        let code = reason?.code ?? 0
+        if code == NSURLErrorCannotWriteToFile { return .noSpace }
+        // Cancelled: parado por nós (`pause`)
+        if [NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut, NSURLErrorCancelled].contains(code) { return .dropped }
+        // Quando o teclado volta, a internet ainda pode demorar um instante
+        if code == NSURLErrorNotConnectedToInternet, tries > 0 { return .dropped }
+        return .download
+    }
+
     /// Do arquivo baixado ao que vai para a área de transferência.
-    private static func entry(from file: URL, response: URLResponse?, url: URL, original: Bool, progress: @escaping Progress,
+    private static func entry(from file: URL, response: URLResponse?, _ item: Item,
                               completion: @escaping (Result<Entry, Error>) -> Void) {
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
         guard size > 0, let data = try? Data(contentsOf: file, options: .alwaysMapped) else {
             completion(.failure(Failure.download))
             return
         }
-        let declared = utType(mime: response?.mimeType, url: url)
+        let declared = utType(mime: response?.mimeType, url: item.url)
         guard let type = detectType(data.prefix(16), declared: declared) else {
             completion(.failure(Failure.unsupported))
             return
         }
         if type.conforms(to: .image) {
-            completion(imageItem(data: data, file: file, type: type, original: original).map { Entry.data($0.0, bytes: $0.1) })
+            // Cancelado enquanto este terminava de baixar: nem converte
+            guard !item.job.isStopped else {
+                completion(.failure(Failure.cancelled))
+                return
+            }
+            completion(imageItem(data: data, file: file, type: type, original: item.original).map { Entry.data($0.0, bytes: $0.1) })
             return
         }
 
@@ -412,8 +653,8 @@ enum MediaPasteboard {
             let renamed = file.appendingPathExtension(ext)
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
-        if type.conforms(to: .movie), !original {
-            prepareVideo(named, url: url, progress: progress, completion: completion)
+        if type.conforms(to: .movie), !item.original {
+            prepareVideo(named, item, completion: completion)
             return
         }
         guard Int64(size) <= maxFileBytes else {
@@ -424,17 +665,18 @@ enum MediaPasteboard {
     }
 
     /// Vídeo baixado: vai como está se já serve; senão, ganha a versão otimizada.
-    private static func prepareVideo(_ file: URL, url: URL, progress: @escaping Progress,
-                                     completion: @escaping (Result<Entry, Error>) -> Void) {
-        progress("optimize", 0)
-        KeyconSmartVideo.prepare(file: file, remote: url, consume: true, lowMemory: true,
-                                 progress: { progress("optimize", $0) }) { ready, _, error in
+    private static func prepareVideo(_ file: URL, _ item: Item, completion: @escaping (Result<Entry, Error>) -> Void) {
+        item.meter.optimizing(item.index, 0)
+        KeyconSmartVideo.prepare(file: file, remote: item.url, consume: true, lowMemory: true,
+                                 progress: { item.meter.optimizing(item.index, $0) }) { ready, _, error in
             if let ready = ready {
                 completion(.success(videoEntry(ready)))
             } else {
                 completion(.failure(error ?? Failure.unsupported))
             }
         }
+        // O envio parou bem quando este terminava de baixar: para também a preparação que acabou de entrar
+        if item.job.isStopped { item.job.stop(keep: true) }
     }
 
     /// Vídeo pronto (KeyconSmartVideo): o tipo vem da extensão.
@@ -478,14 +720,18 @@ enum MediaPasteboard {
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: maxImagePixels,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let out = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(out as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
-            return nil
+        // No disco, e lido de lá: várias fotos juntas não enchem a memória do teclado
+        let out = file.appendingPathExtension("jpg")
+        let saved: Bool = autoreleasepool {
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                  let destination = CGImageDestinationCreateWithURL(out as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+                return false
+            }
+            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+            return CGImageDestinationFinalize(destination)
         }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return out as Data
+        guard saved else { return nil }
+        return try? Data(contentsOf: out, options: .alwaysMapped)
     }
 
     /// Os nomes do tipo que os apps procuram ao colar (o áudio m4a tem dois).

@@ -29,6 +29,7 @@ import type {
   ShortcutsData,
   TextShortcut,
   ThemePreference,
+  TriedVideo,
 } from '../types';
 
 export const storage = new MMKV({ id: 'corretor-keyboard' });
@@ -77,6 +78,9 @@ const KEYS = {
   keyboardPerf: 'keyboard.perf',
   /** iPhone: a pessoa marcou "Não avisar novamente" no cartão de colar a foto/arquivo. */
   pasteHintOff: 'keyboard.pasteHintOff',
+  /** iPhone: preparo dos vídeos do Locker para o teclado (src/native/videoWarmup.ts). */
+  triedVideos: 'smartVideo.tried',
+  videosClearedAt: 'smartVideo.clearedAt',
 } as const;
 
 /** Ordem padrão do menu do teclado. */
@@ -111,6 +115,8 @@ const USER_DATA_KEYS = [
   'locker.pending',
   // Controle da cópia na nuvem (src/sync/cloudBackup.ts): datas e exclusões de cada item
   'backup.meta',
+  KEYS.triedVideos,
+  KEYS.videosClearedAt,
 ];
 
 /** Dados que têm cópia na nuvem (src/sync/cloudBackup.ts): mudou um deles, a cópia sobe. */
@@ -328,6 +334,13 @@ export const Repo = {
   getKeyboardPerf: (): KeyboardPerf | null => getJSON<KeyboardPerf | null>(KEYS.keyboardPerf, null),
   setKeyboardPerf: (p: KeyboardPerf) => setJSON(KEYS.keyboardPerf, p),
   getKeyboardSeenAt: (): number => storage.getNumber(KEYS.keyboardSeenAt) ?? 0,
+
+  /** iPhone: vídeos do Locker que o app já tentou preparar (o endereço sem a assinatura → como foi). */
+  getTriedVideos: (): Record<string, TriedVideo> => getJSON<Record<string, TriedVideo>>(KEYS.triedVideos, {}),
+  setTriedVideos: (tried: Record<string, TriedVideo>) => setJSON(KEYS.triedVideos, tried),
+  /** iPhone: "Apagar vídeos prontos" (data ISO; vazio = nunca). Os de antes não são preparados de novo sozinhos. */
+  getVideosClearedAt: (): string => storage.getString(KEYS.videosClearedAt) ?? '',
+  setVideosClearedAt: (at: string) => storage.set(KEYS.videosClearedAt, at),
 
   isPasteHintOff: (): boolean => storage.getBoolean(KEYS.pasteHintOff) === true,
   setPasteHintOff: (off: boolean) => storage.set(KEYS.pasteHintOff, off),
