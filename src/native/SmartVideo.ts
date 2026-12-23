@@ -89,6 +89,8 @@ export const SmartVideo: SmartVideoNative | null =
   Platform.OS === 'ios' && !KeyboardBridge.isIosKeyboard ? (NativeModules.KeyconSmartVideo ?? null) : null;
 
 let uploads = 0;
+/** Vídeos que acabaram de subir: a versão deles está a caminho, então não precisa baixar de novo. */
+const adopting = new Set<string>();
 
 /**
  * Prepara a versão do teclado enquanto o vídeo sobe. O link só existe no fim do envio: até
@@ -103,11 +105,13 @@ export function prepareWhileUploading(media: LocalMedia): (uploaded: UploadedMed
   native.prepareLocal(media.uri, pending).catch(() => {});
   return uploaded => {
     const url = uploaded?.url ?? '';
+    if (url) adopting.add(url);
     native
       .adopt(pending, url)
       // Interrompida (a pessoa saiu do app no meio): recomeça com o arquivo, que ainda está no iPhone
       .then(adopted => (adopted || !url ? null : native.prepareLocal(media.uri, url)))
-      .catch(() => {});
+      .catch(() => {})
+      .then(() => adopting.delete(url));
   };
 }
 
@@ -116,6 +120,8 @@ const WARMUP_DELAY_MS = 8000;
 const WARMUP_MAX_FILES = 30;
 /** Fica abaixo do 1 GB do cache nativo: senão um vídeo novo tiraria outro, que baixaria de novo. */
 const WARMUP_BUDGET_MB = 700;
+/** Quanto baixa por abertura do app: um Locker cheio de vídeos grandes fica pronto em alguns dias. */
+const WARMUP_DOWNLOAD_BYTES = 3 * 1024 * 1024 * 1024;
 
 /** Prepara aos poucos os vídeos do Locker que aparecem no teclado, do mais novo ao mais antigo. */
 export function startVideoWarmup(): () => void {
@@ -126,6 +132,7 @@ export function startVideoWarmup(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** Links que não deram para ler ou converter: não baixa de novo nesta abertura do app. */
   const failed = new Set<string>();
+  let downloaded = 0;
 
   const run = async () => {
     if (running || stopped || AppState.currentState !== 'active') return;
@@ -141,11 +148,15 @@ export function startVideoWarmup(): () => void {
       const missing = videos.filter((_, i) => i < max && states[i] === 'missing');
       for (const video of [...wanted, ...missing]) {
         if (stopped || AppState.currentState !== 'active') return;
-        if (failed.has(video.url)) continue;
+        const asked = wanted.includes(video);
+        const size = video.size ?? 0;
+        if (failed.has(video.url) || adopting.has(video.url)) continue;
+        if (!asked && downloaded + size > WARMUP_DOWNLOAD_BYTES) continue;
         try {
           // null = sem Wi-Fi, sem internet ou o app foi para o segundo plano: tenta outra hora
-          const done = await native.prepareRemote(video.url, video.size ?? 0, wanted.includes(video));
+          const done = await native.prepareRemote(video.url, size, asked);
           if (!done) return;
+          downloaded += size;
         } catch {
           failed.add(video.url);
         }
