@@ -46,11 +46,20 @@ head -c 3000000 /dev/urandom > 08-quebrado.mp4
 wait
 since "vídeos criados"; ls -l "$W/in" | awk 'NR > 1 { printf "      %-22s %7.1f MB\n", $9, $5 / 1048576 }'
 
-# Cada parte num processo, com as pastas dela, todas ao mesmo tempo
+# Cada parte num processo, com as pastas dela, todas ao mesmo tempo. Parada demais: mostra onde
+# parou e encerra só ela
+LIMIT="${LIMIT:-600}"
 part() { # nome, argumentos do teste
-  local name="$1"; shift
+  local name="$1" log="$W/log/$1" pid i; shift
   mkdir -p "$W/tmp-$name"
-  TMPDIR="$W/tmp-$name/" "$W/teste" "$@" > "$W/log/$name" 2>&1; echo $? > "$W/log/$name.fim"
+  TMPDIR="$W/tmp-$name/" "$W/teste" "$@" > "$log" 2>&1 & pid=$!
+  for ((i = 0; i < LIMIT; i++)); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+  if kill -0 $pid 2>/dev/null; then
+    echo "    FALHOU: não terminou em $LIMIT s" >> "$log"
+    sample $pid 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-170 | head -120 >> "$log"
+    kill -9 $pid
+  fi
+  wait $pid 2>/dev/null; echo $? > "$log.fim"
 }
 mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/seis" "$W/giga" "$W/l64" "$W/o64"
 ln 0[1-5]* 08* 09* "$W/curtos/"; ln 0[1-5]* "$W/teclado/"; ln 06* "$W/seis/"; ln 07* "$W/giga/"
