@@ -5,7 +5,7 @@
  * tamanho que o WhatsApp cola sem falhar: o relatório leva os números dos últimos envios.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { Share, Text } from 'react-native';
+import { AppState, Share, Text } from 'react-native';
 import { formatBytes } from '../../files/limits';
 import { getLanguage, t } from '../../i18n';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
@@ -29,7 +29,12 @@ export function SmartVideoCard() {
     SmartVideo?.cacheInfo().then(setCache).catch(() => {});
     SmartVideo?.getReport().then(setReport).catch(() => {});
   }, []);
-  useEffect(refresh, [refresh]);
+  // Ao voltar da conversa também: o teclado acabou de preparar ou copiar um vídeo
+  useEffect(() => {
+    refresh();
+    const sub = AppState.addEventListener('change', state => state === 'active' && refresh());
+    return () => sub.remove();
+  }, [refresh]);
 
   if (!SmartVideo || !config) return null;
   const native = SmartVideo;
@@ -72,6 +77,9 @@ export function SmartVideoCard() {
           variant="secondary"
           label={t('Apagar vídeos prontos')}
           onPress={() => {
+            // Os que já estavam no Locker não voltam a ser baixados sozinhos (videoWarmup.ts)
+            Repo.setVideosClearedAt(new Date().toISOString());
+            setCache({ files: 0, bytes: 0 });
             native.clearCache().then(refresh).catch(refresh);
           }}
         />
@@ -82,7 +90,12 @@ export function SmartVideoCard() {
           variant="secondary"
           label={t('Enviar relatório dos últimos vídeos')}
           onPress={() => {
-            Share.share({ message: videoReportText(report, config, Repo.getKeyboardPerf()) }).catch(() => {});
+            // O de agora: o app pode ter preparado um vídeo com esta tela aberta
+            native
+              .getReport()
+              .catch(() => report)
+              .then(now => Share.share({ message: videoReportText(now, config, Repo.getKeyboardPerf()) }))
+              .catch(() => {});
           }}
         />
       ) : null}

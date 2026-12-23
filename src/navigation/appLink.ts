@@ -23,8 +23,11 @@ export type AppLinkAction =
   | { type: 'new-product'; folderId?: string }
   /** Abre os Atalhos para gravar ou escolher um áudio. */
   | { type: 'audio-shortcut' }
-  /** iPhone: envia arquivos (e o texto junto) pelo compartilhamento, com o WhatsApp à mão. */
-  | { type: 'share'; urls: string[]; caption?: string };
+  /**
+   * iPhone: envia arquivos (e o texto junto) pelo compartilhamento, com o WhatsApp à mão.
+   * original = os bytes como estão no Locker ("como arquivo"), não a versão feita para a conversa.
+   */
+  | { type: 'share'; urls: string[]; caption?: string; original?: boolean };
 
 export interface AppLinkRequest {
   tab?: AppLinkTab;

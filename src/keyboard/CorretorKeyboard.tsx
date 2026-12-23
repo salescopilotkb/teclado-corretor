@@ -9,13 +9,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Dimensions, Platform, Pressable, Text, View } from 'react-native';
 import { canTranslate } from '../native/Translator';
 import { VoiceTyping } from '../native/VoiceTyping';
-import { KeyboardBridge } from '../native/KeyboardBridge';
+import { isCopied, KeyboardBridge } from '../native/KeyboardBridge';
 import { applyKeyboardSettings } from './keyboardSettings';
 import { isLiteMode, refreshLiteMode, runWhenIdle } from './utils/idle';
 import { measureMemory } from './utils/keyboardPerf';
 import { useLiteMode } from './hooks/useLiteMode';
 import { keyboardBack, useKeyboardBack } from '../navigation/back';
-import type { HeightMode } from '../native/KeyboardBridge';
+import type { AppLinkRequest } from '../navigation/appLink';
+import type { CopiedResult, HeightMode } from '../native/KeyboardBridge';
 import { LoginRequiredPanel } from './components/LoginRequiredPanel';
 import { Repo, storage } from '../storage/storage';
 import type { CRMLead, KeyboardData, MainSystemTab, MediaKind, MenuTab, SellerProfile, ThemePreference } from '../types';
@@ -78,20 +79,10 @@ const PASTE_HINT_MS = 90000;
 interface PasteHint {
   title: string;
   body: string;
-  /** iPhone: o "Colar" não apareceu (o app da conversa não aceita o tipo): vai pelo app KEYCON. */
-  share?: { urls: string[]; caption: string };
-}
-
-/**
- * iPhone: o teclado não pode pôr foto, áudio nem vídeo na conversa. Ele copia o arquivo
- * e a pessoa cola no campo, sem sair da conversa (vídeo grande ganha antes uma versão
- * otimizada). O app KEYCON só abre quando a PESSOA toca em "Enviar pelo KEYCON" no cartão
- * de colar; nunca sozinho.
- * false = não deu para abrir o app.
- */
-async function shareViaApp(urls: string[], caption: string): Promise<boolean> {
-  if (!KeyboardBridge.isIosKeyboard || !canOpenInApp || !urls.length) return false;
-  return openInApp({ action: { type: 'share', urls, caption } }).catch(() => false);
+  /** Só um aviso, não há o que colar: sem a seta e sem o "Não avisar novamente". */
+  notice?: boolean;
+  /** A saída pelo app KEYCON (o "Colar" não apareceu, ou o vídeo é pesado demais para o teclado). */
+  action?: { label: string; request: AppLinkRequest };
 }
 
 /** iPhone: andamento do envio (baixar o arquivo, preparar o vídeo), de 0 a 100. */
@@ -104,6 +95,15 @@ const PROGRESS_AFTER_MS = 700;
 
 /** iPhone: a pessoa tocou em Cancelar no envio. */
 const wasCancelled = (error: unknown) => (error as { code?: string } | null)?.code === 'E_CANCELLED';
+/** iPhone: o teclado não tem memória para preparar este vídeo; só o app KEYCON prepara. */
+const isTooHeavy = (error: unknown) => (error as { code?: string } | null)?.code === 'E_MEMORY';
+
+/** O motivo da falha e, com vários arquivos, qual deles falhou. */
+function failureText(error: unknown, total: number): string {
+  const reason = t(describeError(error));
+  const n = (error as { userInfo?: { file?: number } | null } | null)?.userInfo?.file;
+  return n && total > 1 ? t('Arquivo {n} de {total}: {reason}', { n, total, reason }) : reason;
+}
 
 /** Garante ponto final para juntar duas frases no aviso. */
 function sentence(text: string): string {
@@ -530,24 +530,86 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     setPasteHint(null);
   }, []);
 
-  /** Arquivo copiado (iPhone): cartão com o passo a passo de colar, no lugar do aviso rápido. */
-  const showPasteHint = useCallback(
-    (title: string, body: string, share?: PasteHint['share']) => {
+  /** O cartão no topo do teclado, no lugar do aviso rápido. */
+  const showCard = useCallback(
+    (hint: PasteHint) => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
       toastOpacity.setValue(0);
       setToast(null);
       if (pasteTimer.current) clearTimeout(pasteTimer.current);
+      setPasteHintOff(Repo.isPasteHintOff());
+      setPasteHint(hint);
+      pasteTimer.current = setTimeout(() => setPasteHint(null), PASTE_HINT_MS);
+    },
+    [toastOpacity],
+  );
+
+  /**
+   * Arquivo copiado (iPhone): o teclado não pode pôr foto, áudio nem vídeo na conversa, então
+   * a pessoa cola no campo, sem sair de lá. O cartão mostra como e oferece a saída pelo app
+   * KEYCON para quando o "Colar" não aparece (o app da conversa não aceita o tipo): ele só
+   * abre se a PESSOA tocar no botão, nunca sozinho.
+   *   original: "como arquivo", os bytes como estão no Locker.
+   */
+  const showPasteHint = useCallback(
+    (result: CopiedResult, title: string, body: string, urls: string[], original?: boolean) => {
+      const large = result === 'copied-large';
       // "Não avisar novamente": só um aviso rápido de que copiou
-      if (Repo.isPasteHintOff()) {
-        setPasteHint(null);
+      if (Repo.isPasteHintOff() && !large) {
         showToast(title, 2000);
         return;
       }
-      setPasteHintOff(false);
-      setPasteHint({ title, body, ...(share && canOpenInApp ? { share } : {}) });
-      pasteTimer.current = setTimeout(() => setPasteHint(null), PASTE_HINT_MS);
+      showCard({
+        title,
+        body:
+          large && canOpenInApp
+            ? t('Toque e segure no campo da mensagem e escolha Colar. O arquivo é grande: se o Colar não aparecer, toque em Enviar pelo KEYCON.')
+            : body,
+        action: { label: t('Não apareceu Colar? Enviar pelo KEYCON'), request: { action: { type: 'share', urls, original } } },
+      });
     },
-    [toastOpacity, showToast],
+    [showCard, showToast],
+  );
+
+  /** O vídeo que o teclado não tem memória para preparar (iPhone): explica e oferece o app. */
+  const showTooHeavy = useCallback(
+    (body: string) =>
+      showCard({
+        title: t('Abra o KEYCON para preparar este vídeo'),
+        body,
+        notice: true,
+        action: { label: t('Abrir o KEYCON'), request: { tab: 'files' } },
+      }),
+    [showCard],
+  );
+
+  // O iPhone fechou o teclado no meio de uma preparação de vídeo (faltou memória): diz o que fazer
+  useEffect(() => {
+    KeyboardBridge.takeUnfinishedVideo()
+      .then(left => {
+        if (left === 'memory') {
+          showTooHeavy(
+            t('Este vídeo é pesado demais para o teclado preparar. Abra o app KEYCON e deixe aberto até ele avisar que o vídeo está pronto.'),
+          );
+        } else if (left === 'again') {
+          showCard({
+            title: t('O vídeo não ficou pronto'),
+            body: t('O iPhone fechou o teclado no meio. Toque no vídeo de novo: ele já está baixado.'),
+            notice: true,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [showCard, showTooHeavy]);
+
+  /** Não deu para enviar: o motivo (nunca um link no lugar do arquivo). */
+  const showFailure = useCallback(
+    (error: unknown, total = 1) => {
+      const text = failureText(error, total);
+      if (isTooHeavy(error)) showTooHeavy(text);
+      else showToast(text, wasCancelled(error) ? undefined : 4500);
+    },
+    [showToast, showTooHeavy],
   );
 
   const togglePasteHintOff = useCallback(() => {
@@ -575,9 +637,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
    */
   const withProgress = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     const start = Date.now();
+    let shown = false;
     const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
       if (phase === 'download' && Date.now() - start < PROGRESS_AFTER_MS) return;
-      setToast(null);
+      // Troca o "Baixando..." pela barra; os avisos que vierem depois ficam
+      if (!shown) setToast(null);
+      shown = true;
       setMediaProgress({ phase, pct: Math.round(progress * 100) });
     });
     try {
@@ -589,8 +654,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   }, []);
 
   /**
-   * Foto direto na conversa (mesmo recurso dos GIFs do Gboard). Se o app não
-   * aceitar imagem ou o link não for de um arquivo, insere o link como antes.
+   * Foto direto na conversa (mesmo recurso dos GIFs do Gboard); no iPhone, copia para
+   * colar. Se não der, avisa o motivo: nunca manda um link no lugar da foto.
    */
   const sendImage = useCallback(
     async (url: string, title: string) => {
@@ -606,11 +671,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showToast(t('Foto enviada para a conversa'));
           return;
         }
-        if (result === 'copied') {
-          showPasteHint(t('Foto copiada: agora cole na conversa'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'), {
-            urls: [url],
-            caption: '',
-          });
+        if (isCopied(result)) {
+          showPasteHint(result, t('Foto copiada: agora cole na conversa'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'), [url]);
           return;
         }
         // Android, app que não recebe foto pelo teclado: vai o ARQUIVO pelo compartilhamento
@@ -622,13 +684,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         }
         showToast(result === 'unsupported' ? t('Este app não recebe fotos pelo teclado') : t('O app recusou a foto'), 4000);
       } catch (e) {
-        // Não deu para mandar a foto: avisa o motivo (nada de link no lugar dela)
-        showToast(t(describeError(e)), 4500);
+        showFailure(e);
       } finally {
         sending.current = false;
       }
     },
-    [showToast, showPasteHint, withProgress],
+    [showToast, showPasteHint, showFailure, withProgress],
   );
 
   /**
@@ -646,34 +707,35 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
         const result = await withProgress(() => KeyboardBridge.shareMedia(urls));
-        if (result === 'copied') {
-          const share = { urls, caption: '' };
+        if (isCopied(result)) {
           if (kind === 'audio') {
             // Muitos apps de conversa não aceitam colar áudio: o cartão já oferece o app
             showPasteHint(
+              result,
               t('Áudio copiado: agora cole na conversa'),
               t('Toque e segure no campo da mensagem e escolha Colar. Se o Colar não aparecer, este app não aceita áudio colado: toque em Enviar pelo KEYCON.'),
-              share,
+              urls,
             );
           } else {
             showPasteHint(
+              result,
               urls.length > 1
                 ? t('Arquivos copiados: agora cole na conversa')
                 : kind === 'video'
                   ? t('Vídeo copiado: agora cole na conversa')
                   : t('Arquivo copiado: agora cole na conversa'),
               t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-              share,
+              urls,
             );
           }
         } else showToast(t('Escolha a conversa para enviar'), 2500);
       } catch (e) {
-        showToast(t(describeError(e)), 4500);
+        showFailure(e, urls.length);
       } finally {
         sending.current = false;
       }
     },
-    [showToast, showPasteHint, withProgress],
+    [showToast, showPasteHint, showFailure, withProgress],
   );
 
   /**
@@ -690,20 +752,22 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
         const result = await withProgress(() => KeyboardBridge.shareAsFiles(urls, names));
-        if (result === 'copied') {
+        if (isCopied(result)) {
           showPasteHint(
+            result,
             urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Arquivo copiado: agora cole na conversa'),
             t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-            { urls, caption: '' },
+            urls,
+            true,
           );
         } else showToast(t('Vai como arquivo, na qualidade original'), 2500);
       } catch (e) {
-        showToast(t(describeError(e)), 4500);
+        showFailure(e, urls.length);
       } finally {
         sending.current = false;
       }
     },
-    [showToast, showPasteHint, withProgress],
+    [showToast, showPasteHint, showFailure, withProgress],
   );
 
   /** Agenda e CRM: enviou para a conversa, volta ao teclado de letras e mostra a conversa. */
@@ -732,31 +796,32 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       showToast(t('Baixando foto...'), 60000);
       try {
         const result = await withProgress(() => KeyboardBridge.shareWithCaption(urls, caption));
-        if (result === 'copied') {
-          // iPhone: o texto já entrou no campo; a foto vai copiada e falta colar
+        if (isCopied(result)) {
+          // iPhone: o texto já entrou no campo; a foto vai copiada e falta colar (pelo app
+          // também vai só a foto)
           showPasteHint(
+            result,
             t('Agora cole a foto do produto'),
             t('O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-            // Pelo app vai só a foto: o texto já está no campo
-            { urls, caption: '' },
+            urls,
           );
         } else if (DEMO_MODE) {
           // Versão web: a conversa de teste já recebeu a foto com o texto
           showToast(t('Foto e texto enviados na conversa'), 2000);
         } else showToast(t('Escolha a conversa: a foto vai com o texto, numa mensagem só'), 3500);
       } catch (e) {
-        const reason = t(describeError(e));
-        if (wasCancelled(e)) {
-          showToast(reason);
+        if (wasCancelled(e) || isTooHeavy(e)) {
+          showFailure(e, urls.length);
           return;
         }
+        const reason = failureText(e, urls.length);
         const ok = await KeyboardBridge.insertText(caption).catch(() => false);
         showToast(ok ? t('{v} Texto inserido sem a foto.', { v: sentence(reason) }) : reason, 4000);
       } finally {
         sending.current = false;
       }
     },
-    [showToast, showPasteHint, withProgress],
+    [showToast, showPasteHint, showFailure, withProgress],
   );
 
   // O botão do teclado alterna entre a área de vendas e o teclado de letras (como no simulador).
@@ -897,6 +962,30 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         onLayout={e => {
           contentHeight.current = e.nativeEvent.layout.height;
         }}>
+        {mediaProgress && (
+          <View style={[styles.progress, tab === 'keyboard' ? styles.progressOver : styles.progressAbove]} testID="media-progress">
+            <View style={styles.progressTexts}>
+              <Text numberOfLines={1} style={[styles.toastText, styles.progressText]}>
+                {mediaProgress.phase === 'optimize'
+                  ? t('Preparando o vídeo... {pct}%', { pct: mediaProgress.pct })
+                  : t('Baixando... {pct}%', { pct: mediaProgress.pct })}
+              </Text>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${mediaProgress.pct}%` }]} />
+              </View>
+            </View>
+            <Pressable
+              testID="media-progress-cancel"
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => {
+                KeyboardBridge.cancelMedia().catch(() => {});
+              }}
+              style={({ pressed }) => pressed && { opacity: 0.6 }}>
+              <Text style={[styles.toastText, styles.progressCancel]}>{t('Cancelar')}</Text>
+            </Pressable>
+          </View>
+        )}
         {translating && <TranslatePanel onClose={() => setTranslating(false)} />}
         {confirmSwitch && (
           <SwitchConfirm
@@ -1000,10 +1089,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
         {pasteHint && (
           <View style={styles.pasteCard} testID="paste-hint">
-            <PasteArrow />
+            {!pasteHint.notice && <PasteArrow />}
             <View style={styles.pasteRow}>
               <View style={styles.pasteIcon}>
-                <Icon name="foto" size={20} color={colors.primary} />
+                <Icon name={pasteHint.notice ? 'video' : 'foto'} size={20} color={colors.primary} />
               </View>
               <View style={styles.pasteTexts}>
                 <Text style={styles.pasteTitle}>{pasteHint.title}</Text>
@@ -1018,58 +1107,38 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
                 <Text style={styles.pasteOkText}>{t('Entendi')}</Text>
               </Pressable>
             </View>
-            <Pressable
-              testID="paste-hint-off"
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: pasteHintOff }}
-              hitSlop={6}
-              onPress={togglePasteHintOff}
-              style={styles.pasteOffRow}>
-              <View style={[styles.pasteBox, pasteHintOff && styles.pasteBoxOn]}>
-                {pasteHintOff && <Icon name="check" size={13} color={colors.onPrimary} />}
-              </View>
-              <Text style={styles.pasteOffText}>{t('Não avisar novamente')}</Text>
-            </Pressable>
-            {pasteHint.share ? (
+            {!pasteHint.notice && (
+              <Pressable
+                testID="paste-hint-off"
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: pasteHintOff }}
+                hitSlop={6}
+                onPress={togglePasteHintOff}
+                style={styles.pasteOffRow}>
+                <View style={[styles.pasteBox, pasteHintOff && styles.pasteBoxOn]}>
+                  {pasteHintOff && <Icon name="check" size={13} color={colors.onPrimary} />}
+                </View>
+                <Text style={styles.pasteOffText}>{t('Não avisar novamente')}</Text>
+              </Pressable>
+            )}
+            {pasteHint.action && canOpenInApp ? (
               <Pressable
                 testID="paste-hint-share"
                 accessibilityRole="button"
                 hitSlop={6}
                 onPress={() => {
-                  const { urls, caption } = pasteHint.share!;
+                  const { request } = pasteHint.action!;
                   hidePasteHint();
-                  shareViaApp(urls, caption).then(ok => {
-                    if (!ok) showToast(t('Não foi possível abrir o KEYCON. Abra o app e envie por lá.'), 3500);
-                  });
+                  openInApp(request)
+                    .catch(() => false)
+                    .then(ok => {
+                      if (!ok) showToast(t('Não foi possível abrir o KEYCON. Abra o app e envie por lá.'), 3500);
+                    });
                 }}
                 style={({ pressed }) => [styles.pasteShareRow, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.pasteShareText}>{t('Não apareceu Colar? Enviar pelo KEYCON')}</Text>
+                <Text style={styles.pasteShareText}>{pasteHint.action.label}</Text>
               </Pressable>
             ) : null}
-          </View>
-        )}
-        {mediaProgress && (
-          <View style={styles.progress} testID="media-progress">
-            <View style={styles.progressTexts}>
-              <Text style={[styles.toastText, styles.progressText]}>
-                {mediaProgress.phase === 'optimize'
-                  ? t('Preparando o vídeo para a conversa... {pct}%', { pct: mediaProgress.pct })
-                  : t('Baixando... {pct}%', { pct: mediaProgress.pct })}
-              </Text>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${mediaProgress.pct}%` }]} />
-              </View>
-            </View>
-            <Pressable
-              testID="media-progress-cancel"
-              accessibilityRole="button"
-              hitSlop={10}
-              onPress={() => {
-                KeyboardBridge.cancelMedia().catch(() => {});
-              }}
-              style={({ pressed }) => pressed && { opacity: 0.6 }}>
-              <Text style={[styles.toastText, styles.progressCancel]}>{t('Cancelar')}</Text>
-            </Pressable>
           </View>
         )}
         {toast && (
@@ -1200,22 +1269,21 @@ const useStyles = makeStyles(colors => ({
     paddingVertical: 8,
     zIndex: 99,
   },
-  // Embaixo, como o aviso rápido: dá para continuar digitando enquanto o vídeo é preparado
   progress: {
-    position: 'absolute',
-    bottom: 12,
-    left: 16,
-    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     backgroundColor: colors.toastBg,
     borderRadius: radius.sm,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    zIndex: 98,
+    paddingVertical: 6,
   },
-  progressTexts: { flex: 1, gap: 7 },
+  // Nas letras: em cima das sugestões, para dar para digitar enquanto o vídeo é preparado (à
+  // direita fica livre a setinha do menu)
+  progressOver: { position: 'absolute', top: 2, left: 8, right: 48, zIndex: 98 },
+  // Nas outras abas: antes do conteúdo, sem cobrir nenhum botão
+  progressAbove: { marginHorizontal: 8, marginTop: 2, marginBottom: 4 },
+  progressTexts: { flex: 1, gap: 5 },
   progressText: { textAlign: 'left' },
   progressTrack: { height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255, 255, 255, 0.2)' },
   progressFill: { height: 3, borderRadius: 2, backgroundColor: colors.primary },

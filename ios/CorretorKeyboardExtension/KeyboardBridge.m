@@ -83,6 +83,9 @@ RCT_EXTERN_METHOD(readClipboardText:(RCTPromiseResolveBlock)resolve
 RCT_EXTERN_METHOD(cancelMedia:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(takeUnfinishedVideo:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(commitImage:(NSString *)url
                   description:(NSString *)description
                   resolver:(RCTPromiseResolveBlock)resolve
