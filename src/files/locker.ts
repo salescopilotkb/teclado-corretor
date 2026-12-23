@@ -33,6 +33,7 @@ import { Repo, storage } from '../storage/storage';
 import type { FileFolder, FilesData, SavedFile } from '../types';
 import { LOCKER_WEB_URL, replacedFile, savedFileType } from './files';
 import { FileChunk } from '../native/FileChunk';
+import { clearVideoCache } from '../native/SmartVideo';
 
 const FUNCTION = 'locker';
 const PENDING_KEY = 'locker.pending';
@@ -910,6 +911,7 @@ export function resetLockerOwner(): void {
   ownerCache = null;
   Repo.setFiles({ folders: [], files: [] });
   storage.delete(PENDING_KEY);
+  clearVideoCache();
   if (channel) {
     supabase.removeChannel(channel);
     channel = null;

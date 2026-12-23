@@ -16,6 +16,7 @@ import type { SellerProfile, ThemePreference } from '../types';
 import { supabase } from './supabase';
 import { DEMO_MODE } from '../config/demo';
 import { LOCKER_WEB_URL } from '../files/files';
+import { clearVideoCache } from '../native/SmartVideo';
 
 export class AuthError extends Error {}
 
@@ -90,13 +91,19 @@ function applySession(session: Session | null) {
   }
 }
 
+/** Tira do aparelho os dados da conta, inclusive os vídeos que o iPhone deixou prontos para o teclado. */
+function clearDevice() {
+  Repo.clearUserData();
+  clearVideoCache();
+}
+
 /**
  * Os dados do aparelho são de uma conta só. Entrou outra conta: começa do zero
  * (sem herdar produtos e atalhos de quem usou o aparelho antes).
  */
 function claimDevice(userId: string, fresh: boolean) {
   const owner = Repo.getUserId();
-  if (fresh || (owner && owner !== userId)) Repo.clearUserData();
+  if (fresh || (owner && owner !== userId)) clearDevice();
   Repo.setUserId(userId);
 }
 
@@ -183,7 +190,7 @@ export async function signUp(input: SignUpInput): Promise<'signed_in' | 'confirm
 
   // Conta nova = app limpo e zerado
   if (data.user) claimDevice(data.user.id, true);
-  else Repo.clearUserData();
+  else clearDevice();
   Repo.setSeller(profile);
   if (!data.session) return 'confirm_email';
   applySession(data.session);
@@ -232,7 +239,7 @@ export async function deleteAccount(): Promise<void> {
         : t('Não foi possível excluir a conta agora. Verifique a internet e tente de novo.'),
     );
   }
-  Repo.clearUserData();
+  clearDevice();
   await signOut().catch(() => {});
 }
 

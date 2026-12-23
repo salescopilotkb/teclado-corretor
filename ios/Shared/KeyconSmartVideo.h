@@ -20,8 +20,19 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 /// A versão já preparada deste vídeo (nil = ainda não tem, ou foi feita para outro limite).
 + (nullable NSURL *)readyFileForURL:(NSURL *)remote NS_SWIFT_NAME(readyFile(for:));
 
-/// O vídeo já baixado, de uma preparação que o iPhone interrompeu (nil = precisa baixar).
+/// O vídeo já baixado, de uma preparação que não terminou, daqui ou do app (nil = precisa baixar).
 + (nullable NSURL *)keptSourceForURL:(NSURL *)remote NS_SWIFT_NAME(keptSource(for:));
+
+/// Falta espaço no iPhone: os vídeos baixados que esperam outra tentativa saem do disco.
++ (void)dropKeptSources;
+
+/// O teclado já tentou este vídeo e não teve memória nem na menor qualidade: só o app prepara
+/// (nil = pode tentar). Vale por 24 horas.
++ (nullable NSError *)blockedErrorForURL:(NSURL *)remote NS_SWIFT_NAME(blockedError(for:));
+
+/// Download interrompido: guarda o que dá para continuar e devolve (uma vez só) na próxima tentativa.
++ (void)keepPart:(nullable NSData *)part forURL:(NSURL *)remote NS_SWIFT_NAME(keepPart(_:for:));
++ (nullable NSData *)takePartForURL:(NSURL *)remote NS_SWIFT_NAME(takePart(for:));
 
 /**
  * Deixa o vídeo pronto para colar: se já serve (formato e tamanho), guarda como está;
@@ -37,8 +48,15 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
          completion:(KeyconVideoReady)completion
     NS_SWIFT_NAME(prepare(file:remote:consume:lowMemory:progress:completion:));
 
-/// Para as preparações pedidas até agora.
+/// A pessoa desistiu: para as preparações pedidas até agora.
 + (void)cancelAll;
+
+/// Para as preparações pedidas até agora, mas os vídeos baixados ficam para a próxima tentativa.
++ (void)interruptAll;
+
+/// O iPhone fechou o teclado no meio de uma preparação, há pouco? (responde uma vez só)
+///   "again" = é só tocar no vídeo de novo, ele já está baixado; "memory" = só o app prepara; nil = não.
++ (nullable NSString *)takeUnfinished;
 
 /// Anota um passo no relatório dos testes (só números; ver "Relatório").
 + (void)report:(NSDictionary<NSString *, id> *)entry NS_SWIFT_NAME(report(_:));

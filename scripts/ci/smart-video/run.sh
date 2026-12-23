@@ -30,6 +30,9 @@ ff -f lavfi -i "$(src 1920x1080 30 25)" $FAST $(rate 20M) 04-sem-som-60mb.mp4 &
 # a segunda, um apito: se o apito aparecer no resultado, as duas foram juntadas
 ff -f lavfi -i "$(src 1920x1080 30 12)" -f lavfi -i "anullsrc=r=48000:cl=stereo:d=12" -f lavfi -i "$(tone 12)" -map 0:v -map 1:a -map 2:a \
   $FAST $(rate 24M) -c:a aac -disposition:a:0 default -disposition:a:1 0 09-dois-sons.mov &
+# Som 3 s mais longo que a imagem, e imagem que começa 0,5 s depois do som: sem quadros pretos
+ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 8)" $FAST -b:v 3M -c:a libmp3lame 10-som-maior.mp4 &
+ff -itsoffset 0.5 -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" -map 0:v -map 1:a $FAST -b:v 3M -c:a libmp3lame 11-imagem-depois.mp4 &
 # Só para os casos: MOV que já serve
 ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 2M -c:a aac "$W/serve.mov" &
 # Em pé (gravado deitado, com a marca de rotação) e HDR (HLG de 10 bits), como a câmera do iPhone
@@ -62,7 +65,7 @@ part() { # nome, argumentos do teste
   wait $pid 2>/dev/null; echo $? > "$log.fim"
 }
 mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/seis" "$W/giga" "$W/l64" "$W/o64"
-ln 0[1-5]* 08* 09* "$W/curtos/"; ln 0[1-5]* "$W/teclado/"; ln 06* "$W/seis/"; ln 07* "$W/giga/"
+ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* "$W/teclado/"; ln 06* "$W/seis/"; ln 07* "$W/giga/"
 ln 04* "$W/l64/04-serve-64.mp4"; ln 07* "$W/l64/"
 part 1-casos casos "$W/in/06-6min-250mb.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" &
 part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
@@ -83,6 +86,15 @@ echo "== iPhone 16: som do resultado (deve ser silêncio)"
 loud="$(ffmpeg -hide_banner -i "$W/out/09-dois-sons.mp4" -af volumedetect -vn -f null - 2>&1 | grep -oE 'max_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')"
 echo "${loud:-?} dB"
 awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
+
+echo "== Quadros pretos no começo e no fim (não pode ter)"
+for f in "$W"/out/1*; do
+  black="$(ffmpeg -hide_banner -i "$f" -an -vf blackframe=90:40 -f null - 2>&1 | grep -c 'pblack:')"
+  frames="$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames,start_time,duration -of csv=p=0 "$f")"
+  echo "$(basename "$f") | $black pretos | início, duração e quadros: $frames"
+  [ "$black" = 0 ] || { echo "    FALHOU: quadros pretos"; FAIL=1; }
+done
+[ "$(ls "$W"/out/1* 2>/dev/null | wc -l)" -eq 2 ] || { echo "    FALHOU: faltou um dos vídeos"; FAIL=1; }
 
 echo "== Por fora (ffprobe): índice no começo do arquivo e a imagem na posição certa"
 for f in "$W"/out/0[2-79]*; do
