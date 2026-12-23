@@ -19,7 +19,7 @@
  * Sem migração dos dados antigos: na fase de testes, o Locker começa do zero em
  * cada aparelho (resetOnce).
  */
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import { DEMO_MODE } from '../config/demo';
 import { getLanguage, t } from '../i18n';
 import { supabase } from '../services/supabase';
@@ -286,6 +286,7 @@ interface FolderRow {
   cover_url?: string | null;
   starred?: boolean;
   member_id?: string | null;
+  team_hidden?: boolean;
   /** Só no item do funcionário: o Locker é o da empresa (preenchido ao subir). */
   user_id?: string;
 }
@@ -307,6 +308,7 @@ interface FileRow {
   share_token?: string;
   starred?: boolean;
   member_id?: string | null;
+  team_hidden?: boolean;
   user_id?: string;
 }
 
@@ -327,12 +329,16 @@ const folderRow = (f: FileFolder): FolderRow => ({
   ...memberFields(f),
 });
 
-/** Marca do teclado, ordem e estrela: só vão quando a pessoa mexeu (sem valor = o padrão do banco). */
-function keyboardFields(item: { inKeyboard?: boolean; position?: number; starred?: boolean }) {
+/**
+ * Marca do teclado, ordem, estrela e "só para mim" (escondido da equipe): só vão
+ * quando a pessoa mexeu (sem valor = o padrão do banco).
+ */
+function keyboardFields(item: { inKeyboard?: boolean; position?: number; starred?: boolean; teamHidden?: boolean }) {
   return {
     ...(item.inKeyboard !== undefined ? { in_keyboard: item.inKeyboard } : {}),
     ...(item.position !== undefined ? { position: item.position } : {}),
     ...(item.starred !== undefined ? { starred: item.starred } : {}),
+    ...(item.teamHidden !== undefined ? { team_hidden: item.teamHidden } : {}),
   };
 }
 
@@ -372,6 +378,7 @@ const folderFrom = (r: FolderRow): FileFolder => ({
   ...(r.cover_url ? { coverUrl: r.cover_url } : {}),
   ...(r.starred ? { starred: true } : {}),
   ...(r.member_id ? { memberId: r.member_id } : {}),
+  ...(r.team_hidden ? { teamHidden: true } : {}),
 });
 
 /** 0 é a posição padrão do banco (nunca reordenado): no app, sem posição. As escolhidas começam em 1. */
@@ -398,6 +405,7 @@ function fileFrom(r: FileRow, local: SavedFile | undefined): SavedFile {
     position: positionOf(r.position ?? 0),
     ...(r.starred ? { starred: true } : {}),
     ...(r.member_id ? { memberId: r.member_id } : {}),
+    ...(r.team_hidden ? { teamHidden: true } : {}),
   };
 }
 
@@ -499,6 +507,8 @@ const FILE_COLS = 'id, folder_id, name, kind, mime, size_bytes, storage, object_
 let installed: boolean | null = null;
 /** O banco já tem o espaço de cada funcionário (supabase/locker-members.sql)? */
 let membersInstalled: boolean | null = null;
+/** O banco já tem o "só para mim" da empresa (supabase/company-sync.sql)? */
+let teamInstalled: boolean | null = null;
 let flushing: Promise<boolean> | null = null;
 
 /** Sobe a fila na ordem. true = a fila esvaziou. */
@@ -540,7 +550,13 @@ async function doFlush(): Promise<boolean> {
     // Banco sem a coluna da capa (supabase/locker-cover.sql não rodou): a pasta sobe sem ela
     if (result.error && op.kind === 'folder' && 'cover_url' in op.row && /cover_url/i.test(result.error.message ?? '')) {
       const { cover_url: _cover, ...rest } = row as FolderRow;
+      row = rest;
       result = await supabase.from('locker_folders').upsert(rest);
+    }
+    // Banco sem o "só para mim" (supabase/company-sync.sql não rodou): sobe sem ele
+    if (result.error && row && 'team_hidden' in row && /team_hidden/i.test(result.error.message ?? '')) {
+      const { team_hidden: _hidden, ...rest } = row;
+      result = op.kind === 'folder' ? await supabase.from('locker_folders').upsert(rest as FolderRow) : await supabase.from('locker_files').upsert(rest as FileRow);
     }
     if (result.error) {
       if (missingTable(result.error)) installed = false;
@@ -754,7 +770,7 @@ async function doPull(): Promise<void> {
   // A empresa não vê aqui o espaço dos funcionários (fica nas bolinhas, à parte); o
   // funcionário vê o da empresa e o dele (o banco não manda o dos colegas)
   const read = async (members: boolean) => {
-    const memberCol = members ? ', member_id' : '';
+    const memberCol = (members ? ', member_id' : '') + (members && teamInstalled !== false ? ', team_hidden' : '');
     const scope = <Q extends { is: (c: string, v: null) => Q }>(q: Q) => (members && !isDependent() ? q.is('member_id', null) : q);
     const readFolders = async () => {
       const withCover = await scope(supabase.from('locker_folders').select(`${FOLDER_COLS}, cover_url${memberCol}`).eq('user_id', ownerId).is('trashed_at', null));
@@ -767,6 +783,11 @@ async function doPull(): Promise<void> {
     return Promise.all([readFolders(), scope(supabase.from('locker_files').select(`${FILE_COLS}${memberCol}`).eq('user_id', ownerId).is('trashed_at', null))]);
   };
   let [folders, files] = await read(membersInstalled !== false);
+  // Banco sem o "só para mim" (supabase/company-sync.sql não rodou): lê sem ele
+  if (teamInstalled !== false && /team_hidden/i.test((folders.error ?? files.error)?.message ?? '')) {
+    teamInstalled = false;
+    [folders, files] = await read(membersInstalled !== false);
+  } else if (!folders.error && !files.error && membersInstalled !== false) teamInstalled = teamInstalled ?? true;
   // Banco sem o espaço dos funcionários (supabase/locker-members.sql não rodou): lê como antes
   if (membersInstalled !== false && /member_id/i.test((folders.error ?? files.error)?.message ?? '')) {
     membersInstalled = false;
@@ -821,6 +842,16 @@ function resetOnce() {
 let users = 0;
 let channel: ReturnType<typeof supabase.channel> | null = null;
 let pullTimer: ReturnType<typeof setTimeout> | null = null;
+let appStateSub: { remove: () => void } | null = null;
+/** Ao voltar para o app, busca de novo no máximo uma vez neste intervalo. */
+const FOREGROUND_PULL_MS = 15_000;
+let lastForegroundPull = 0;
+
+/** Busca daqui a pouco (várias mudanças seguidas viram uma busca só). */
+function pullSoon() {
+  if (pullTimer) clearTimeout(pullTimer);
+  pullTimer = setTimeout(() => pullLocker().catch(() => {}), 400);
+}
 
 /**
  * Liga a sincronização (app logado, teclado aberto). Pode ser chamada por mais de
@@ -832,26 +863,36 @@ export function startLockerSync(): () => void {
   users++;
   pullLocker().catch(() => {});
   if (users === 1) {
+    // Celular no fundo derruba o tempo real e o que mudou nesse tempo não chega: ao
+    // voltar, busca de novo (era por isso que o funcionário ficava sem o que a empresa pôs)
+    appStateSub?.remove();
+    appStateSub = AppState.addEventListener('change', state => {
+      if (state !== 'active' || Date.now() - lastForegroundPull < FOREGROUND_PULL_MS) return;
+      lastForegroundPull = Date.now();
+      pullSoon();
+    });
     supabase.auth.getSession().then(async ({ data }) => {
       const userId = data.session?.user.id;
       if (!userId || channel || users === 0) return;
       // Dependente: acompanha o Locker da empresa
       const ownerId = (await lockerOwner(userId)) ?? userId;
       if (channel || users === 0) return;
-      const later = () => {
-        if (pullTimer) clearTimeout(pullTimer);
-        pullTimer = setTimeout(() => pullLocker().catch(() => {}), 400);
-      };
       channel = supabase
         .channel(`locker-${userId}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'locker_folders', filter: `user_id=eq.${ownerId}` }, later)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'locker_files', filter: `user_id=eq.${ownerId}` }, later)
-        .subscribe();
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'locker_folders', filter: `user_id=eq.${ownerId}` }, pullSoon)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'locker_files', filter: `user_id=eq.${ownerId}` }, pullSoon)
+        // Conectou de novo (a internet voltou): busca o que mudou enquanto estava fora
+        .subscribe(status => {
+          if (status === 'SUBSCRIBED') pullSoon();
+        });
     });
   }
   return () => {
     users = Math.max(0, users - 1);
-    if (users === 0 && channel) {
+    if (users > 0) return;
+    appStateSub?.remove();
+    appStateSub = null;
+    if (channel) {
       supabase.removeChannel(channel);
       channel = null;
     }

@@ -23,6 +23,7 @@ import {
 } from 'react-native';
 import { pullProfile, pullTheme, pushTheme, restoreSession, signOut, startAuthSync } from '../services/auth';
 import { startLockerSync } from '../files/locker';
+import { onCompanyProductsChange, startCompanySync } from '../company/companySync';
 import { onCloudBackupChange, startCloudBackup } from '../sync/cloudBackup';
 import { supabase } from '../services/supabase';
 import { getSegment } from '../segments/segments';
@@ -217,7 +218,15 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   // Locker: com login, os Arquivos sincronizam com a nuvem (Cloudflare R2 + tempo real)
   useEffect(() => {
     if (!isAuthenticated) return;
-    return startLockerSync();
+    const stopLocker = startLockerSync();
+    // Funcionário: os produtos e o Locker da empresa chegam sozinhos (src/company/companySync.ts)
+    const stopCompany = startCompanySync();
+    const offCompany = onCompanyProductsChange(() => setTabVisit(v => v + 1));
+    return () => {
+      offCompany();
+      stopCompany();
+      stopLocker();
+    };
   }, [isAuthenticated]);
 
   // Produtos, atalhos, agenda e clientes: cópia na nuvem (Cloudflare R2). Se o que veio

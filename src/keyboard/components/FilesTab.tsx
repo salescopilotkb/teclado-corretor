@@ -39,7 +39,7 @@ import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { LOCKER_APP_LINK, requestAppTab } from '../../navigation/appLink';
 import type { KeyboardPickSource } from '../../native/KeyboardBridge';
 import { Repo } from '../../storage/storage';
-import type { FilesData, SavedFile } from '../../types';
+import type { FilesData, MediaKind, SavedFile } from '../../types';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
 import { daysUntil, fitToLimit, limitError, overLimitDeadline } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
@@ -82,7 +82,7 @@ interface Props {
   /** Foto direto na conversa (cai no link se o app não aceitar). */
   onSendImage: (url: string, title: string) => void;
   /** Compartilhamento do Android (vídeos); fallbackText é inserido se falhar. */
-  onShare: (urls: string[], fallbackText: string) => void;
+  onShare: (urls: string[], fallbackText: string, kind?: MediaKind) => void;
   /** Fotos e vídeos como arquivo (documento), na qualidade original. */
   onShareFiles?: (urls: string[], names: string[], fallbackText: string) => void;
   onInsert: (text: string) => void;
@@ -174,7 +174,7 @@ export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, 
 
   const send = (file: SavedFile) => {
     if (file.type === 'image') onSendImage(file.url, file.title);
-    else onShare([file.url], fileLink(file));
+    else onShare([file.url], fileLink(file), file.type === 'audio' || file.type === 'video' ? file.type : 'file');
   };
 
   /** Vários arquivos juntos (seleção): um envio só; se falhar, entram os links. */

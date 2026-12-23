@@ -270,7 +270,7 @@ export async function analyzeClipboardMessage(): Promise<AnalysisResult> {
     clientMessage,
     seller: { name: seller.name, business: seller.business },
     segment: seller.segment,
-    products: selectRelevantProducts(clientMessage, Repo.getFolders(), seller.segment),
+    products: selectRelevantProducts(clientMessage, Repo.getCatalog(), seller.segment),
     locale: localeOf(getSellingLanguage()),
     maxSuggestions: 3,
   };

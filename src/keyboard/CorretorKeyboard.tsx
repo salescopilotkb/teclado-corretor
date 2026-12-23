@@ -18,9 +18,10 @@ import { keyboardBack, useKeyboardBack } from '../navigation/back';
 import type { HeightMode } from '../native/KeyboardBridge';
 import { LoginRequiredPanel } from './components/LoginRequiredPanel';
 import { Repo, storage } from '../storage/storage';
-import type { CRMLead, KeyboardData, MainSystemTab, MenuTab, SellerProfile, ThemePreference } from '../types';
+import type { CRMLead, KeyboardData, MainSystemTab, MediaKind, MenuTab, SellerProfile, ThemePreference } from '../types';
 import { pushProfile } from '../services/auth';
 import { onLockerChange, pullLocker, startLockerSync } from '../files/locker';
+import { onCompanyProductsChange, pullCompanyProducts, startCompanySync } from '../company/companySync';
 import { onCloudBackupChange, pullCloudBackup, startCloudBackup } from '../sync/cloudBackup';
 import { keyboardView } from '../files/files';
 import { FilesTab } from './components/FilesTab';
@@ -77,6 +78,8 @@ const PASTE_HINT_MS = 90000;
 interface PasteHint {
   title: string;
   body: string;
+  /** iPhone: o "Colar" não apareceu (o app da conversa não aceita o tipo): vai pelo app KEYCON. */
+  share?: { urls: string[]; caption: string };
 }
 
 /**
@@ -165,6 +168,9 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     if (!loggedIn) return;
     const stop = startLockerSync();
     const offChange = onLockerChange(onDataChanged);
+    // Funcionário: os produtos e o Locker da empresa chegam sozinhos
+    const stopCompany = startCompanySync();
+    const offCompany = onCompanyProductsChange(onDataChanged);
     // Produtos, atalhos, agenda e clientes: o que for cadastrado aqui também vai para a nuvem
     const stopBackup = startCloudBackup();
     const offBackup = onCloudBackupChange(onDataChanged);
@@ -177,6 +183,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         () => {
           pullLocker().catch(() => {});
           pullCloudBackup().catch(() => {});
+          pullCompanyProducts().catch(() => {});
           // O plano pode ter mudado no app (compra, vencimento)
           refreshPlan().catch(() => {});
         },
@@ -186,6 +193,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     return () => {
       stop();
       offChange();
+      stopCompany();
+      offCompany();
       stopBackup();
       offBackup();
       offShow();
@@ -513,7 +522,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
   /** Arquivo copiado (iPhone): cartão com o passo a passo de colar, no lugar do aviso rápido. */
   const showPasteHint = useCallback(
-    (title: string, body: string) => {
+    (title: string, body: string, share?: PasteHint['share']) => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
       toastOpacity.setValue(0);
       setToast(null);
@@ -525,7 +534,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         return;
       }
       setPasteHintOff(false);
-      setPasteHint({ title, body });
+      setPasteHint({ title, body, ...(share && canOpenInApp ? { share } : {}) });
       pasteTimer.current = setTimeout(() => setPasteHint(null), PASTE_HINT_MS);
     },
     [toastOpacity, showToast],
@@ -570,7 +579,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           return;
         }
         if (result === 'copied') {
-          showPasteHint(t('Foto copiada: agora cole na conversa'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'));
+          showPasteHint(t('Foto copiada: agora cole na conversa'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'), {
+            urls: [url],
+            caption: '',
+          });
           return;
         }
         reason = result === 'unsupported' ? t('Este app não recebe fotos pelo teclado') : t('O app recusou a foto');
@@ -594,7 +606,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
    * (direto no app em foco, quando possível). Se falhar, insere o texto/link.
    */
   const shareMedia = useCallback(
-    async (urls: string[], fallbackText: string) => {
+    async (urls: string[], fallbackText: string, kind?: MediaKind) => {
       if (sending.current) {
         showToast(t('Aguarde o envio anterior'));
         return;
@@ -604,10 +616,25 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       try {
         const result = await KeyboardBridge.shareMedia(urls);
         if (result === 'copied') {
-          showPasteHint(
-            urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Arquivo copiado: agora cole na conversa'),
-            t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-          );
+          const share = { urls, caption: '' };
+          if (kind === 'audio') {
+            // Muitos apps de conversa não aceitam colar áudio: o cartão já oferece o app
+            showPasteHint(
+              t('Áudio copiado: agora cole na conversa'),
+              t('Toque e segure no campo da mensagem e escolha Colar. Se o Colar não aparecer, este app não aceita áudio colado: toque em Enviar pelo KEYCON.'),
+              share,
+            );
+          } else {
+            showPasteHint(
+              urls.length > 1
+                ? t('Arquivos copiados: agora cole na conversa')
+                : kind === 'video'
+                  ? t('Vídeo copiado: agora cole na conversa')
+                  : t('Arquivo copiado: agora cole na conversa'),
+              t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
+              share,
+            );
+          }
         } else showToast(t('Escolha a conversa para enviar'), 2500);
       } catch (e) {
         if (tooBigToCopy(e) && (await shareViaApp(urls, ''))) {
@@ -642,6 +669,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showPasteHint(
             urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Arquivo copiado: agora cole na conversa'),
             t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
+            { urls, caption: '' },
           );
         } else showToast(t('Vai como arquivo, na qualidade original'), 2500);
       } catch (e) {
@@ -690,6 +718,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showPasteHint(
             t('Agora cole a foto do produto'),
             t('O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
+            // Pelo app vai só a foto: o texto já está no campo
+            { urls, caption: '' },
           );
         } else if (DEMO_MODE) {
           // Versão web: a conversa de teste já recebeu a foto com o texto
@@ -981,6 +1011,22 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
               </View>
               <Text style={styles.pasteOffText}>{t('Não avisar novamente')}</Text>
             </Pressable>
+            {pasteHint.share ? (
+              <Pressable
+                testID="paste-hint-share"
+                accessibilityRole="button"
+                hitSlop={6}
+                onPress={() => {
+                  const { urls, caption } = pasteHint.share!;
+                  hidePasteHint();
+                  shareViaApp(urls, caption).then(ok => {
+                    if (!ok) showToast(t('Não foi possível abrir o KEYCON. Abra o app e envie por lá.'), 3500);
+                  });
+                }}
+                style={({ pressed }) => [styles.pasteShareRow, pressed && { opacity: 0.7 }]}>
+                <Text style={styles.pasteShareText}>{t('Não apareceu Colar? Enviar pelo KEYCON')}</Text>
+              </Pressable>
+            ) : null}
           </View>
         )}
         {toast && (
@@ -1154,6 +1200,8 @@ const useStyles = makeStyles(colors => ({
   },
   pasteBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   pasteOffText: { color: colors.textMuted, fontSize: 12.5 },
+  pasteShareRow: { alignSelf: 'flex-start', marginLeft: 46, paddingVertical: 2 },
+  pasteShareText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   pasteIcon: {
     width: 36,
     height: 36,

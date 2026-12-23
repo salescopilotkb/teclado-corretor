@@ -30,6 +30,7 @@ import { syncUserWordsOwner, USER_WORDS_PREFIX } from '../keyboard/typing/userWo
 import { cancelIdle, runWhenIdle } from '../keyboard/utils/idle';
 import { exportKeyboardSettings, importKeyboardSettings, KEYBOARD_SETTING_KEYS } from '../keyboard/keyboardSettings';
 import { syncShortLinks } from '../catalog/shortLinks';
+import { notifyCompanyProductsChanged } from '../company/companySync';
 
 /** Idiomas do dicionário do teclado. */
 const DICTIONARY_LANGS: readonly Lang[] = ['pt', 'en', 'es'];
@@ -403,7 +404,13 @@ async function doSync(): Promise<void> {
     for (const name of NAMES) collections[name] = merged[name].cloud;
     const snapshot: CloudSnapshot = { v: VERSION, savedAt: Date.now(), collections };
     const put = await callBackup<{ etag: string | null }>({ action: 'put', data: snapshot, etag: got.data.etag });
-    if (put.ok) return;
+    if (put.ok) {
+      // Conta empresa: os produtos mudaram, os funcionários buscam (src/company/companySync.ts)
+      const theirs = remote?.collections.folders;
+      const mine = merged.folders.cloud;
+      if (theirs ? signature(mine) !== signature(theirs) : !emptyCollection(mine)) notifyCompanyProductsChanged();
+      return;
+    }
     if (put.error !== 'conflict') return; // sem internet: sobe na próxima vez (as datas já estão guardadas)
     // Outro aparelho gravou no meio: baixa de novo e junta
   }

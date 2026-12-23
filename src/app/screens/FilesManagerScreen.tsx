@@ -203,6 +203,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
         data={data}
         readOnly={readOnly}
         askToDelete={mine}
+        team={teamsLocker && !file.memberId}
         onBack={() => setFileId(null)}
         onChanged={reload}
         onMoved={to => {
@@ -558,6 +559,18 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
                   reload();
                 }}
               />
+              {teamsLocker && !folder.memberId ? (
+                <TeamToggle
+                  testID="folder-team-visible"
+                  hidden={!!folder.teamHidden}
+                  byFolder={hiddenByFolder(data, folder.parentId ?? null)}
+                  hint={t('Desligado, só você vê esta pasta e o que tem dentro. Os funcionários deixam de ver no app e no teclado.')}
+                  onChange={visible => {
+                    lockerSaveFolder({ ...folder, teamHidden: !visible });
+                    reload();
+                  }}
+                />
+              ) : null}
             </Card>
           )}
           {/* Link da pasta: só a empresa compartilha */}
@@ -570,7 +583,16 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
       {folders.length > 0 && (
         <MenuGroup>
           {folders.map(f => (
-            <MenuRow key={f.id} testID={`ffolder-${f.id}`} icon="pasta" title={f.name} subtitle={f.inKeyboard === false ? `${folderSummary(data, f.id)} · ${t('fora do teclado')}` : folderSummary(data, f.id)} onPress={() => open(f.id)} />
+            <MenuRow
+              key={f.id}
+              testID={`ffolder-${f.id}`}
+              icon="pasta"
+              title={f.name}
+              subtitle={[folderSummary(data, f.id), f.inKeyboard === false ? t('fora do teclado') : '', teamsLocker && f.teamHidden ? t('só para você') : '']
+                .filter(Boolean)
+                .join(' · ')}
+              onPress={() => open(f.id)}
+            />
           ))}
         </MenuGroup>
       )}
@@ -586,7 +608,11 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
                 testID={`file-${f.id}`}
                 icon={fileIcon(f.type) as IconName}
                 title={f.title}
-                subtitle={[f.size ? formatBytes(f.size, getLanguage()) : '', f.inKeyboard === false ? t('fora do teclado') : ''].filter(Boolean).join(' · ') || undefined}
+                subtitle={
+                  [f.size ? formatBytes(f.size, getLanguage()) : '', f.inKeyboard === false ? t('fora do teclado') : '', teamsLocker && f.teamHidden ? t('só para você') : '']
+                    .filter(Boolean)
+                    .join(' · ') || undefined
+                }
                 onPress={() => setFileId(f.id)}
               />
             ))}
@@ -661,6 +687,40 @@ function KeyboardToggle({ value, label, hint, onChange, testID }: { value: boole
   );
 }
 
+/** Uma pasta de cima (desta ou de outra acima) está só para o dono: o que tem dentro também. */
+function hiddenByFolder(data: FilesData, folderId: string | null): boolean {
+  const byId = new Map(data.folders.map(f => [f.id, f]));
+  const seen = new Set<string>();
+  let id = folderId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const f = byId.get(id);
+    if (!f) return false;
+    if (f.teamHidden) return true;
+    id = f.parentId ?? null;
+  }
+  return false;
+}
+
+/**
+ * Conta empresa: "Visível para a equipe". Ligado (padrão), todos os funcionários veem
+ * no app e no teclado, sozinho; desligado, só o dono (supabase/company-sync.sql).
+ */
+function TeamToggle({ hidden, byFolder, hint, onChange, testID }: { hidden: boolean; byFolder: boolean; hint: string; onChange: (visible: boolean) => void; testID?: string }) {
+  const styles = useStyles();
+  if (byFolder) {
+    return (
+      <View style={styles.toggleRow}>
+        <View style={styles.flex}>
+          <Text style={styles.toggleLabel}>{t('Visível para a equipe')}</Text>
+          <Text style={styles.toggleHint}>{t('A pasta de cima está só para você, então isto também fica só para você.')}</Text>
+        </View>
+      </View>
+    );
+  }
+  return <KeyboardToggle testID={testID} value={!hidden} label={t('Visível para a equipe')} hint={hint} onChange={onChange} />;
+}
+
 const VISIBILITY_OPTIONS: Array<{ value: FolderVisibility; label: string; hint: string }> = [
   { value: 'private', label: 'Privada', hint: 'Só você vê esta pasta. Os links de cada arquivo continuam abrindo para quem os recebeu.' },
   { value: 'link', label: 'Só com o link', hint: 'Quem tiver o link da pasta vê os arquivos dela, sem precisar entrar numa conta.' },
@@ -696,7 +756,14 @@ function FolderSharing({ folder, onChanged }: { folder: FileFolder; onChanged: (
           onChanged();
         }}
       />
-      <CardText>{t(option.hint)}</CardText>
+      <CardText>
+        {/* Conta empresa: "Privada" é sem link; quem da equipe vê depende do "Visível para a equipe" */}
+        {visibility === 'private' && hasCompany(plan)
+          ? folder.teamHidden
+            ? t('Sem link: só você vê esta pasta.')
+            : t('Sem link: só você e a sua equipe veem esta pasta. Os links de cada arquivo continuam abrindo para quem os recebeu.')
+          : t(option.hint)}
+      </CardText>
       {visibility !== 'private' && (
         <View style={styles.actions}>
           <CopyLinkButton testID="folder-copy-link" link={lockerFolderLink(folder)} label={t('Copiar link da pasta')} />
@@ -835,6 +902,7 @@ function FileDetail({
   data,
   readOnly,
   askToDelete,
+  team,
   onBack,
   onChanged,
   onMoved,
@@ -845,6 +913,8 @@ function FileDetail({
   readOnly: boolean;
   /** Funcionário no espaço dele: excluir vira um pedido para a empresa. */
   askToDelete?: boolean;
+  /** Conta empresa: mostra o "Visível para a equipe". */
+  team?: boolean;
   onBack: () => void;
   onChanged: () => void;
   onMoved: (folderId: string | null) => void;
@@ -972,6 +1042,18 @@ function FileDetail({
             }}
           />
           )}
+          {team ? (
+            <TeamToggle
+              testID="file-team-visible"
+              hidden={!!file.teamHidden}
+              byFolder={hiddenByFolder(data, file.folderId ?? null)}
+              hint={t('Desligado, só você vê este arquivo. Os funcionários deixam de ver no app e no teclado.')}
+              onChange={visible => {
+                lockerSaveFile({ ...file, teamHidden: !visible });
+                onChanged();
+              }}
+            />
+          ) : null}
           {/* Link permanente do Locker: quem tiver abre o arquivo sem login */}
           <CopyLinkButton testID="file-copy-link" link={lockerFileLink(file)} label={t('Copiar link do arquivo')} />
         </Card>

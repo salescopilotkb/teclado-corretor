@@ -54,6 +54,8 @@ export interface ProductFolder {
   /** Descrição curta da pasta (opcional). */
   description?: string;
   products: Product[];
+  /** Pasta da empresa (conta funcionário): só para ver e enviar; quem muda é a empresa. */
+  fromCompany?: boolean;
 }
 
 export interface TextShortcut {
@@ -244,6 +246,11 @@ export interface FileFolder {
    * empresa: só ele e a empresa veem). Sem valor = da empresa.
    */
   memberId?: string;
+  /**
+   * Conta empresa: escondido dos funcionários (só o dono vê). Sem valor = todos os
+   * funcionários veem (supabase/company-sync.sql). Numa pasta, vale para o que tem dentro.
+   */
+  teamHidden?: boolean;
 }
 
 /** Tipo de arquivo do Locker (o Locker web aceita também PDF, áudio e documentos). */
@@ -282,6 +289,11 @@ export interface SavedFile {
    * empresa: só ele e a empresa veem). Sem valor = da empresa.
    */
   memberId?: string;
+  /**
+   * Conta empresa: escondido dos funcionários (só o dono vê). Sem valor = todos os
+   * funcionários veem (supabase/company-sync.sql). Numa pasta, vale para o que tem dentro.
+   */
+  teamHidden?: boolean;
 }
 
 /** Seção Arquivos: pastas, subpastas e os arquivos (mesmo dado no app e no teclado). */
@@ -319,3 +331,9 @@ export interface KeyboardData {
   files: FilesData;
   theme: ThemePreference;
 }
+
+/**
+ * O que o teclado vai enviar (o iPhone copia para colar): o aviso muda com o tipo
+ * (muitos apps não aceitam colar áudio, e o cartão já oferece o app KEYCON).
+ */
+export type MediaKind = 'audio' | 'video' | 'file';

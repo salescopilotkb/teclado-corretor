@@ -13,7 +13,10 @@
  *   { action: "invite", name, email, teamId? }        → { invite: { id, token, link, expires_at } }
  *   { action: "cancel_invite", inviteId }             → { cancelled: true }
  *   { action: "add", name, email, password, teamId? } → { member }  (a pessoa troca a senha no 1º login)
- *   { action: "remove", memberId }                    → { removed: true }  (apaga o login)
+ *   { action: "remove", memberId, folderName? }       → { removed: true, reviewFolderId }
+ *       A pessoa sai da empresa e é desconectada (a conta dela não é apagada). O que
+ *       ela pôs no espaço dela do Locker vai para uma pasta só da empresa, para revisão
+ *       (folderName = nome dessa pasta, já no idioma de quem remove; company-sync.sql).
  *   { action: "password", memberId, password }        → { ok: true }  (troca de novo no próximo login)
  * Ação do funcionário (com o login dele):
  *   { action: "leave" } → { left: true }: sai da equipe; a conta continua, no plano grátis
@@ -180,16 +183,29 @@ Deno.serve(async req => {
     const memberId = String(body.memberId ?? '');
     const { data: row } = await admin
       .from('company_members')
-      .select('member_id')
+      .select('member_id, name, email')
       .eq('member_id', memberId)
       .eq('company_id', companyId)
       .maybeSingle();
     if (!row) return json({ error: 'not_found' }, 404);
 
     if (action === 'remove') {
-      // Apagar o login apaga a ligação com a empresa (cascade) e tira das equipes
-      const { error } = await admin.auth.admin.deleteUser(memberId);
-      return error ? json({ error: 'remove_failed' }, 500) : json({ removed: true });
+      // Antes o login era apagado e o que a pessoa pôs no Locker virava da empresa, à
+      // vista de todos. Agora: os arquivos dela vão para uma pasta só da empresa, ela
+      // sai da empresa e das equipes e as sessões dela acabam (company_remove_member)
+      const who = String((row as { name?: string }).name || (row as { email?: string }).email || '').trim();
+      const folderName =
+        String(body.folderName ?? '')
+          .trim()
+          .slice(0, 200) || `Arquivos de ${who}`.trim();
+      const { data: review, error } = await admin.rpc('company_remove_member', {
+        p_company: companyId,
+        p_member: memberId,
+        p_folder_name: folderName,
+      });
+      if (error) return json({ error: 'remove_failed' }, 500);
+      await admin.auth.admin.updateUserById(memberId, { user_metadata: { company_id: null, must_change_password: false } });
+      return json({ removed: true, reviewFolderId: typeof review === 'string' ? review : null });
     }
 
     const password = String(body.password ?? '');

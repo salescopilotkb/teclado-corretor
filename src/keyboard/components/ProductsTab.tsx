@@ -124,6 +124,8 @@ export function ProductsTab({ folders, segment, onInsert, onSendImage, onShareWi
     else onInsert(text);
   };
   const locate = (productId: string) => folders.find(f => f.products.some(p => p.id === productId));
+  /** As pastas desta conta (as da empresa, no funcionário, são só para ver e enviar). */
+  const ownFolders = folders.filter(f => !f.fromCompany);
 
   if (screen.name === 'search') {
     return (
@@ -185,7 +187,7 @@ export function ProductsTab({ folders, segment, onInsert, onSendImage, onShareWi
   }
 
   if (screen.name === 'folder-form') {
-    const target = screen.id ? folders.find(f => f.id === screen.id) : undefined;
+    const target = screen.id ? ownFolders.find(f => f.id === screen.id) : undefined;
     return (
       <FolderForm
         folder={target}
@@ -212,8 +214,8 @@ export function ProductsTab({ folders, segment, onInsert, onSendImage, onShareWi
     return (
       <ProductForm
         segment={segment}
-        folders={folders}
-        initial={product && from ? draftFromProduct(product, from.id) : emptyDraft(folder?.id ?? folders[0]?.id ?? '')}
+        folders={ownFolders}
+        initial={product && from ? draftFromProduct(product, from.id) : emptyDraft(folder && !folder.fromCompany ? folder.id : (ownFolders[0]?.id ?? ''))}
         onCancel={() => {
           activeProductDraft = null;
           if (product) setScreen({ name: 'product', id: product.id });
@@ -242,6 +244,7 @@ export function ProductsTab({ folders, segment, onInsert, onSendImage, onShareWi
           onInsert={onInsert}
           onSendImage={onSendImage}
           onUse={() => useProduct(product, from)}
+          readOnly={!!from.fromCompany}
           onEdit={() => setScreen({ name: 'product-form', id: product.id })}
           onDelete={() => {
             deleteProduct(from.id, product);
@@ -278,7 +281,8 @@ export function ProductsTab({ folders, segment, onInsert, onSendImage, onShareWi
       onSearch={() => setScreen({ name: 'search' })}
       onUseProduct={useProduct}
       onReorderFolders={list => {
-        Repo.reorderFolders(list);
+        // As da empresa não entram na ordem desta conta (e não podem tomar o lugar das dela)
+        Repo.reorderFolders(list.filter(f => !f.fromCompany));
         onChanged();
       }}
       onReorderProducts={(inFolder, list) => {
@@ -327,6 +331,8 @@ function Browser({
   // Dentro de uma pasta, o "voltar" do celular volta para as pastas
   useKeyboardBack(onBack, !!folder);
   const { item, items } = segment.terms;
+  // Pasta da empresa (funcionário): só para ver e enviar
+  const companyFolder = !!folder?.fromCompany;
   return (
     <View style={styles.flex} testID="products-tab">
       <View style={styles.bar}>
@@ -342,12 +348,14 @@ function Browser({
             {segment.terms.catalog}
           </Text>
         )}
-        {folder ? (
+        {companyFolder ? null : folder ? (
           <BarButton testID="products-edit-folder" icon="editar" label={t('Editar pasta')} onPress={onEditFolder} />
         ) : (
           <BarButton testID="products-new-folder" icon="novaPasta" label={t('Nova pasta')} onPress={onNewFolder} />
         )}
-        <BarButton testID="products-new" icon="adicionar" label={t('Novo {item}', { item })} primary showLabel onPress={onNewProduct} />
+        {companyFolder ? null : (
+          <BarButton testID="products-new" icon="adicionar" label={t('Novo {item}', { item })} primary showLabel onPress={onNewProduct} />
+        )}
       </View>
       <SearchLauncher testID="products-search-open" placeholder={t('Buscar {items}', { items })} onPress={onSearch} />
 
@@ -355,11 +363,14 @@ function Browser({
         <ReorderFlatList
           key={folder.id}
           data={folder.products}
+          disabled={companyFolder}
           onReorder={list => onReorderProducts(folder.id, list)}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="always"
           ListEmptyComponent={
-            <Text style={styles.empty}>{t('Nenhum {item} nesta pasta. Toque em + para cadastrar.', { item })}</Text>
+            <Text style={styles.empty}>
+              {companyFolder ? t('A empresa ainda não pôs nenhum {item} nesta pasta.', { item }) : t('Nenhum {item} nesta pasta. Toque em + para cadastrar.', { item })}
+            </Text>
           }
           renderRow={(p, lift) => (
             <ItemCard
@@ -392,7 +403,7 @@ function Browser({
               {...lift}
               testID={`folder-${f.id}`}
               title={f.name}
-              subtitle={f.description}
+              subtitle={f.fromCompany ? [t('Da empresa'), f.description].filter(Boolean).join(' · ') : f.description}
               meta={f.products.length === 1 ? t('1 item') : t('{n} itens', { n: f.products.length })}
               icon="pasta"
               onPress={() => onOpenFolder(f.id)}
@@ -414,6 +425,7 @@ function ProductDetail({
   onInsert,
   onSendImage,
   onUse,
+  readOnly,
   onEdit,
   onDelete,
 }: {
@@ -425,6 +437,8 @@ function ProductDetail({
   onSendImage: (url: string, title: string) => void;
   /** O produto inteiro numa mensagem (imagem + ficha). */
   onUse: () => void;
+  /** Produto da empresa (funcionário): sem editar nem excluir. */
+  readOnly?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -443,8 +457,12 @@ function ProductDetail({
             {product.title}
           </Text>
         </Pressable>
-        <BarButton testID="product-edit" icon="editar" label={t('Editar')} onPress={onEdit} />
-        <BarButton testID="product-delete" icon="lixeira" label={t('Excluir')} onPress={() => setConfirming(true)} />
+        {readOnly ? null : (
+          <>
+            <BarButton testID="product-edit" icon="editar" label={t('Editar')} onPress={onEdit} />
+            <BarButton testID="product-delete" icon="lixeira" label={t('Excluir')} onPress={() => setConfirming(true)} />
+          </>
+        )}
       </View>
       <ScrollView contentContainerStyle={styles.details} keyboardShouldPersistTaps="always">
         {confirming && (
