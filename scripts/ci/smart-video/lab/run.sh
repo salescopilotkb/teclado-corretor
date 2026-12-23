@@ -1,0 +1,103 @@
+#!/bin/bash
+# Laboratório do envio de vídeos num simulador de iPhone: um teclado de verdade com o nosso código
+# (baixar, converter, copiar) e um app que recebe o "Colar", usados como uma pessoa usaria.
+# Mostra até que tamanho o iPhone copia, quanta memória o teclado gasta em cada modo de cópia e o
+# que acontece se ele fechar no meio. O simulador não tem WhatsApp nem o limite de memória do
+# iPhone: isso só num aparelho.
+# Uso (num Mac, com Xcode e XcodeGen): bash scripts/ci/smart-video/lab/run.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+W="$(mktemp -d)"; OUT="${LAB_OUT:-$W/resultado}"; mkdir -p "$W/www" "$OUT"
+since() { printf '%4ds  %s\n' $SECONDS "$*"; }
+# limite <segundos> comando...: encerra o que passar do tempo
+limite() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+
+videos() {
+  command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1
+  cd "$W/www" || return 1
+  ff() { ffmpeg -hide_banner -loglevel error -y "$@" || echo "ffmpeg falhou: ${*: -1}"; }
+  ff -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=6" -f lavfi -i "sine=frequency=440:duration=6:sample_rate=48000" \
+    -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 2M -c:a aac "$W/base.mp4"
+  ff -f lavfi -i "testsrc2=size=1280x720:duration=1" -frames:v 1 foto.jpg
+  ff -f lavfi -i "sine=frequency=440:duration=8" -c:a aac som.m4a
+  # O mesmo vídeo em vários tamanhos exatos: o resto do arquivo é um bloco vazio ("free")
+  python3 - "$W/base.mp4" 5 10 15 20 30 50 64 100 250 500 1000 <<'PY'
+import os, struct, sys
+base, noise = open(sys.argv[1], 'rb').read(), os.urandom(1 << 20)
+for mb in map(int, sys.argv[2:]):
+    pad = mb * 1048576 - 65536 - len(base)
+    with open('%d.mp4' % mb, 'wb') as f:
+        f.write(base + struct.pack('>I4sQ', 1, b'free', pad))
+        left = pad - 16
+        while left > 0:
+            f.write(noise[:left]); left -= len(noise)
+PY
+  # Estes o teclado converte de verdade
+  ff -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=30,noise=alls=30:allf=t" -f lavfi -i "sine=frequency=440:duration=30:sample_rate=48000" \
+    -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 9M -minrate 9M -maxrate 9M -bufsize 9M -c:a aac 02-33mb.mp4
+  ff -stream_loop 7 -i 02-33mb.mp4 -c copy 06-longo.mp4
+  ls -l | awk 'NR > 1 { printf "      %-14s %8.1f MB\n", $9, $5 / 1048576 }'
+  shasum -a 256 [0-9]*.mp4 foto.jpg som.m4a | awk '{ print substr($1, 1, 12), $2 }' > "$OUT/arquivos.txt"
+  since "arquivos prontos"
+}
+
+simulador() {
+  defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+  xcrun simctl list runtimes devicetypes > "$OUT/simuladores.txt"
+  local runtime
+  runtime="$(xcrun simctl list runtimes -j | python3 -c '
+import json, sys
+sdk = sys.argv[1].split(".")[0]
+found = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["name"].startswith("iOS")]
+same = [r for r in found if r["version"].split(".")[0] == sdk] or found
+print(sorted(same, key=lambda r: [int(n) for n in r["version"].split(".")])[-1]["identifier"])' "$(xcrun --sdk iphonesimulator --show-sdk-version)")"
+  UDID="$(xcrun simctl create Lab com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")" || return 1
+  echo "$UDID" > "$W/udid"
+  xcrun simctl boot "$UDID"; limite 420 xcrun simctl bootstatus "$UDID" -b > /dev/null
+  since "simulador ligado ($runtime)"
+}
+
+compila() {
+  cd "$HERE" && xcodegen generate -q && xcodebuild build-for-testing -project Lab.xcodeproj -scheme Lab -sdk iphonesimulator \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$W/dd" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
+    > "$OUT/compilacao.log" 2>&1
+  local status=$?
+  grep -E "error:|warning: .*(MediaPasteboard|Keycon)" "$OUT/compilacao.log" | sort -u | head -30
+  since "compilado ($status)"; return $status
+}
+
+videos & V=$!
+simulador & S=$!
+compila & C=$!
+wait $C || { echo "LAB: NÃO COMPILOU"; tail -30 "$OUT/compilacao.log"; kill $V $S 2>/dev/null; exit 1; }
+wait $S || { echo "LAB: SEM SIMULADOR"; exit 1; }
+UDID="$(cat "$W/udid")"; DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data"
+
+# O teclado do laboratório ligado, com Acesso Total, como em Ajustes › Geral › Teclado
+xcrun simctl install "$UDID" "$W/dd/Build/Products/Debug-iphonesimulator/LabHost.app"
+xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array com.keycon.lab.keyboard "en_US@sw=QWERTY;hw=Automatic"
+xcrun simctl spawn "$UDID" defaults write -g AppleKeyboardsExpanded -int 1
+xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+xcrun simctl privacy "$UDID" grant photos com.keycon.lab
+sqlite3 "$DATA/Library/TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) \
+  VALUES ('kTCCServiceKeyboardNetwork', 'com.keycon.lab.keyboard', 0, 2, 2, 1, 0);" || sqlite3 "$DATA/Library/TCC/TCC.db" ".schema access"
+xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; limite 240 xcrun simctl bootstatus "$UDID" -b > /dev/null
+since "teclado ligado"
+wait $V
+python3 -m http.server 8099 --bind 127.0.0.1 --directory "$W/www" > "$OUT/servidor.log" 2>&1 & WEB=$!
+
+# Uma foto da tela a cada 10 s, para ver depois
+( n=0; while true; do sleep 10; n=$((n + 1)); xcrun simctl io "$UDID" screenshot "$OUT/tela-$(printf %03d $n).png" >/dev/null 2>&1; done ) & SHOTS=$!
+limite 1500 xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
+  > "$OUT/teste.log" 2>&1
+since "teste terminado ($?)"
+kill $SHOTS $WEB 2>/dev/null
+xcrun simctl spawn "$UDID" log show --last 25m --style compact --predicate 'process == "LabKeyboard" AND (messageType == error OR eventMessage CONTAINS "Keycon")' > "$OUT/teclado.log" 2>/dev/null
+cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "$OUT/" 2>/dev/null
+cp ~/Library/Logs/DiagnosticReports/LabKeyboard* "$OUT/" 2>/dev/null
+
+echo "== Arquivos (sha)"; cat "$OUT/arquivos.txt"
+echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
+grep -E "error:|XCTAssert|failed" "$OUT/teste.log" | sort -u | head -20
+grep -q "LAB|fim" "$OUT/teste.log" && echo "LAB: TERMINADO" || { echo "LAB: NÃO TERMINOU"; tail -40 "$OUT/teste.log"; }
+xcrun simctl delete "$UDID"; rm -rf "$W"

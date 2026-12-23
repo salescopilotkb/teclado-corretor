@@ -1,0 +1,88 @@
+# Laboratório do envio de vídeos (ver run.sh): um app que recebe o "Colar" e um teclado de
+# verdade com o NOSSO código (MediaPasteboard + KeyconSmartVideo), sem o React Native.
+name: Lab
+options:
+  deploymentTarget:
+    iOS: "15.5"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    HEADER_SEARCH_PATHS:
+      - "$(SRCROOT)/../stubs"
+      - "$(SRCROOT)/../../../../ios/Shared"
+targets:
+  LabHost:
+    type: application
+    platform: iOS
+    sources: [host, shared]
+    info:
+      path: build-info/LabHost.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleDisplayName: Lab
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    entitlements:
+      path: build-info/LabHost.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.keycon.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.keycon.lab
+    dependencies:
+      - target: LabKeyboard
+  LabKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - keyboard
+      - shared
+      - path: ../../../../ios/Shared/KeyconSmartVideo.m
+      - path: ../../../../ios/Shared/KeyconVideoEncoder.m
+      - path: ../../../../ios/CorretorKeyboardExtension/MediaPasteboard.swift
+    info:
+      path: build-info/LabKeyboard.plist
+      properties:
+        CFBundleDisplayName: LabKeyboard
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).LabKeyboard"
+    entitlements:
+      path: build-info/LabKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.keycon.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.keycon.lab.keyboard
+        SWIFT_OBJC_BRIDGING_HEADER: keyboard/Bridging.h
+        APPLICATION_EXTENSION_API_ONLY: YES
+  LabUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [uitests, shared]
+    info:
+      path: build-info/LabUITests.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.keycon.lab.uitests
+    dependencies:
+      - target: LabHost
+schemes:
+  Lab:
+    build:
+      targets:
+        LabHost: all
+        LabUITests: [test]
+    test:
+      targets: [LabUITests]
