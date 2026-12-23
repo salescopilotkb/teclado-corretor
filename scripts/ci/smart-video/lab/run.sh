@@ -6,7 +6,10 @@
 # iPhone: isso só num aparelho.
 # Uso (num Mac, com Xcode e XcodeGen): bash scripts/ci/smart-video/lab/run.sh
 set -uo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../../../.." && pwd)"
+# LAB_APP=1 (ver app.sh): em vez do teclado do laboratório, o app e o teclado do KEYCON
+KEYBOARD=com.keycon.lab.keyboard; TEST=LabTests; PROCESS=LabKeyboard
+[ "${LAB_APP:-}" ] && { KEYBOARD=com.keycon.app.keyboard; TEST=AppTests; PROCESS=CorretorKeyboardExtension; }
 W="$(mktemp -d)"; OUT="${LAB_OUT:-$W/resultado}"; mkdir -p "$W/www" "$OUT"
 since() { printf '%4ds  %s\n' $SECONDS "$*"; }
 # limite <segundos> comando...: encerra o que passar do tempo
@@ -36,6 +39,7 @@ PY
   ff -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=30,noise=alls=30:allf=t" -f lavfi -i "sine=frequency=440:duration=30:sample_rate=48000" \
     -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 9M -minrate 9M -maxrate 9M -bufsize 9M -c:a aac 02-33mb.mp4
   ff -stream_loop 7 -i 02-33mb.mp4 -c copy 06-longo.mp4
+  [ "${LAB_APP:-}" ] && ff -stream_loop 29 -i 02-33mb.mp4 -c copy 07-1gb.mp4
   ls -l | awk 'NR > 1 { printf "      %-14s %8.1f MB\n", $9, $5 / 1048576 }'
   shasum -a 256 [0-9]*.mp4 foto.jpg som.m4a | awk '{ print substr($1, 1, 12), $2 }' > "$OUT/arquivos.txt"
   since "arquivos prontos"
@@ -63,24 +67,33 @@ compila() {
     > "$OUT/compilacao.log" 2>&1
   local status=$?
   grep -E "error:|warning: .*(MediaPasteboard|Keycon)" "$OUT/compilacao.log" | sort -u | head -30
-  since "compilado ($status)"; return $status
+  since "compilado ($status)"
+  [ $status = 0 ] && [ "${LAB_APP:-}" ] || return $status
+  cd "$ROOT" && xcodebuild build -workspace ios/CorretorKeyboard.xcworkspace -scheme CorretorKeyboard -configuration Release -sdk iphonesimulator \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$W/app" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
+    CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= GCC_OPTIMIZATION_LEVEL=0 SWIFT_OPTIMIZATION_LEVEL=-Onone \
+    > "$OUT/compilacao-app.log" 2>&1
+  status=$?
+  grep -E "error:" "$OUT/compilacao-app.log" | sort -u | head -30
+  since "app compilado ($status)"; return $status
 }
 
 videos & V=$!
 simulador & S=$!
 compila & C=$!
-wait $C || { echo "LAB: NÃO COMPILOU"; tail -30 "$OUT/compilacao.log"; kill $V $S 2>/dev/null; exit 1; }
+wait $C || { echo "LAB: NÃO COMPILOU"; tail -30 "$OUT"/compilacao*.log; kill $V $S 2>/dev/null; exit 1; }
 wait $S || { echo "LAB: SEM SIMULADOR"; exit 1; }
 UDID="$(cat "$W/udid")"; DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data"
 
 # O teclado do laboratório ligado, com Acesso Total, como em Ajustes › Geral › Teclado
 xcrun simctl install "$UDID" "$W/dd/Build/Products/Debug-iphonesimulator/LabHost.app"
-xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array com.keycon.lab.keyboard "en_US@sw=QWERTY;hw=Automatic"
+[ "${LAB_APP:-}" ] && xcrun simctl install "$UDID" "$W/app/Build/Products/Release-iphonesimulator/CorretorKeyboard.app"
+xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array $KEYBOARD "en_US@sw=QWERTY;hw=Automatic"
 xcrun simctl spawn "$UDID" defaults write -g AppleKeyboardsExpanded -int 1
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 xcrun simctl privacy "$UDID" grant photos com.keycon.lab
 sqlite3 "$DATA/Library/TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) \
-  VALUES ('kTCCServiceKeyboardNetwork', 'com.keycon.lab.keyboard', 0, 2, 2, 1, 0);" || sqlite3 "$DATA/Library/TCC/TCC.db" ".schema access"
+  VALUES ('kTCCServiceKeyboardNetwork', '$KEYBOARD', 0, 2, 2, 1, 0);" || sqlite3 "$DATA/Library/TCC/TCC.db" ".schema access"
 xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; limite 240 xcrun simctl bootstatus "$UDID" -b > /dev/null
 since "teclado ligado"
 wait $V
@@ -89,12 +102,12 @@ python3 -m http.server 8099 --bind 127.0.0.1 --directory "$W/www" > "$OUT/servid
 # Uma foto da tela a cada 10 s, para ver depois
 ( n=0; while true; do sleep 10; n=$((n + 1)); xcrun simctl io "$UDID" screenshot "$OUT/tela-$(printf %03d $n).png" >/dev/null 2>&1; done ) & SHOTS=$!
 limite 1500 xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
-  > "$OUT/teste.log" 2>&1
+  -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
 since "teste terminado ($?)"
 kill $SHOTS $WEB 2>/dev/null
-xcrun simctl spawn "$UDID" log show --last 25m --style compact --predicate 'process == "LabKeyboard" AND (messageType == error OR eventMessage CONTAINS "Keycon")' > "$OUT/teclado.log" 2>/dev/null
+xcrun simctl spawn "$UDID" log show --last 25m --style compact --predicate 'process == "'$PROCESS'" AND (messageType == error OR eventMessage CONTAINS "Keycon")' > "$OUT/teclado.log" 2>/dev/null
 cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "$OUT/" 2>/dev/null
-cp ~/Library/Logs/DiagnosticReports/LabKeyboard* "$OUT/" 2>/dev/null
+cp ~/Library/Logs/DiagnosticReports/{LabKeyboard,Corretor}* "$OUT/" 2>/dev/null
 
 echo "== Arquivos (sha)"; cat "$OUT/arquivos.txt"
 echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
