@@ -177,7 +177,7 @@ export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, 
     else onShare([file.url], file.type === 'audio' || file.type === 'video' ? file.type : 'file');
   };
 
-  /** Vários arquivos juntos (seleção): um envio só; se falhar, entram os links. */
+  /** Vários arquivos juntos (seleção): um envio só. */
   const sendMany = (list: SavedFile[]) => {
     if (!list.length) return;
     if (list.length === 1) send(list[0]);

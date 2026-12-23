@@ -14,6 +14,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
+#import <TargetConditionals.h>
 
 static NSString *const kErrorDomain = @"KeyconVideo";
 static const double kMinVideoBps = 200000;
@@ -54,9 +55,11 @@ static NSError *KSVErrorFrom(NSError *_Nullable reading, NSError *_Nullable writ
         ([e.domain isEqualToString:NSCocoaErrorDomain] && e.code == NSFileWriteOutOfSpaceError)) {
       return KeyconVideoMakeError(KeyconVideoErrorNoSpace);
     }
+#if TARGET_OS_IPHONE
     if (av && (e.code == AVErrorOperationInterrupted || e.code == AVErrorMediaServicesWereReset)) {
       return KeyconVideoMakeError(KeyconVideoErrorInterrupted);
     }
+#endif
     NSError *under = e.userInfo[NSUnderlyingErrorKey];
     if ([under isKindOfClass:[NSError class]]) [chain addObject:under];
   }

@@ -1217,7 +1217,7 @@ const useStyles = makeStyles(colors => ({
   },
   progressTexts: { flex: 1, gap: 7 },
   progressText: { textAlign: 'left' },
-  progressTrack: { height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.border },
+  progressTrack: { height: 3, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255, 255, 255, 0.2)' },
   progressFill: { height: 3, borderRadius: 2, backgroundColor: colors.primary },
   progressCancel: { fontWeight: '700' },
   // No topo do teclado: perto do campo da mensagem, para onde a seta aponta

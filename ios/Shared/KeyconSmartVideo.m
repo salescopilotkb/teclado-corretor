@@ -279,7 +279,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 }
 
 + (void)finish:(KeyconVideoRun *)run key:(NSString *)key {
-  NSMutableDictionary<NSString *, NSMutableArray *> *running = [self running];
+  NSMutableDictionary<NSString *, NSMutableArray<KeyconVideoRun *> *> *running = [self running];
   @synchronized(running) {
     [running[key] removeObject:run];
     if (!running[key].count) [running removeObjectForKey:key];
