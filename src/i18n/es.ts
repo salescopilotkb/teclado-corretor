@@ -1901,5 +1901,9 @@ export const ES: Record<string, string> = {
   "O iPhone não conseguiu ler este vídeo.": "El iPhone no pudo leer este video.",
   "Não foi possível preparar o vídeo. Tente de novo.": "No se pudo preparar el video. Inténtalo de nuevo.",
   "Falta espaço no iPhone para preparar o vídeo.": "Falta espacio en el iPhone para preparar el video.",
+  "Envio cancelado.": "Envío cancelado.",
+  "A preparação do vídeo foi interrompida. Tente de novo.": "La preparación del video se interrumpió. Inténtalo de nuevo.",
+  "Este vídeo é pesado demais para o teclado preparar. Abra o app KEYCON e ele deixa o vídeo pronto para enviar.": "Este video es demasiado pesado para que el teclado lo prepare. Abre la app KEYCON y ella deja el video listo para enviar.",
+  "Enviar relatório dos últimos vídeos": "Enviar un informe de los últimos videos",
   "Este navegador grava áudio num formato que não dá para enviar pelo teclado. Grave pelo app KEYCON no celular.": "Este navegador graba audio en un formato que no se puede enviar desde el teclado. Grábalo en la app KEYCON en el celular.",
 };

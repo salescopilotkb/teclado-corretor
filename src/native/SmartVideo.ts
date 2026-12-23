@@ -4,14 +4,15 @@
  * O teclado só consegue pôr um vídeo na conversa pela área de transferência, e com vídeo
  * grande isso falha. O módulo nativo guarda no App Group uma segunda versão (MP4, H.264 +
  * AAC) que cabe no limite; o original do Locker continua como está. Aqui, no APP:
- *   - vídeo recém-enviado: prepara a partir do arquivo que ainda está no iPhone;
- *   - vídeos que já estavam no Locker: aos poucos, só no Wi-Fi e com o app aberto.
+ *   - vídeo sendo enviado: prepara ENQUANTO ele sobe, com o arquivo que já está no iPhone;
+ *   - vídeos que já estavam no Locker: aos poucos, só no Wi-Fi e com o app aberto. O que o
+ *     teclado tentou e não conseguiu (pouca memória) vai primeiro, em qualquer internet.
  * O que não estiver pronto, o próprio teclado prepara na hora do envio.
  *
  * Android e web: sem o módulo, nada acontece.
  */
 import { AppState, NativeModules, Platform } from 'react-native';
-import { showsInKeyboard } from '../files/files';
+import { keyboardView } from '../files/files';
 import { onLockerChange } from '../files/locker';
 import type { LocalMedia, UploadedMedia } from '../services/mediaUpload';
 import { Repo } from '../storage/storage';
@@ -33,25 +34,81 @@ interface PreparedVideo {
   overLimit: boolean;
 }
 
+/** Um passo anotado para os testes: vídeo preparado (no app ou no teclado) ou copiado. */
+export interface VideoReportEntry {
+  at: number;
+  step: 'app' | 'keyboard' | 'copy';
+  source?: VideoFacts;
+  result?: VideoFacts;
+  limitMB?: number;
+  seconds?: number;
+  attempts?: number;
+  /** Menor memória livre do teclado durante a conversão. */
+  minFreeMB?: number;
+  error?: number;
+  mode?: VideoCopyMode;
+  count?: number;
+  size?: number;
+  freeMB?: number;
+  ok?: boolean;
+}
+
+export interface VideoFacts {
+  size: number;
+  duration: number;
+  width?: number;
+  height?: number;
+  fps?: number;
+  videoBitrate?: number;
+  videoCodec?: string;
+  audioCodec?: string;
+}
+
+export interface VideoReport {
+  device: string;
+  system: string;
+  entries: VideoReportEntry[];
+}
+
+type VideoState = 'ready' | 'busy' | 'wanted' | 'missing';
+
 interface SmartVideoNative {
   getConfig(): Promise<SmartVideoConfig>;
   setConfig(limitMB: number, copyMode: VideoCopyMode): Promise<boolean>;
   prepareLocal(uri: string, remoteUrl: string): Promise<PreparedVideo | null>;
-  prepareRemote(remoteUrl: string): Promise<PreparedVideo | null>;
-  isPrepared(remoteUrl: string): Promise<boolean>;
+  adopt(pendingUrl: string, remoteUrl: string): Promise<boolean>;
+  prepareRemote(remoteUrl: string, size: number, anyNetwork: boolean): Promise<PreparedVideo | null>;
+  states(remoteUrls: string[]): Promise<VideoState[]>;
   cacheInfo(): Promise<{ files: number; bytes: number }>;
   clearCache(): Promise<boolean>;
+  getReport(): Promise<VideoReport>;
 }
 
 /** Só no app do iPhone (o teclado usa o módulo direto pelo código nativo). */
 export const SmartVideo: SmartVideoNative | null =
   Platform.OS === 'ios' && !KeyboardBridge.isIosKeyboard ? (NativeModules.KeyconSmartVideo ?? null) : null;
 
-/** O vídeo acabou de subir: deixa a versão do teclado pronta, em segundo plano. */
-export function prepareUploadedVideo(media: LocalMedia, uploaded: UploadedMedia): void {
-  if (!SmartVideo || !uploaded.url || !/^video\//i.test(uploaded.mime || media.mimeType || '')) return;
+let uploads = 0;
+
+/**
+ * Prepara a versão do teclado enquanto o vídeo sobe. O link só existe no fim do envio: até
+ * lá, a versão fica com um endereço provisório; chame a função devolvida com o resultado
+ * (null = o envio falhou ou foi cancelado).
+ */
+export function prepareWhileUploading(media: LocalMedia): (uploaded: UploadedMedia | null) => void {
+  const native = SmartVideo;
+  if (!native || !/^video\//i.test(media.mimeType || '')) return () => {};
+  const pending = `keycon-upload://${Date.now()}-${++uploads}/video`;
   // Falhou: o teclado prepara na hora do envio
-  SmartVideo.prepareLocal(media.uri, uploaded.url).catch(() => {});
+  native.prepareLocal(media.uri, pending).catch(() => {});
+  return uploaded => {
+    const url = uploaded?.url ?? '';
+    native
+      .adopt(pending, url)
+      // Interrompida (a pessoa saiu do app no meio): recomeça com o arquivo, que ainda está no iPhone
+      .then(adopted => (adopted || !url ? null : native.prepareLocal(media.uri, url)))
+      .catch(() => {});
+  };
 }
 
 /** Espera o Locker sossegar antes de começar (vários avisos seguidos viram um). */
@@ -67,7 +124,7 @@ export function startVideoWarmup(): () => void {
   let stopped = false;
   let running = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  /** Não deu para ler ou converter: não baixa de novo nesta abertura do app. */
+  /** Links que não deram para ler ou converter: não baixa de novo nesta abertura do app. */
   const failed = new Set<string>();
 
   const run = async () => {
@@ -76,18 +133,21 @@ export function startVideoWarmup(): () => void {
     try {
       const { limitMB } = await native.getConfig();
       const max = Math.min(WARMUP_MAX_FILES, Math.max(1, Math.floor(WARMUP_BUDGET_MB / limitMB)));
-      const videos = Repo.getFiles()
-        .files.filter(f => f.type === 'video' && !!f.url && showsInKeyboard(f))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, max);
-      for (const video of videos) {
+      const videos = keyboardView(Repo.getFiles())
+        .files.filter(f => f.type === 'video' && !!f.url)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const states = await native.states(videos.map(v => v.url));
+      const wanted = videos.filter((_, i) => states[i] === 'wanted');
+      const missing = videos.filter((_, i) => i < max && states[i] === 'missing');
+      for (const video of [...wanted, ...missing]) {
         if (stopped || AppState.currentState !== 'active') return;
-        if (failed.has(video.id) || (await native.isPrepared(video.url))) continue;
+        if (failed.has(video.url)) continue;
         try {
-          // null = sem Wi-Fi ou sem internet: fica para a próxima vez que o app abrir
-          if (!(await native.prepareRemote(video.url))) return;
+          // null = sem Wi-Fi, sem internet ou o app foi para o segundo plano: tenta outra hora
+          const done = await native.prepareRemote(video.url, video.size ?? 0, wanted.includes(video));
+          if (!done) return;
         } catch {
-          failed.add(video.id);
+          failed.add(video.url);
         }
       }
     } catch {

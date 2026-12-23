@@ -49,6 +49,7 @@ enum MediaPasteboard {
         case noSpace
         case unsupported
         case pasteboard
+        case cancelled
 
         var errorDescription: String? {
             switch self {
@@ -60,6 +61,7 @@ enum MediaPasteboard {
             case .noSpace: return "Falta espaço no iPhone para preparar o vídeo."
             case .unsupported: return "Este formato de arquivo não pode ser colado na conversa."
             case .pasteboard: return "Não foi possível copiar o arquivo. Tente de novo."
+            case .cancelled: return "Envio cancelado."
             }
         }
     }
@@ -78,9 +80,107 @@ enum MediaPasteboard {
         }
     }
 
-    /// Onde ficam os arquivos baixados da última cópia (apagados na cópia seguinte).
-    private static var folder: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("keycon-paste", isDirectory: true)
+    /// Um envio: os downloads dele (para parar) e a pasta dos arquivos baixados.
+    private final class Job {
+        let folder: URL
+        private let lock = NSLock()
+        private var tasks: [URLSessionTask] = []
+        private var stopped = false
+        private var byPerson = false
+
+        init() {
+            folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+
+        /// A pessoa tocou em Cancelar (e não um erro num dos arquivos)
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return byPerson
+        }
+
+        func add(_ task: URLSessionTask) {
+            lock.lock()
+            tasks.append(task)
+            let late = stopped
+            lock.unlock()
+            if late { task.cancel() }
+        }
+
+        func stop(byPerson: Bool) {
+            lock.lock()
+            stopped = true
+            self.byPerson = self.byPerson || byPerson
+            let running = tasks
+            tasks = []
+            lock.unlock()
+            running.forEach { $0.cancel() }
+            KeyconSmartVideo.cancelAll()
+        }
+
+        /// Só os arquivos da última cópia que deu certo ficam no disco (ela pode ainda ser colada).
+        func cleanUp(copied: Bool) {
+            guard copied else {
+                try? FileManager.default.removeItem(at: folder)
+                return
+            }
+            let all = (try? FileManager.default.contentsOfDirectory(at: Job.root, includingPropertiesForKeys: nil)) ?? []
+            for old in all where old.lastPathComponent != folder.lastPathComponent {
+                try? FileManager.default.removeItem(at: old)
+            }
+        }
+
+        private static var root: URL {
+            FileManager.default.temporaryDirectory.appendingPathComponent("keycon-paste", isDirectory: true)
+        }
+    }
+
+    /// O andamento de todos os arquivos juntos (a média), para a porcentagem não ficar pulando.
+    private final class Meter {
+        private let report: Progress?
+        private let lock = NSLock()
+        private var downloads: [Double]
+        private var optimizes: [Double]
+        private var last = ("", -1.0)
+
+        init(count: Int, report: Progress?) {
+            self.report = report
+            downloads = Array(repeating: 0, count: count)
+            optimizes = Array(repeating: 0, count: count)
+        }
+
+        func update(_ index: Int, _ phase: String, _ fraction: Double) {
+            lock.lock()
+            if phase == "download" {
+                downloads[index] = fraction
+            } else {
+                downloads[index] = 1
+                optimizes[index] = fraction
+            }
+            let downloading = downloads.contains { $0 < 1 }
+            let values = downloading ? downloads : optimizes
+            let now = (downloading ? "download" : "optimize", values.reduce(0, +) / Double(values.count))
+            let changed = now.0 != last.0 || abs(now.1 - last.1) >= 0.01
+            if changed { last = now }
+            lock.unlock()
+            if changed { report?(now.0, now.1) }
+        }
+
+        func done(_ index: Int) {
+            lock.lock()
+            downloads[index] = 1
+            optimizes[index] = 1
+            lock.unlock()
+        }
+    }
+
+    /// O envio em andamento (na fila principal).
+    private static var current: Job?
+
+    /// Botão Cancelar: para os downloads e a preparação do vídeo.
+    static func cancel() {
+        current?.stop(byPerson: true)
     }
 
     /// Baixa os arquivos e põe todos na área de transferência (um item por arquivo).
@@ -92,34 +192,45 @@ enum MediaPasteboard {
             completion(.failure(Failure.badUrl))
             return
         }
-        // Os arquivos da cópia anterior podem sair (só a última vale)
-        try? FileManager.default.removeItem(at: folder)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-
+        let job = Job()
+        current = job
+        let meter = Meter(count: parsed.count, report: progress)
         var entries = [Entry?](repeating: nil, count: parsed.count)
         var failure: Error?
         let lock = NSLock()
         let group = DispatchGroup()
-        // Com vários arquivos ao mesmo tempo, a porcentagem de cada um ficaria pulando
-        let report = parsed.count == 1 ? progress : nil
 
         for (index, url) in parsed.enumerated() {
             group.enter()
             let finish: (Result<Entry, Error>) -> Void = { result in
+                var first = false
                 lock.lock()
                 switch result {
                 case .success(let entry): entries[index] = entry
-                case .failure(let error): failure = failure ?? error
+                case .failure(let error):
+                    first = failure == nil
+                    if first { failure = error }
                 }
                 lock.unlock()
+                meter.done(index)
+                // Um falhou: o envio não vai sair, então os outros nem terminam de baixar
+                if first { job.stop(byPerson: false) }
                 group.leave()
             }
-            // Vídeo já preparado (pelo app ou num envio anterior): não baixa nem converte de novo
-            if !original, let ready = KeyconSmartVideo.readyFile(for: url) {
-                finish(.success(videoEntry(ready)))
-                continue
+            let report: Progress = { meter.update(index, $0, $1) }
+            if !original {
+                // Vídeo já preparado (pelo app ou num envio anterior): não baixa nem converte de novo
+                if let ready = KeyconSmartVideo.readyFile(for: url) {
+                    finish(.success(videoEntry(ready)))
+                    continue
+                }
+                // Vídeo já baixado, de uma preparação que o iPhone interrompeu
+                if let source = KeyconSmartVideo.keptSource(for: url) {
+                    prepareVideo(source, url: url, progress: report, completion: finish)
+                    continue
+                }
             }
-            download(url, original: original, progress: report) { result in
+            download(url, job: job, original: original, progress: report) { result in
                 switch result {
                 case .failure(let error):
                     finish(.failure(error))
@@ -130,11 +241,17 @@ enum MediaPasteboard {
         }
 
         group.notify(queue: .main) {
-            if let failure = failure {
-                completion(.failure(failure))
-                return
+            if current === job { current = nil }
+            let result: Result<Void, Error>
+            if job.isCancelled {
+                result = .failure(Failure.cancelled)
+            } else if let failure = failure {
+                result = .failure(failure)
+            } else {
+                result = write(entries.compactMap { $0 })
             }
-            completion(write(entries.compactMap { $0 }))
+            if case .success = result { job.cleanUp(copied: true) } else { job.cleanUp(copied: false) }
+            completion(result)
         }
     }
 
@@ -154,9 +271,11 @@ enum MediaPasteboard {
         let fits = total <= maxInMemoryBytes && (available == 0 || total <= available / 2)
         let mode = KeyconSmartVideo.copyMode()
 
+        let inMemory = mode == "data" || (mode == "auto" && fits)
+
         // Só neste iPhone: sem mandar dezenas de MB para o Mac e o iPad (Área de Transferência
         // Universal), o que atrasava o "Colar"
-        if mode == "data" || (mode == "auto" && fits) {
+        if inMemory {
             var items: [[String: Any]] = []
             for entry in entries {
                 switch entry {
@@ -175,10 +294,12 @@ enum MediaPasteboard {
             board.setItemProviders(entries.map(provider(for:)), localOnly: true, expirationDate: nil)
         }
         // O iPhone guardou mesmo? (sem isso, a pessoa procuraria um "Colar" que não vem)
-        guard board.changeCount != before, board.numberOfItems == entries.count else {
-            return .failure(Failure.pasteboard)
-        }
-        return .success(())
+        let copied = board.changeCount != before && board.numberOfItems == entries.count
+        KeyconSmartVideo.report([
+            "step": "copy", "mode": inMemory ? "data" : "file", "count": entries.count, "size": total,
+            "freeMB": available / 1_048_576, "ok": copied,
+        ])
+        return copied ? .success(()) : .failure(Failure.pasteboard)
     }
 
     /// Entrega o arquivo só quando a pessoa cola, direto do disco.
@@ -207,7 +328,7 @@ enum MediaPasteboard {
     // MARK: - Um arquivo
 
     /// Baixa para o disco (nunca para a memória), com o andamento.
-    private static func download(_ url: URL, original: Bool, progress: Progress?,
+    private static func download(_ url: URL, job: Job, original: Bool, progress: @escaping Progress,
                                  completion: @escaping (Result<(URL, URLResponse?), Error>) -> Void) {
         var request = URLRequest(url: url)
         // Sites e CDNs escolhem o formato pelo Accept: sem ele, mandam WebP/AVIF, que não colam
@@ -227,8 +348,8 @@ enum MediaPasteboard {
                 completion(.failure((error as NSError?)?.code == NSURLErrorCannotWriteToFile ? Failure.noSpace : Failure.download))
                 return
             }
-            // O arquivo baixado some quando esta função termina: fica na pasta do teclado
-            let kept = folder.appendingPathComponent(UUID().uuidString)
+            // O arquivo baixado some quando esta função termina: fica na pasta do envio
+            let kept = job.folder.appendingPathComponent(UUID().uuidString)
             do {
                 try FileManager.default.moveItem(at: location, to: kept)
                 completion(.success((kept, response)))
@@ -249,7 +370,7 @@ enum MediaPasteboard {
                     return
                 }
                 // Não cabe no iPhone: avisa já, em vez de baixar por minutos e falhar no fim
-                let free = (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+                let free = (try? job.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
                     .volumeAvailableCapacityForImportantUsage ?? 0
                 if free > 0, expected + 100 * 1024 * 1024 > free {
                     stopped = .noSpace
@@ -260,14 +381,15 @@ enum MediaPasteboard {
             let fraction = min(1, Double(task.countOfBytesReceived) / Double(expected))
             if fraction - reported >= 0.02 {
                 reported = fraction
-                progress?("download", fraction)
+                progress("download", fraction)
             }
         }
+        job.add(task)
         task.resume()
     }
 
     /// Do arquivo baixado ao que vai para a área de transferência.
-    private static func entry(from file: URL, response: URLResponse?, url: URL, original: Bool, progress: Progress?,
+    private static func entry(from file: URL, response: URLResponse?, url: URL, original: Bool, progress: @escaping Progress,
                               completion: @escaping (Result<Entry, Error>) -> Void) {
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
         guard size > 0, let data = try? Data(contentsOf: file, options: .alwaysMapped) else {
@@ -291,14 +413,7 @@ enum MediaPasteboard {
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
         if type.conforms(to: .movie), !original {
-            KeyconSmartVideo.prepare(file: named, remote: url, consume: true, lowMemory: true,
-                                     progress: { progress?("optimize", $0) }) { ready, _, error in
-                if let ready = ready {
-                    completion(.success(videoEntry(ready)))
-                } else {
-                    completion(.failure(error ?? Failure.unsupported))
-                }
-            }
+            prepareVideo(named, url: url, progress: progress, completion: completion)
             return
         }
         guard Int64(size) <= maxFileBytes else {
@@ -306,6 +421,20 @@ enum MediaPasteboard {
             return
         }
         completion(.success(.file(named, types: names(of: type), bytes: size)))
+    }
+
+    /// Vídeo baixado: vai como está se já serve; senão, ganha a versão otimizada.
+    private static func prepareVideo(_ file: URL, url: URL, progress: @escaping Progress,
+                                     completion: @escaping (Result<Entry, Error>) -> Void) {
+        progress("optimize", 0)
+        KeyconSmartVideo.prepare(file: file, remote: url, consume: true, lowMemory: true,
+                                 progress: { progress("optimize", $0) }) { ready, _, error in
+            if let ready = ready {
+                completion(.success(videoEntry(ready)))
+            } else {
+                completion(.failure(error ?? Failure.unsupported))
+            }
+        }
     }
 
     /// Vídeo pronto (KeyconSmartVideo): o tipo vem da extensão.

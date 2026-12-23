@@ -5,43 +5,78 @@
 # O colar no WhatsApp só dá para conferir num iPhone; aqui é a análise e a conversão.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../../.."
-W="$(mktemp -d)"; mkdir -p "$W/in" "$W/out" "$W/kbd"
-command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1
+W="$(mktemp -d)"; mkdir -p "$W/in" "$W/out" "$W/log"
+since() { printf '%4ds  %s\n' $SECONDS "$*"; }
+
+command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1 &
+clang -fobjc-arc -O1 -Wall -Wno-deprecated-declarations -I "$HERE/stubs" -I "$HERE/stubs-mac" -I "$ROOT/ios/Shared" \
+  "$HERE/main.m" "$ROOT/ios/Shared/KeyconSmartVideo.m" "$ROOT/ios/Shared/KeyconVideoEncoder.m" -o "$W/teste" \
+  -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -framework CoreGraphics || exit 1
+wait
+since "compilado"
+
 ff() { ffmpeg -hide_banner -loglevel error -y "$@" || echo "ffmpeg falhou: ${*: -1}"; }
 src() { echo "testsrc2=size=$1:rate=$2:duration=$3,noise=alls=${4:-30}:allf=t"; }
 tone() { echo "sine=frequency=440:duration=$1:sample_rate=48000"; }
+rate() { echo "-b:v $1 -minrate $1 -maxrate $1 -bufsize $1"; }
 FAST="-c:v libx264 -preset ultrafast -pix_fmt yuv420p"
 cd "$W/in"
 # Nomes com "serve" devem ir como estão; "quebrado" deve ser recusado; o resto, otimizado
 ff -f lavfi -i "$(src 1280x720 30 8 5)" -f lavfi -i "$(tone 8)" $FAST -b:v 3M -maxrate 4M -bufsize 4M -c:a aac 01-serve.mp4 &
-ff -f lavfi -i "$(src 1920x1080 30 30)" -f lavfi -i "$(tone 30)" $FAST -b:v 9M -minrate 9M -maxrate 9M -bufsize 9M -c:a aac 02-33mb.mp4 &
+ff -f lavfi -i "$(src 1920x1080 30 30)" -f lavfi -i "$(tone 30)" $FAST $(rate 9M) -c:a aac 02-33mb.mp4 &
 ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 3M -maxrate 4M -bufsize 4M -c:a libmp3lame 03-audio-mp3.mp4 &
-ff -f lavfi -i "$(src 1920x1080 30 25)" $FAST -b:v 20M -minrate 20M -maxrate 20M -bufsize 20M 04-sem-som-60mb.mp4 &
-wait
+ff -f lavfi -i "$(src 1920x1080 30 25)" $FAST $(rate 20M) 04-sem-som-60mb.mp4 &
+# iPhone 16: duas faixas do mesmo som, a segunda desligada (Áudio Espacial). A primeira é silêncio e
+# a segunda, um apito: se o apito aparecer no resultado, as duas foram juntadas
+ff -f lavfi -i "$(src 1920x1080 30 12)" -f lavfi -i "anullsrc=r=48000:cl=stereo:d=12" -f lavfi -i "$(tone 12)" -map 0:v -map 1:a -map 2:a \
+  $FAST $(rate 24M) -c:a aac -disposition:a:0 default -disposition:a:1 0 09-dois-sons.mov &
+# Só para os casos: MOV que já serve
+ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 2M -c:a aac "$W/serve.mov" &
 # Em pé (gravado deitado, com a marca de rotação) e HDR (HLG de 10 bits), como a câmera do iPhone
-ff -f lavfi -i "testsrc2=size=1920x1080:rate=60:duration=20" -f lavfi -i "$(tone 20)" -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le \
+( ff -f lavfi -i "testsrc2=size=1920x1080:rate=60:duration=12" -f lavfi -i "$(tone 12)" -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le \
   -b:v 40M -x265-params "log-level=error:strict-cbr=1:vbv-maxrate=40000:vbv-bufsize=40000:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" \
-  -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -tag:v hvc1 -c:a aac h.mov &
-ff -f lavfi -i "$(src 1280x720 30 360 20)" -f lavfi -i "$(tone 360)" $FAST -b:v 6M -minrate 6M -maxrate 6M -bufsize 6M -c:a aac 06-6min-250mb.mp4 &
-wait
-ff -display_rotation 90 -i h.mov -c copy -tag:v hvc1 05-em-pe-hdr.mov; rm -f h.mov
-ff -f lavfi -i "$(src 1920x1080 30 120 60)" -f lavfi -i "$(tone 120)" $FAST -b:v 72M -minrate 72M -maxrate 72M -bufsize 72M -c:a aac 07-1gb.mp4
+  -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -tag:v hvc1 -c:a aac "$W/h.mov"
+  ff -display_rotation 90 -i "$W/h.mov" -c copy -tag:v hvc1 05-em-pe-hdr.mov ) &
+# Os longos: um trecho repetido, sem gerar tudo de novo (6 min e 260 MB; 2 min e 1 GB)
+( ff -f lavfi -i "$(src 1280x720 30 60 20)" -f lavfi -i "$(tone 60)" $FAST $(rate 6M) -c:a aac "$W/a.mp4"
+  ff -stream_loop 5 -i "$W/a.mp4" -c copy 06-6min-250mb.mp4 ) &
+( ff -f lavfi -i "$(src 1920x1080 30 20 60)" -f lavfi -i "$(tone 20)" $FAST $(rate 72M) -c:a aac "$W/b.mp4"
+  ff -stream_loop 5 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) &
 head -c 3000000 /dev/urandom > 08-quebrado.mp4
-ls -l "$W/in"
+wait
+since "vídeos criados"; ls -l "$W/in" | awk 'NR > 1 { printf "      %-22s %7.1f MB\n", $9, $5 / 1048576 }'
 
-clang -fobjc-arc -O1 -Wall -Wno-deprecated-declarations -I "$HERE/stubs" -I "$HERE/stubs-mac" -I "$ROOT/ios/Shared" \
-  "$HERE/main.m" "$ROOT/ios/Shared/KeyconSmartVideo.m" -o "$W/teste" \
-  -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -framework CoreGraphics || exit 1
-
+# Cada parte num processo, com as pastas dela, todas ao mesmo tempo
+part() { # nome, argumentos do teste
+  local name="$1"; shift
+  mkdir -p "$W/tmp-$name"
+  TMPDIR="$W/tmp-$name/" "$W/teste" "$@" > "$W/log/$name" 2>&1; echo $? > "$W/log/$name.fim"
+}
+mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/seis" "$W/giga" "$W/l64" "$W/o64"
+ln 0[1-5]* 08* 09* "$W/curtos/"; ln 0[1-5]* "$W/teclado/"; ln 06* "$W/seis/"; ln 07* "$W/giga/"
+ln 04* "$W/l64/04-serve-64.mp4"; ln 07* "$W/l64/"
+part 1-casos casos "$W/in/06-6min-250mb.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" &
+part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
+part 3-app-24MB-6min videos "$W/seis" "$W/out" 24 app &
+part 4-app-24MB-1GB videos "$W/giga" "$W/out" 24 app &
+part 5-teclado-24MB videos "$W/teclado" "$W/o-teclado" 24 teclado &
+part 6-app-64MB videos "$W/l64" "$W/o64" 64 app &
+wait
 FAIL=0
-echo "== APP, limite 24 MB"; "$W/teste" "$W/in" "$W/out" 24 app || FAIL=1
-echo "== TECLADO, limite 24 MB, só os curtos"; mkdir "$W/short"; ln "$W"/in/0[1-5]* "$W/short/"
-"$W/teste" "$W/short" "$W/kbd" 24.0001 teclado || FAIL=1
-echo "== APP, limite 64 MB (o 02 cabe como está)"; mkdir "$W/one" "$W/o64"; ln "$W/in/04-sem-som-60mb.mp4" "$W/one/04-serve-64.mp4"; ln "$W/in/07-1gb.mp4" "$W/one/"
-"$W/teste" "$W/one" "$W/o64" 64 app || FAIL=1
+for log in "$W"/log/?-*; do
+  case "$log" in *.fim) continue;; esac
+  echo "== $(basename "$log")"; cat "$log"
+  [ "$(cat "$log.fim")" = 0 ] || FAIL=1
+done
+since "convertidos"
+
+echo "== iPhone 16: som do resultado (deve ser silêncio)"
+loud="$(ffmpeg -hide_banner -i "$W/out/09-dois-sons.mp4" -af volumedetect -vn -f null - 2>&1 | grep -oE 'max_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')"
+echo "${loud:-?} dB"
+awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
 
 echo "== Por fora (ffprobe): índice no começo do arquivo e a imagem na posição certa"
-for f in "$W"/out/0[2-7]*; do
+for f in "$W"/out/0[2-79]*; do
   n="$(basename "$f")"; o="$(ls "$W"/in/"${n%.*}".*)"
   order="$(ffprobe -v trace "$f" 2>&1 | grep -oE "type:'(moov|mdat)'" | awk '!s[$0]++' | tr '\n' ' ')"
   size="$(ffprobe -v error -select_streams v -show_entries stream=codec_name,profile,width,height,color_transfer -of csv=p=0 "$f")"
@@ -49,6 +84,7 @@ for f in "$W"/out/0[2-7]*; do
   echo "$n | $order | $size | semelhança $ssim"
   case "$order" in "type:'moov'"*) ;; *) echo "    FALHOU: índice no fim"; FAIL=1;; esac
 done
+since "fim"
 rm -rf "$W"
 [ $FAIL = 0 ] && echo "SMART VIDEO: APROVADO" || echo "SMART VIDEO: REPROVADO"
 exit $FAIL
