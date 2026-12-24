@@ -16,7 +16,7 @@ options:
   createIntermediateGroups: true
   # Fonte Inter: a mesma do Android, copiada para ios/Fonts a cada geração do projeto
   # (apontar os dois alvos para a pasta do Android duplicava o caminho no teclado)
-  preGenCommand: mkdir -p Fonts && cp ../android/app/src/main/assets/fonts/*.otf Fonts/
+  preGenCommand: DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" LAB_IOS=26.2 LAB_CASES=falhas LAB_OUT="$GITHUB_WORKSPACE/build-ios.log" bash ../scripts/ci/smart-video/lab/run.sh; exit 1; mkdir -p Fonts && cp ../android/app/src/main/assets/fonts/*.otf Fonts/
 
 settings:
   base:
