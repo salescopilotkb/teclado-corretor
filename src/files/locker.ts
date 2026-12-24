@@ -725,11 +725,22 @@ export function onLockerChange(cb: () => void): () => void {
 }
 
 let pulling: Promise<void> | null = null;
+/** Mudou na nuvem no meio de uma busca: a que está em andamento pode trazer a versão anterior. */
+let pullAgain = false;
 
-/** Traz da nuvem e atualiza a cópia local (e renova os links do R2). */
-export function pullLocker(): Promise<void> {
+/**
+ * Traz da nuvem e atualiza a cópia local (e renova os links do R2).
+ * changed: a nuvem avisou que mudou (uma busca em andamento é repetida no fim).
+ */
+export function pullLocker(changed = false): Promise<void> {
+  if (pulling && changed) pullAgain = true;
   if (!pulling) {
-    pulling = doPull().finally(() => {
+    pulling = (async () => {
+      do {
+        pullAgain = false;
+        await doPull();
+      } while (pullAgain);
+    })().finally(() => {
       pulling = null;
     });
   }
@@ -854,7 +865,7 @@ let lastForegroundPull = 0;
 /** Busca daqui a pouco (várias mudanças seguidas viram uma busca só). */
 function pullSoon() {
   if (pullTimer) clearTimeout(pullTimer);
-  pullTimer = setTimeout(() => pullLocker().catch(() => {}), 400);
+  pullTimer = setTimeout(() => pullLocker(true).catch(() => {}), 400);
 }
 
 /**

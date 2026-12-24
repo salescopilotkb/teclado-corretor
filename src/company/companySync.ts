@@ -53,23 +53,44 @@ function save(folders: ProductFolder[], etag: string | null) {
 }
 
 let pulling: Promise<void> | null = null;
+/** A empresa avisou no meio de uma busca: a que está em andamento pode trazer a versão anterior. */
+let again = false;
+/** Última busca que deu certo (sem internet não conta: tenta de novo logo). */
 let lastPull = 0;
+/** Pedido dentro do intervalo mínimo: em vez de se perder, roda quando ele acabar. */
+let later: ReturnType<typeof setTimeout> | null = null;
 
 /** Traz os produtos da empresa (force: logo depois do aviso dela, sem esperar o intervalo). */
 export function pullCompanyProducts(force = false): Promise<void> {
   if (DEMO_MODE) return Promise.resolve();
-  if (pulling) return pulling;
-  if (!force && Date.now() - lastPull < MIN_GAP_MS) return Promise.resolve();
-  pulling = doPull()
-    .catch(() => {})
-    .finally(() => {
-      pulling = null;
-    });
+  if (pulling) {
+    if (force) again = true;
+    return pulling;
+  }
+  const wait = lastPull + MIN_GAP_MS - Date.now();
+  if (!force && wait > 0) {
+    if (isDependent()) {
+      later ??= setTimeout(() => {
+        later = null;
+        pullCompanyProducts();
+      }, wait);
+    }
+    return Promise.resolve();
+  }
+  if (later) clearTimeout(later);
+  later = null;
+  pulling = (async () => {
+    do {
+      again = false;
+      await doPull().catch(() => {});
+    } while (again);
+  })().finally(() => {
+    pulling = null;
+  });
   return pulling;
 }
 
 async function doPull(): Promise<void> {
-  lastPull = Date.now();
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
   if (!isDependent()) {
@@ -81,7 +102,9 @@ async function doPull(): Promise<void> {
     body: { action: 'company', ...(etag ? { etag } : {}) },
   });
   // Sem internet ou função antiga: fica o que estava
-  if (error || !reply || reply.unchanged) return;
+  if (error || !reply) return;
+  lastPull = Date.now();
+  if (reply.unchanged) return;
   // Empresa com a assinatura parada: fica o que estava (volta quando ela renovar)
   if (!reply.company) return;
   const folders = (Array.isArray(reply.folders) ? reply.folders : []).filter(isFolder).map(({ fromCompany: _f, ...f }) => f);
@@ -115,7 +138,7 @@ async function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'company_sync', filter: `company_id=eq.${company}` }, payload => {
       const row = (payload.new ?? {}) as { locker_at?: string; products_at?: string };
       if (row.products_at !== seen.products_at) pullCompanyProducts(true);
-      if (row.locker_at !== seen.locker_at) pullLocker().catch(() => {});
+      if (row.locker_at !== seen.locker_at) pullLocker(true).catch(() => {});
       seen = { locker_at: row.locker_at, products_at: row.products_at };
     })
     // Conectou (ou voltou a conectar): busca o que pode ter mudado enquanto estava fora
@@ -162,6 +185,8 @@ export function startCompanySync(): () => void {
     offPlan = null;
     if (timer) clearInterval(timer);
     timer = null;
+    if (later) clearTimeout(later);
+    later = null;
     stopChannel();
   };
 }
