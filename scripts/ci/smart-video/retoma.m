@@ -49,11 +49,16 @@ int main(int argc, char **argv) {
     };
     printf("pasta: %s\n1. baixa por 4 s e para\n", NSTemporaryDirectory().UTF8String);
     NSURLSessionDownloadTask *t = [s downloadTaskWithURL:url completionHandler:acaba];
-    [t resume]; sleep(4);
+    [t resume];
+    // O primeiro pedido desta máquina demora: espera chegar 1 MB
+    int seg = 0;
+    while (t.countOfBytesReceived < 1000000 && seg++ < 60) sleep(1);
+    printf("   (%d s)\n", seg);
     printf("   recebidos %lld de %lld, pedaços: %s\n", t.countOfBytesReceived, t.countOfBytesExpectedToReceive, pedacos().UTF8String);
     NSData *r1 = para(t); usleep(300000);
     printf("   dados: %s (posição %lld), pedaços: %s\n", r1 ? "sim" : "NÃO", posicao(r1), pedacos().UTF8String);
 
+    if (!r1) return 1;
     NSData *r = r1;
     for (NSNumber *ms in @[ @0, @20, @300 ]) {
       printf("2. retoma e para %d ms depois\n", ms.intValue);
