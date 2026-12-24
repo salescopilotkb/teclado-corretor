@@ -119,9 +119,11 @@ export function startVideoWarmup(): () => void {
   let downloaded = 0;
   /** Não deram certo agora (sem espaço, link que não abre): tenta de novo na próxima volta ao app. */
   const skipped = new Set<string>();
+  /** O aviso final já apareceu numa volta ao app. */
+  let shownAgain = false;
   const inFront = () => !stopped && AppState.currentState === 'active';
 
-  const videosInKeyboard = () => keyboardView(Repo.getFiles()).files.filter(f => f.type === 'video' && !!f.url);
+  const inKeyboard = (...types: Array<SavedFile['type']>) => keyboardView(Repo.getFiles()).files.filter(f => types.includes(f.type) && !!f.url);
 
   const withStates = async (videos: SavedFile[]): Promise<Array<{ video: SavedFile; state: VideoState }>> => {
     const states = await native.states(videos.map(v => v.url));
@@ -162,7 +164,8 @@ export function startVideoWarmup(): () => void {
     let release = () => {};
     try {
       while (inFront()) {
-        const next = (await withStates(videosInKeyboard())).find(v => v.state === 'wanted');
+        // O teclado reconhece o vídeo pelo conteúdo: no Locker, ele pode estar sem o tipo (other)
+        const next = (await withStates(inKeyboard('video', 'other'))).find(v => v.state === 'wanted');
         // Saiu da conta no meio: nem baixa, e o nome do vídeo não aparece para a próxima
         if (stopped) break;
         if (!next) {
@@ -188,6 +191,7 @@ export function startVideoWarmup(): () => void {
           retry = setTimeout(prepareAsked, result.state === 'offline' ? OFFLINE_RETRY_MS : PAUSED_RETRY_MS);
           break;
         }
+        shownAgain = false;
         publish({ title, state: result.state, phase: 'optimize', progress: 1, reason: result.reason });
       }
     } catch {
@@ -211,7 +215,7 @@ export function startVideoWarmup(): () => void {
       const { limitMB } = await native.getConfig();
       const tried = triedVideos();
       const stops = (v: SavedFile) => tried[videoKey(v.url)]?.stops ?? 0;
-      const queue = (await withStates(pickForRoom(videosInKeyboard(), limitMB * MB)))
+      const queue = (await withStates(pickForRoom(inKeyboard('video'), limitMB * MB)))
         .filter(({ video }) => !tried[videoKey(video.url)]?.failed && stops(video) < MAX_STOPS)
         // O sort não troca a ordem de iguais: primeiro os que pararam menos vezes
         .sort((a, b) => stops(a.video) - stops(b.video));
@@ -252,8 +256,11 @@ export function startVideoWarmup(): () => void {
   const appState = AppState.addEventListener('change', state => {
     if (state !== 'active') return;
     skipped.clear();
-    // Já viu o aviso da outra vez
-    if (prep?.state === 'ready' || prep?.state === 'failed') publish(null);
+    // O aviso final sai na segunda volta: na primeira, a tela pode ter apagado antes de a pessoa ver
+    if (prep?.state === 'ready' || prep?.state === 'failed') {
+      if (shownAgain) publish(null);
+      shownAgain = true;
+    }
     wake();
   });
   return () => {
