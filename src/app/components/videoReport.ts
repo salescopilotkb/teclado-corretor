@@ -5,7 +5,7 @@
  * Só números: nada do nome nem do conteúdo dos vídeos.
  */
 import { BUILD_INFO } from '../../config/buildInfo';
-import type { SmartVideoConfig, VideoFacts, VideoReport, VideoReportEntry } from '../../native/SmartVideo';
+import type { SmartVideoConfig, VideoFacts, VideoReport, VideoReportEntry, VideoReportWay } from '../../native/SmartVideo';
 import type { KeyboardPerf } from '../../types';
 
 const MB = 1024 * 1024;
@@ -19,7 +19,7 @@ const ERRORS: Record<number, string> = {
   1: 'falhou',
   2: 'o iPhone não leu',
   3: 'sem espaço',
-  4: 'interrompido (saiu do app)',
+  4: 'o iPhone parou',
   5: 'sem memória no teclado',
   6: 'cancelado',
 };
@@ -28,6 +28,20 @@ function facts(v: VideoFacts): string {
   const codecs = [v.videoCodec, v.audioCodec?.trim()].filter(Boolean).join('/');
   return `${mb(v.size)}, ${v.width ?? '?'}x${v.height ?? '?'}, ${Math.round(v.fps ?? 0)} fps, ${num((v.videoBitrate ?? 0) / 1e6)} Mbps, ${codecs}, ${Math.round(v.duration)} s`;
 }
+
+/** De que forma foi, quanto levou e quanta memória sobrou ao teclado. */
+function how(w: VideoReportWay): string {
+  return [
+    ...(w.way ? [w.way] : []),
+    `${num(w.seconds ?? 0)} s`,
+    ...((w.attempts ?? 1) > 1 ? [`${w.attempts} tentativas`] : []),
+    ...(w.freeMB !== undefined ? [`memória livre ${w.freeMB} MB`] : []),
+    ...(w.minFreeMB !== undefined ? [`a menor ${w.minFreeMB} MB`] : []),
+    ...(w.maxDropMB ? [`maior queda ${w.maxDropMB} MB`] : []),
+  ].join(', ');
+}
+
+const why = (w: VideoReportWay) => `${ERRORS[w.error ?? 0] ?? w.error}${w.cause ? ` [${w.cause}]` : ''}`;
 
 function line(e: VideoReportEntry): string {
   const d = new Date(e.at);
@@ -39,19 +53,14 @@ function line(e: VideoReportEntry): string {
   if (e.step === 'served') {
     return `${when} o iPhone pegou o arquivo (${mb(e.size ?? 0)}) ${num(e.seconds ?? 0)} s depois da cópia${e.ok ? '' : ': ELE JÁ NÃO EXISTIA'}`;
   }
-  if (e.step === 'refused') return `${when} o iPhone NÃO DEIXOU o teclado converter: ficou para o app`;
-  if (e.step === 'closed') return `${when} o iPhone FECHOU O TECLADO no meio do preparo${e.side ? ` (${e.side}p)` : ''}`;
-  const extra = [
-    `${num(e.seconds ?? 0)} s`,
-    ...((e.attempts ?? 1) > 1 ? [`${e.attempts} tentativas`] : []),
-    ...(e.minFreeMB !== undefined ? [`menor memória livre ${e.minFreeMB} MB`] : []),
-    ...(e.maxDropMB ? [`maior queda ${e.maxDropMB} MB`] : []),
-    `limite ${e.limitMB ?? 0} MB`,
-  ].join(', ');
+  if (e.step === 'refused') return `${when} o iPhone NÃO DEIXOU o teclado converter (versão 1.0.169)`;
+  if (e.step === 'closed') return `${when} o iPhone FECHOU O TECLADO no meio do preparo${e.way ? ` (${e.way})` : ''}`;
   return [
-    `${when} preparou no ${e.step === 'keyboard' ? 'teclado' : 'app'} (${extra})`,
+    `${when} preparou no ${e.step === 'keyboard' ? 'teclado' : 'app'} (${how(e)}, limite ${e.limitMB ?? 0} MB)`,
     ...(e.source ? [`  de: ${facts(e.source)}`] : []),
-    e.error ? `  ERRO: ${ERRORS[e.error] ?? e.error}${e.cause ? ` [${e.cause}]` : ''}` : e.result ? `  para: ${facts(e.result)}` : '',
+    ...(e.skipped ? [`  PULOU as ${e.skipped} primeiras formas: já tinham falhado`] : []),
+    ...(e.failures ?? []).map(f => `  NÃO DEU: ${how(f)}: ${why(f)}`),
+    e.error ? `  ERRO: ${why(e)}` : e.original ? '  FOI O ORIGINAL' : e.result ? `  para: ${facts(e.result)}` : '',
   ]
     .filter(Boolean)
     .join('\n');
