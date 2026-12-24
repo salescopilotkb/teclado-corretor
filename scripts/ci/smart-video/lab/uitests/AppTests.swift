@@ -28,7 +28,11 @@ final class AppTests: XCTestCase {
             host.textViews["campo"].press(forDuration: 1.1)
             for query in [host.menuItems, host.buttons, host.staticTexts] {
                 let paste = query["Paste"].firstMatch
-                if paste.waitForExistence(timeout: 2) { paste.tap(); return true }
+                // Pelo meio do botão: pelo elemento, o menu às vezes responde que não está visível
+                if paste.waitForExistence(timeout: 2) {
+                    paste.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    return true
+                }
             }
         }
         return false

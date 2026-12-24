@@ -99,23 +99,35 @@ xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShow
 xcrun simctl privacy "$UDID" grant photos com.keycon.lab
 sqlite3 "$DATA/Library/TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) \
   VALUES ('kTCCServiceKeyboardNetwork', '$KEYBOARD', 0, 2, 2, 1, 0);" || sqlite3 "$DATA/Library/TCC/TCC.db" ".schema access"
-xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; limite 240 xcrun simctl bootstatus "$UDID" -b > /dev/null
+# Reiniciar só a tela inicial basta para o teclado novo valer (reiniciar tudo leva uns 6 min na CI)
+xcrun simctl spawn "$UDID" launchctl stop com.apple.SpringBoard; sleep 20
 since "teclado ligado"
 wait $V
 python3 -m http.server 8099 --bind 127.0.0.1 --directory "$W/www" > "$OUT/servidor.log" 2>&1 & WEB=$!
 
 # Uma foto da tela a cada 10 s, para ver depois
 ( n=0; while true; do sleep 10; n=$((n + 1)); xcrun simctl io "$UDID" screenshot "$OUT/tela-$(printf %03d $n).png" >/dev/null 2>&1; done ) & SHOTS=$!
-limite 1500 xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
-  -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
-since "teste terminado ($?)"
-kill $SHOTS $WEB 2>/dev/null
-xcrun simctl spawn "$UDID" log show --last 25m --style compact --predicate 'process == "'$PROCESS'" AND (messageType == error OR eventMessage CONTAINS "Keycon")' > "$OUT/teclado.log" 2>/dev/null
+testa() {
+  limite 1500 xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
+    -collect-test-diagnostics never -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
+  since "teste terminado ($?)"
+}
+testa
+if grep -qE "LAB\|O TECLADO.*NÃO ABRIU" "$OUT/teste.log"; then
+  echo "O teclado não abriu: reinicia o simulador inteiro e tenta de novo"
+  xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; limite 420 xcrun simctl bootstatus "$UDID" -b > /dev/null
+  cp "$OUT/teste.log" "$OUT/teste-1.log"; testa
+fi
+kill $SHOTS $WEB 2>/dev/null; wait $SHOTS $WEB 2>/dev/null
+# Tudo sobre o processo do teclado, para saber por que ele fechou (o sistema registra o motivo)
+xcrun simctl spawn "$UDID" log show --last 25m --style compact --info \
+  --predicate 'process == "'$PROCESS'" OR eventMessage CONTAINS "'$KEYBOARD'" OR eventMessage CONTAINS "'$PROCESS'"' 2>/dev/null | cut -c1-400 | tail -8000 > "$OUT/teclado.log"
+find ~/Library/Logs/DiagnosticReports -newer "$W/udid" -type f 2>/dev/null | while read -r f; do echo "      falha registrada: $(basename "$f")"; cp "$f" "$OUT/"; done
 cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "$OUT/" 2>/dev/null
-cp ~/Library/Logs/DiagnosticReports/{LabKeyboard,Corretor}* "$OUT/" 2>/dev/null
 
 echo "== Arquivos (sha)"; cat "$OUT/arquivos.txt"
 echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
+echo "== O teclado fechou?"; grep -iE "exited|terminat|killed|crash|jetsam|watchdog|exit reason" "$OUT/teclado.log" | cut -c1-330 | head -25
 grep -E "error:|XCTAssert|failed" "$OUT/teste.log" | sort -u | head -20
 grep -q "LAB|fim" "$OUT/teste.log" && echo "LAB: TERMINADO" || { echo "LAB: NÃO TERMINOU"; tail -40 "$OUT/teste.log"; }
 xcrun simctl delete "$UDID"; rm -rf "$W"

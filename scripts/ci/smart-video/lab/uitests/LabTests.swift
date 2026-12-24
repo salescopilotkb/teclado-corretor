@@ -44,8 +44,9 @@ final class LabTests: XCTestCase {
             field.press(forDuration: 1.1)
             for query in [app.menuItems, app.buttons, app.staticTexts] {
                 let item = query["Paste"].firstMatch
+                // Pelo meio do botão: pelo elemento, o menu às vezes responde que não está visível
                 if item.waitForExistence(timeout: 2) {
-                    item.tap()
+                    item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                     return true
                 }
             }
