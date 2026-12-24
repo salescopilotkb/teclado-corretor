@@ -37,6 +37,8 @@ enum Lab {
         // Vários de uma vez, foto e áudio
         list.append(LabCase(id: "tres-juntos", files: ["5.mp4", "10.mp4", "foto.jpg"]))
         list.append(LabCase(id: "audio", files: ["som.m4a"]))
+        // Mais arquivos que as conexões do iPhone (4), com os primeiros demorando mais de um minuto
+        list.append(LabCase(id: "fila", files: ["arrasta/5.mp4", "arrasta/10.mp4", "arrasta/15.mp4", "arrasta/20.mp4", "foto.jpg", "som.m4a", "30.mp4"], timeout: 200))
         // Internet ruim (servidor.py): a conexão cai na metade; o servidor não responde
         list.append(LabCase(id: "conexao-cai", files: ["cai/20.mp4"], timeout: 120))
         list.append(LabCase(id: "sem-resposta", files: ["mudo/5.mp4"], paste: false, timeout: 120))

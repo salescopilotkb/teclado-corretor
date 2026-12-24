@@ -103,7 +103,9 @@ python3 "$HERE/servidor.py" "$W/www" 8099 > "$OUT/servidor.log" 2>&1 & WEB=$!
 # Uma foto da tela a cada 10 s, para ver depois
 ( n=0; while true; do sleep 10; n=$((n + 1)); xcrun simctl io "$UDID" screenshot "$OUT/tela-$(printf %03d $n).png" >/dev/null 2>&1; done ) & SHOTS=$!
 testa() {
-  limite 2100 xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
+  # O trabalho da CI acaba aos 60 min e leva o resultado junto: termina antes
+  local resta=$((3200 - SECONDS))
+  limite $((resta < 2100 ? resta : 2100)) xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
     -collect-test-diagnostics never -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
   since "teste terminado ($?)"
 }
