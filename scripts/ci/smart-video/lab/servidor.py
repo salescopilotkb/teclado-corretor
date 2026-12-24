@@ -1,7 +1,7 @@
 """Servidor do laboratório, com os problemas de uma internet de verdade.
 
 /arquivo        normal, e continua do meio quando pedem (Range), como a nuvem do KEYCON
-/lento/arquivo  leva uns 24 s
+/lento/arquivo  leva uns 24 s (a foto do produto, 2 min: o robô às vezes para 40 s)
 /arrasta/arquivo  leva uns 70 s
 /cai/arquivo    a conexão cai na metade, só na primeira vez
 /caindo/arquivo  a conexão cai toda vez, com um décimo do arquivo por vez
@@ -82,7 +82,7 @@ class Pedido(http.server.SimpleHTTPRequestHandler):
                     return
                 posicao += len(dados)
                 if modo in DEMORA:
-                    time.sleep(DEMORA[modo] / partes)
+                    time.sleep((120 if nome == 'foto.jpg' else DEMORA[modo]) / partes)
         if fim < pediu:
             self.log_message('"%s" derrubado em %d de %d', self.path, posicao, total)
             self.close_connection = True

@@ -29,7 +29,7 @@ if (!Repo.isLoggedIn()) {
       // Leva uns 70 s para baixar: o app sai da frente e é fechado no meio
       video('devagar', 'arrasta/30.mp4', 30, 5)],
   });
-  // A foto leva uns 24 s: o texto do produto tem de entrar antes
+  // A foto leva uns 2 min (servidor.py): o texto do produto tem de entrar antes
   Repo.setFolders([{ id: 'pasta1', name: 'Pasta', products: [{ id: 'p1', title: 'Produto azul', price: 10, shortDescription: 'Leve', datasheetUrl: '',
     videos: [], photos: [{ id: 'f1', type: 'photo', url: 'http://127.0.0.1:8099/lento/foto.jpg', title: 'foto' }] }] }]);
 }

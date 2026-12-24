@@ -66,7 +66,8 @@ final class AppTests: XCTestCase {
         let field = host.textViews["campo"]
         for round in 0..<4 {
             if round > 0 { host.buttons["fechar"].tap(); sleep(1) }
-            field.tap()
+            // Pela ponta de baixo: no meio, o cursor cairia dentro do texto que já está ali
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.95)).tap()
             if item("system-btn-files").waitForExistence(timeout: 25) { return true }
             for name in ["Next keyboard", "Next Keyboard"] where host.buttons[name].exists {
                 host.buttons[name].tap()
@@ -197,7 +198,7 @@ final class AppTests: XCTestCase {
         cancel("fechou e abriu")
         guard useProduct() else { return }
         sleep(3)
-        guard close(30) else { return }
+        guard close(120) else { return }
         say("produto|na volta: cartão \(item("paste-hint").waitForExistence(timeout: 20) ? "apareceu" : "NÃO APARECEU"), \(field())")
         if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
         guard useProduct() else { return }
@@ -205,7 +206,7 @@ final class AppTests: XCTestCase {
         say("produto|tocou de novo: \(field())")
         cancel("tocou de novo")
         guard useProduct() else { return }
-        say("produto|mais uma vez: cartão \(item("paste-hint").waitForExistence(timeout: 60) ? "apareceu" : "NÃO APARECEU"), \(field())")
+        say("produto|mais uma vez: cartão \(item("paste-hint").waitForExistence(timeout: 150) ? "apareceu" : "NÃO APARECEU"), \(field())")
         guard paste() else { say("produto|SEM O COLAR"); return }
         pastes += 1
         say("produto|\(waitState("colado #\(pastes)", 60) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")
