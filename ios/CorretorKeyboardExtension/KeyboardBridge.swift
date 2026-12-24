@@ -10,7 +10,7 @@ import UIKit
  * Diferenças do iPhone (regras da Apple para teclados):
  *   • Fotos, vídeos e áudios não entram direto na conversa: commitImage,
  *     shareMedia e shareWithCaption COPIAM o arquivo e respondem "copied"
- *     ("copied-large" se passou do tamanho seguro para colar); o JS pede para
+ *     ("copied-large" se é grande e demora a aparecer); o JS pede para
  *     a pessoa tocar e segurar no campo e escolher Colar. O texto da ficha do
  *     produto (shareWithCaption) entra no campo na hora do toque.
  *   • Não há galeria, câmera nem microfone (pickMedia e requestMicPermission
@@ -226,32 +226,27 @@ final class KeyboardBridge: RCTEventEmitter {
             MediaPasteboard.copy(urls, original: original, progress: progress) { result in
                 switch result {
                 case .success(let large):
-                    // "copied-large": passou do tamanho seguro, e o Colar pode não aparecer
+                    // "copied-large": passou do tamanho que o teclado procura mandar, e demora mais para aparecer
                     resolve(large ? "copied-large" : "copied")
                 case .failure(let failure):
-                    if (failure.reason as? MediaPasteboard.Failure) == .cancelled { removeCaption?() }
+                    let cancelled = (failure.reason as? MediaPasteboard.Failure) == .cancelled
+                    if cancelled { removeCaption?() }
                     let reason = failure.reason as NSError
                     // Com vários arquivos, o JS diz qual deles falhou
                     let info: [String: Any] = failure.index.map { ["file": $0 + 1] } ?? [:]
-                    reject(KeyboardBridge.code(of: failure.reason), reason.localizedDescription,
+                    reject(cancelled ? "E_CANCELLED" : "E_COPY", reason.localizedDescription,
                            NSError(domain: reason.domain, code: reason.code, userInfo: info))
                 }
             }
         }
     }
 
-    /// E_CANCELLED = a pessoa cancelou; E_MEMORY = vídeo pesado demais para o teclado (o app prepara).
-    private static func code(of error: Error) -> String {
-        if (error as? MediaPasteboard.Failure) == .cancelled { return "E_CANCELLED" }
-        return KeyconVideoIsError(error, .memory) ? "E_MEMORY" : "E_COPY"
-    }
-
-    /// O iPhone fechou o teclado no meio de um envio? "again" e "memory" (preparava um vídeo, ver
-    /// KeyconSmartVideo.h), "stopped" (baixava ou copiava) ou null.
+    /// O iPhone fechou o teclado no meio de um envio? "again" (preparava um vídeo, e é só tocar nele de
+    /// novo), "stopped" (baixava ou copiava) ou null.
     @objc func takeUnfinishedVideo(_ resolve: @escaping RCTPromiseResolveBlock,
                                    rejecter reject: @escaping RCTPromiseRejectBlock) {
         let stopped = MediaPasteboard.takeStopped()
-        resolve(KeyconSmartVideo.takeUnfinished() ?? (stopped ? "stopped" : nil))
+        resolve(KeyconSmartVideo.takeUnfinished() ? "again" : stopped ? "stopped" : nil)
     }
 
     /// Botão Cancelar, enquanto baixa e prepara o arquivo.
