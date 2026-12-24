@@ -73,13 +73,18 @@ int main(int argc, char **argv) {
     confere(tinha && ![pedacos() containsObject:deB], @"B, cancelado, saiu do disco");
     confere([pedacos() containsObject:deA], @"A continua lá");
 
-    // Um pedaço esquecido ontem; e o de A, parado há 3 minutos, que alguém ainda vai continuar
+    // Um pedaço esquecido há 3 minutos; e o de A, sem dados novos desde ontem, que alguém ainda vai continuar
     [[NSMutableData dataWithLength:1000] writeToFile:temp(@"CFNetworkDownload_velho.tmp") atomically:YES];
-    envelhece(@"CFNetworkDownload_velho.tmp", 25 * 60 * 60);
-    envelhece(deA, 3 * 60);
+    envelhece(@"CFNetworkDownload_velho.tmp", 3 * 60);
+    envelhece(deA, 25 * 60 * 60);
+    // Uma parte que não dá para ler: na dúvida, não apaga nada
+    [KeyconSmartVideo keepPart:[@"lixo" dataUsingEncoding:NSUTF8StringEncoding] forURL:b];
     [KeyconSmartVideo dropLooseParts];
-    confere(![pedacos() containsObject:@"CFNetworkDownload_velho.tmp"], @"o esquecido ontem saiu");
-    confere([pedacos() containsObject:deA], @"A, esperando para continuar, ficou");
+    confere([pedacos() containsObject:@"CFNetworkDownload_velho.tmp"], @"com uma parte ilegível, não apagou nada");
+    [KeyconSmartVideo takePartForURL:b];
+    [KeyconSmartVideo dropLooseParts];
+    confere(![pedacos() containsObject:@"CFNetworkDownload_velho.tmp"], @"o esquecido saiu, mesmo com A esperando");
+    confere([pedacos() containsObject:deA], @"A, parado desde ontem mas esperando para continuar, ficou");
 
     long long parou = tamanho(deA);
     NSData *parte = [KeyconSmartVideo takePartForURL:a];
