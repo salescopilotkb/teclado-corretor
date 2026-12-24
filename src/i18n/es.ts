@@ -1918,7 +1918,7 @@ export const ES: Record<string, string> = {
   "Enviar relatório dos últimos vídeos": "Enviar un informe de los últimos videos",
   "Este navegador grava áudio num formato que não dá para enviar pelo teclado. Grave pelo app KEYCON no celular.": "Este navegador graba audio en un formato que no se puede enviar desde el teclado. Grábalo en la app KEYCON en el celular.",
   "Preparando o que você escolheu. Um vídeo grande pode levar alguns minutos.": "Preparando lo que elegiste. Un video grande puede tardar unos minutos.",
-  "Toque no WhatsApp e escolha a conversa": "Toca WhatsApp y elige la conversación",
+  "Escolha a pessoa ou toque no WhatsApp": "Elige a la persona o toca WhatsApp",
   "Este arquivo não é um áudio que dá para enviar na conversa.": "Este archivo no es un audio que se pueda enviar en la conversación.",
   "Não foi possível abrir o compartilhamento.": "No se pudo abrir el menú de compartir.",
   "Áudio {when}": "Audio {when}",

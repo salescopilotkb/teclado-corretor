@@ -713,8 +713,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
   /**
    * Áudio, vídeo e várias fotos: baixa e abre o compartilhamento do Android
-   * (direto no app em foco, quando possível); no iPhone, copia para colar. Se não der,
-   * avisa o motivo: nunca manda um link no lugar do arquivo.
+   * (direto no app em foco, quando possível); no iPhone, copia para colar (vários vídeos vão
+   * juntos pelo compartilhamento). Se não der, avisa o motivo: nunca manda um link no lugar do arquivo.
    */
   const shareMedia = useCallback(
     async (urls: string[], kind?: MediaKind, names: string[] = []) => {
@@ -725,14 +725,21 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       sending.current = true;
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
-        const { shareAudio } = KeyboardBridge;
+        const { shareAudio, shareTogether } = KeyboardBridge;
         if (kind === 'audio' && shareAudio) {
           // iPhone: abre o compartilhamento por cima do teclado, e o áudio chega como áudio
           await withProgress(() => shareAudio(urls, names));
-          showToast(t('Toque no WhatsApp e escolha a conversa'), 2500);
+          showToast(t('Escolha a pessoa ou toque no WhatsApp'), 2500);
           return;
         }
-        const result = await withProgress(() => KeyboardBridge.shareMedia(urls));
+        const result = await withProgress(() =>
+          shareTogether && urls.length > 1 ? shareTogether(urls, names) : KeyboardBridge.shareMedia(urls),
+        );
+        if (result === 'opened') {
+          // iPhone, vários vídeos: vão todos juntos, pelo compartilhamento por cima do teclado
+          showToast(t('Escolha a pessoa ou toque no WhatsApp'), 2500);
+          return;
+        }
         if (isCopied(result)) {
           showPasteHint(
             result,

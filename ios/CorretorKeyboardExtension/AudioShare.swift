@@ -2,7 +2,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 /**
- * AudioShare — o áudio sai do teclado como ÁUDIO, encaminhado.
+ * AudioShare — o áudio sai do teclado como ÁUDIO, encaminhado. A mesma folha manda
+ * vários vídeos de uma vez (`open`).
  * ---------------------------------------------------------------------------
  * O WhatsApp não cola nenhum formato de som. Então o teclado baixa o arquivo e abre, por
  * cima dele mesmo, o compartilhamento do iPhone: a pessoa toca no WhatsApp (ou no contato
@@ -107,10 +108,7 @@ enum AudioShare {
             throw MediaPasteboard.Failure.notAudio
         }
         let folder = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.newlines).union(.controlCharacters)
-        let clean = String(name.components(separatedBy: bad).joined(separator: " ")
-            .trimmingCharacters(in: CharacterSet(charactersIn: ". ")).prefix(60))
-        let target = folder.appendingPathComponent(clean.isEmpty ? "Audio" : clean)
+        let target = folder.appendingPathComponent(MediaPasteboard.fileName(name, or: "Audio"))
             .appendingPathExtension(type.preferredFilenameExtension ?? "m4a")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -122,9 +120,21 @@ enum AudioShare {
     }
 
     private static func present(_ files: [URL], _ job: Job) {
+        open(files) { job.finish($0) }
+    }
+
+    /// Abre a folha com arquivos já prontos: os áudios, ou vários vídeos de uma vez
+    /// (MediaPasteboard.Together). `done` responde uma vez só; nil = a folha abriu.
+    static func open(_ files: [URL], _ done: @escaping (Error?) -> Void) {
+        var answered = false
+        let answer: (Error?) -> Void = { error in
+            guard !answered else { return }
+            answered = true
+            done(error)
+        }
         // O teclado pode ter fechado (ou reaberto) enquanto baixava
         guard let vc = KeyboardViewController.shared, vc.viewIfLoaded?.window != nil, vc.presentedViewController == nil else {
-            job.finish(MediaPasteboard.Failure.cancelled)
+            answer(MediaPasteboard.Failure.cancelled)
             return
         }
         let controller = UIActivityViewController(activityItems: files, applicationActivities: nil)
@@ -138,13 +148,13 @@ enum AudioShare {
         }
         sheet = controller
         vc.refreshHeight()
-        vc.present(controller, animated: true) { job.finish(nil) }
+        vc.present(controller, animated: true) { answer(nil) }
         // O iPhone não abriu a folha: a pessoa vê o motivo e o próximo envio não fica preso
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak vc] in
-            guard !job.finished else { return }
+            guard !answered else { return }
             close()
             vc?.refreshHeight()
-            job.finish(MediaPasteboard.Failure.share)
+            answer(MediaPasteboard.Failure.share)
         }
     }
 }

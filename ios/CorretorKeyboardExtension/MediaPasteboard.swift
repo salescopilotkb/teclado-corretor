@@ -115,6 +115,15 @@ enum MediaPasteboard {
         let index: Int?
     }
 
+    /// Vários arquivos com vídeo, áudio ou documento: o WhatsApp cola várias fotos, mas só o primeiro
+    /// vídeo, e os outros se perdiam sem aviso. Eles vão todos juntos pelo compartilhamento do iPhone.
+    struct Together {
+        /// O nome de cada arquivo, na ordem dos links
+        let names: [String]
+        /// Abre a folha com os arquivos prontos; responde nil quando ela abriu
+        let open: (_ files: [URL], _ done: @escaping (Error?) -> Void) -> Void
+    }
+
     /// O que vai para a área de transferência.
     private enum Entry {
         /// Foto: { tipo: conteúdo } (um ou mais tipos)
@@ -126,6 +135,12 @@ enum MediaPasteboard {
             switch self {
             case .data(_, let bytes), .file(_, _, let bytes): return bytes
             }
+        }
+
+        /// Foto (as fotos o WhatsApp cola juntas)
+        var isImage: Bool {
+            if case .data = self { return true }
+            return false
         }
 
         var types: [String] {
@@ -169,6 +184,7 @@ enum MediaPasteboard {
         private let urls: [URL]
         /// "Como arquivo": não usa o vídeo que outro envio deixou baixado
         private let original: Bool
+        let together: Together?
         private let lock = NSLock()
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
@@ -181,9 +197,10 @@ enum MediaPasteboard {
         private var waiting: [UUID: () -> Void] = [:]
         private var hold: DispatchSemaphore?
 
-        init(_ urls: [URL], original: Bool) {
+        init(_ urls: [URL], original: Bool, together: Together?) {
             self.urls = urls
             self.original = original
+            self.together = urls.count > 1 ? together : nil
             folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -503,7 +520,8 @@ enum MediaPasteboard {
     /// Baixa os arquivos e põe todos na área de transferência (um item por arquivo).
     /// `original`: os bytes como estão, sem otimizar ("como arquivo"). Deu certo com `true` =
     /// algum passou do tamanho seguro para colar, e o Colar pode não aparecer na conversa.
-    static func copy(_ urls: [String], original: Bool = false, progress: Progress? = nil,
+    /// `together`: com vários arquivos que não são só fotos, abre a folha em vez de copiar.
+    static func copy(_ urls: [String], original: Bool = false, together: Together? = nil, progress: Progress? = nil,
                      completion: @escaping (Result<Bool, CopyError>) -> Void) {
         let parsed = urls.compactMap { URL(string: $0) }
         guard !parsed.isEmpty, parsed.count == urls.count else {
@@ -517,7 +535,7 @@ enum MediaPasteboard {
         hostIsAway = false
         isOnScreen = true
 
-        let job = Job(parsed, original: original)
+        let job = Job(parsed, original: original, together: together)
         current = job
         try? Data().write(to: sendingFile)
         job.sweep()
@@ -570,6 +588,14 @@ enum MediaPasteboard {
             result = .failure(CopyError(reason: Failure.cancelled, index: nil))
         } else if let failure = failure {
             result = .failure(failure)
+        } else if let together = job.together, entries.contains(where: { !$0.isImage }) {
+            // Fora da tela a folha não abre: espera o teclado voltar
+            if !isActive, tries <= maxCopyTries {
+                job.wait(1) { finish(job, entries, failure: nil, tries: tries + 1, completion: completion) }
+                return
+            }
+            open(entries, job, together, completion: completion)
+            return
         } else {
             // Depois da última cópia, uma volta só para conferir se ela entrou
             let copies = tries <= maxCopyTries
@@ -588,6 +614,55 @@ enum MediaPasteboard {
         if case .success = result { job.cleanUp(copied: true) } else { job.cleanUp(copied: false) }
         job.letSleep()
         completion(result)
+    }
+
+    /// Todos juntos na folha do iPhone, na ordem escolhida e com o nome de cada um.
+    private static func open(_ entries: [Entry], _ job: Job, _ together: Together,
+                             completion: @escaping (Result<Bool, CopyError>) -> Void) {
+        let end: (Error?) -> Void = { error in
+            if current === job {
+                current = nil
+                try? FileManager.default.removeItem(at: sendingFile)
+            }
+            job.cleanUp(copied: error == nil)
+            job.letSleep()
+            completion(error.map { .failure(CopyError(reason: $0, index: nil)) } ?? .success(false))
+        }
+        do {
+            let files = try entries.enumerated().map { index, entry -> URL in
+                let folder = job.folder.appendingPathComponent("juntos-\(index)", isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let name = fileName(index < together.names.count ? together.names[index] : "", or: "\(index + 1)")
+                switch entry {
+                case .data(let item, _):
+                    let type = item[UTType.jpeg.identifier] != nil ? UTType.jpeg.identifier : item.keys.first ?? ""
+                    guard let data = item[type] as? Data else { throw Failure.unsupported }
+                    let target = folder.appendingPathComponent(name).appendingPathExtension(UTType(type)?.preferredFilenameExtension ?? "jpg")
+                    try data.write(to: target)
+                    return target
+                case .file(let url, _, _):
+                    let target = folder.appendingPathComponent(name).appendingPathExtension(url.pathExtension)
+                    // Outro nome para o mesmo arquivo: não ocupa espaço
+                    if (try? FileManager.default.linkItem(at: url, to: target)) == nil {
+                        try FileManager.default.copyItem(at: url, to: target)
+                    }
+                    return target
+                }
+            }
+            together.open(files, end)
+        } catch let error as NSError where error.code == NSFileWriteOutOfSpaceError {
+            end(Failure.noSpace)
+        } catch {
+            end((error as? Failure) ?? Failure.share)
+        }
+    }
+
+    /// O nome que a pessoa deu, sem o que não pode num nome de arquivo.
+    static func fileName(_ name: String, or fallback: String) -> String {
+        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.newlines).union(.controlCharacters)
+        let clean = String(name.components(separatedBy: bad).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". ")).prefix(60))
+        return clean.isEmpty ? fallback : clean
     }
 
     // MARK: - Área de transferência
@@ -874,9 +949,9 @@ enum MediaPasteboard {
             let renamed = file.appendingPathExtension(ext)
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
-        // Áudio misturado com fotos e vídeos num envio só: o WhatsApp não cola som, então ele vai dentro
-        // de um vídeo leve, com uma capa. Sozinho, o áudio vai como áudio (AudioShare)
-        if type.conforms(to: .audio), !item.original {
+        // Áudio copiado: o WhatsApp não cola som, então ele vai dentro de um vídeo leve, com uma capa.
+        // Sozinho (AudioShare) ou junto de outros arquivos (Together), o áudio vai como áudio
+        if type.conforms(to: .audio), !item.original, item.job.together == nil {
             prepareVideo(named, item, completion: completion)
             return
         }

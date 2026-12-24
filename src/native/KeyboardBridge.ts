@@ -47,6 +47,8 @@ interface KeyboardBridgeNative {
   shareMedia?(urls: string[]): Promise<ShareResult>;
   shareWithCaption?(urls: string[], caption: string): Promise<ShareResult>;
   shareAsFiles?(urls: string[], names: string[]): Promise<ShareResult>;
+  // Só no iPhone: vários arquivos; só fotos são copiadas, e com vídeo vão todos pelo compartilhamento
+  shareTogether?(urls: string[], names: string[]): Promise<ShareResult | 'opened'>;
   // Só no iPhone: o áudio vai como áudio, pelo compartilhamento aberto por cima do teclado
   shareAudio?(urls: string[], names: string[]): Promise<'opened'>;
   // Só no iPhone: o teclado precisa do "Acesso Total" para internet, dados do app e copiar fotos
@@ -311,6 +313,13 @@ export const KeyboardBridge = {
     Native?.shareMedia
       ? Native.shareMedia(urls)
       : Promise.reject(new Error('Compartilhamento indisponível neste aparelho.')),
+
+  /**
+   * iPhone, vários arquivos: o WhatsApp cola várias fotos, mas só o primeiro vídeo. Só fotos são
+   * copiadas; com vídeo, áudio ou documento, o compartilhamento abre com todos ('opened').
+   */
+  shareTogether:
+    isIosKeyboard && Native?.shareTogether ? (urls: string[], names: string[]) => Native.shareTogether!(urls, names) : undefined,
 
   /**
    * iPhone: o WhatsApp não cola áudio. O teclado baixa e abre o compartilhamento por cima dele

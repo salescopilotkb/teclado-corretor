@@ -207,6 +207,7 @@ final class KeyboardBridge: RCTEventEmitter {
     private func copyMedia(_ urls: [String],
                            caption: String?,
                            original: Bool = false,
+                           names: [String]? = nil,
                            _ resolve: @escaping RCTPromiseResolveBlock,
                            _ reject: @escaping RCTPromiseRejectBlock) {
         DispatchQueue.main.async {
@@ -225,8 +226,19 @@ final class KeyboardBridge: RCTEventEmitter {
             let progress: MediaPasteboard.Progress = { phase, fraction in
                 DispatchQueue.main.async { KeyboardBridge.emit("onMediaProgress", body: ["phase": phase, "progress": fraction]) }
             }
-            MediaPasteboard.copy(urls, original: original, progress: progress) { result in
+            var opened = false
+            let together = names.map { names in
+                MediaPasteboard.Together(names: names) { files, done in
+                    AudioShare.open(files) { error in
+                        opened = error == nil
+                        done(error)
+                    }
+                }
+            }
+            MediaPasteboard.copy(urls, original: original, together: together, progress: progress) { result in
                 switch result {
+                case .success where opened:
+                    resolve("opened")
                 case .success(let large):
                     // "copied-large": passou do tamanho que o teclado procura mandar, e demora mais para aparecer
                     resolve(large ? "copied-large" : "copied")
@@ -272,6 +284,15 @@ final class KeyboardBridge: RCTEventEmitter {
                           resolver resolve: @escaping RCTPromiseResolveBlock,
                           rejecter reject: @escaping RCTPromiseRejectBlock) {
         copyMedia(urls, caption: nil, resolve, reject)
+    }
+
+    /// Vários arquivos do Locker. Só fotos: copia ("copied"), e o WhatsApp cola todas. Com vídeo, áudio ou
+    /// documento: abre o compartilhamento com todos juntos ("opened"), porque ele só cola o primeiro vídeo.
+    @objc func shareTogether(_ urls: [String],
+                             names: [String],
+                             resolver resolve: @escaping RCTPromiseResolveBlock,
+                             rejecter reject: @escaping RCTPromiseRejectBlock) {
+        copyMedia(urls, caption: nil, names: names, resolve, reject)
     }
 
     /// Áudios: baixa e abre o compartilhamento do iPhone por cima do teclado. Responde quando ele abriu.
