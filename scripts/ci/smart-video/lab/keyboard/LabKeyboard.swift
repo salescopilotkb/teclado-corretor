@@ -22,6 +22,17 @@ final class LabKeyboard: UIInputViewController {
         return files.filter { $0.hasPrefix("CFNetworkDownload_") && !["CFNetworkDownload_velho.tmp", "CFNetworkDownload_novo.tmp"].contains($0) }.count
     }
 
+    /// O que o relatório dos testes anotou neste envio: de que forma cada vídeo foi reduzido
+    private static func steps(since start: Date) -> String {
+        guard let data = try? Data(contentsOf: Lab.file("Library/Caches/smart-video-report.json")),
+              let entries = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return "" }
+        return entries.filter { ($0["at"] as? Double ?? 0) >= start.timeIntervalSince1970 * 1000 && $0["step"] as? String == "keyboard" }.map { entry in
+            let failed = (entry["failures"] as? [[String: Any]] ?? []).map { "\($0["way"] ?? "?") erro \($0["error"] ?? "?")" }
+            let last = entry["original"] != nil ? "original" : entry["error"].map { "ERRO \($0)" } ?? "\(entry["way"] ?? "como está")"
+            return (failed + [last]).joined(separator: " > ")
+        }.joined(separator: " + ")
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         Self.shared = self
@@ -114,7 +125,7 @@ final class LabKeyboard: UIInputViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.run(id, command) }
             return
         }
-        UserDefaults.standard.set(command["refuse"] as? Bool ?? false, forKey: "lab.recusa")
+        Lab.write("lab-falhas.json", command["falhas"] as? [String: Any] ?? [:])
         let defaults = UserDefaults(suiteName: Lab.group)
         defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
         defaults?.set(command["mode"] as? String ?? "auto", forKey: "smartVideo.copyMode")
@@ -140,13 +151,16 @@ final class LabKeyboard: UIInputViewController {
                     "id": id, "message": message, "seconds": seconds,
                     "baseMB": meter.base, "peakMB": peak, "stall": round(meter.stall * 10) / 10, "phases": phases.joined(separator: "+"),
                     "types": UIPasteboard.general.types.joined(separator: ","), "items": UIPasteboard.general.numberOfItems,
-                    "loose": Self.loose(),
+                    "loose": Self.loose(), "steps": Self.steps(since: start),
                 ])
                 if action == "full" { try? FileManager.default.removeItem(at: Lab.file("lab-disk.json")) }
             }
         }
         if action == "cancel" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { MediaPasteboard.cancel() }
+        }
+        if action == "kill" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { kill(getpid(), SIGKILL) }
         }
     }
 }

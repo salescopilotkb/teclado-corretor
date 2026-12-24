@@ -68,8 +68,8 @@ part() { # nome, argumentos do teste
   fi
   wait $pid 2>/dev/null; echo $? > "$log.fim"
 }
-mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/longo" "$W/giga" "$W/l64" "$W/o64"
-ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* "$W/teclado/"; ln 06* "$W/longo/"; ln 07* "$W/giga/"
+mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/o-sozinho" "$W/longo" "$W/giga" "$W/l64" "$W/o64"
+ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* 09* 10* "$W/teclado/"; ln 06* "$W/longo/"; ln 07* "$W/giga/"
 ln 04* "$W/l64/04-serve-64.mp4"; ln 06* "$W/l64/"
 part 1-casos casos "$W/in/06-3min.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" &
 part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
@@ -77,7 +77,8 @@ part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
 part 3-app-12MB-3min videos "$W/longo" "$W/out" 12 app &
 part 4-app-24MB-1GB videos "$W/giga" "$W/out" 24 app &
 part 5-teclado-24MB videos "$W/teclado" "$W/o-teclado" 24 teclado &
-part 6-app-64MB videos "$W/l64" "$W/o64" 64 app &
+part 6-teclado-sozinho-24MB videos "$W/teclado" "$W/o-sozinho" 24 sozinho &
+part 7-app-64MB videos "$W/l64" "$W/o64" 64 app &
 wait
 FAIL=0
 for log in "$W"/log/?-*; do
@@ -88,9 +89,11 @@ done
 since "convertidos"
 
 echo "== iPhone 16: som do resultado (deve ser silêncio)"
-loud="$(ffmpeg -hide_banner -i "$W/out/09-dois-sons.mp4" -af volumedetect -vn -f null - 2>&1 | grep -oE 'max_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')"
-echo "${loud:-?} dB"
-awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
+for d in out o-teclado o-sozinho; do
+  loud="$(ffmpeg -hide_banner -i "$W/$d/09-dois-sons.mp4" -af volumedetect -vn -f null - 2>&1 | grep -oE 'max_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')"
+  echo "$d: ${loud:-?} dB"
+  awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
+done
 
 echo "== Quadros pretos no começo e no fim (não pode ter)"
 for f in "$W"/out/1[01]*; do
@@ -102,13 +105,13 @@ done
 [ "$(ls "$W"/out/1[01]* 2>/dev/null | wc -l)" -eq 2 ] || { echo "    FALHOU: faltou um dos vídeos"; FAIL=1; }
 
 echo "== Por fora (ffprobe): índice no começo do arquivo e a imagem na posição certa"
-for f in "$W"/out/0[2-79]*; do
+for f in "$W"/out/0[2-79]* "$W"/o-teclado/0[235]* "$W"/o-sozinho/0[235]*; do
   n="$(basename "$f")"; o="$(ls "$W"/in/"${n%.*}".*)"
   order="$(ffprobe -v trace "$f" 2>&1 | grep -oE "type:'(moov|mdat)'" | awk '!s[$0]++' | tr '\n' ' ')"
   size="$(ffprobe -v error -select_streams v -show_entries stream=codec_name,profile,width,height,color_transfer -of csv=p=0 "$f")"
   small="$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0 "$f" | awk -F, '{ printf "scale=270:%d,format=yuv420p", int(270 * $2 / $1 / 2 + 0.5) * 2 }')"
   ssim="$(ffmpeg -hide_banner -ss 2 -i "$f" -ss 2 -i "$o" -frames:v 1 -lavfi "[0:v]$small[a];[1:v]$small[b];[a][b]ssim" -f null - 2>&1 | grep -oE 'All:[0-9.]+' )"
-  echo "$n | $order | $size | semelhança $ssim"
+  echo "$(basename "$(dirname "$f")")/$n | $order | $size | semelhança $ssim"
   case "$order" in "type:'moov'"*) ;; *) echo "    FALHOU: índice no fim"; FAIL=1;; esac
 done
 since "fim"
