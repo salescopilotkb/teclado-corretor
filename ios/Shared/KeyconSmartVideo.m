@@ -58,6 +58,8 @@ static NSString *const kPendingScheme = @"keycon-upload";
 /// O vídeo que o app está baixando do Locker, e quanto ele já converteu (a barra do app; ver `getProgress`).
 static NSURLSessionDownloadTask *gDownload;
 static NSURL *gDownloadURL;
+/// Como o iPhone chama os pedaços dos downloads, na pasta temporária.
+static NSString *const kPartPrefix = @"CFNetworkDownload_";
 static double gConverted;
 /// Quantas vezes os vídeos prontos foram apagados: o que estava sendo baixado antes disso não volta.
 static NSInteger gClears;
@@ -245,14 +247,32 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 }
 
 /**
- * O pedaço já baixado de um download que parou é do iPhone e fica solto na pasta temporária. Quando
- * ninguém continua (o processo fechou no meio, ou o vídeo ficou pronto por outro caminho), nada o
- * apagava. Num download em andamento ele recebe dados o tempo todo: o parado há muito não serve mais.
+ * O pedaço já baixado é do iPhone e fica solto na pasta temporária. Ele não sai nem com o download
+ * cancelado; o nome dele está nos dados da retomada.
  */
-+ (void)dropPartsOlderThan:(NSTimeInterval)age {
++ (void)discard:(NSURLSessionDownloadTask *)download {
+  [download cancelByProducingResumeData:^(NSData *part) {
+    [KeyconSmartVideo dropPart:part];
+  }];
+}
+
++ (void)dropPart:(nullable NSData *)part {
+  NSDictionary *info = part ? [NSPropertyListSerialization propertyListWithData:part options:NSPropertyListImmutable format:nil error:nil] : nil;
+  if (![info isKindOfClass:[NSDictionary class]] || ![info[@"$objects"] isKindOfClass:[NSArray class]]) return;
+  for (NSString *name in info[@"$objects"]) {
+    if ([name isKindOfClass:[NSString class]] && [name hasPrefix:kPartPrefix]) {
+      KeyconVideoRemove([[self temp] URLByAppendingPathComponent:name.lastPathComponent]);
+    }
+  }
+}
+
+/** Num download em andamento o pedaço recebe dados o tempo todo: sem nenhum para continuar, o parado é sobra. */
++ (void)dropLooseParts {
   NSFileManager *fm = [NSFileManager defaultManager];
+  NSURL *waiting = [[self temp] URLByAppendingPathComponent:@"smart-video-part"];
+  NSTimeInterval age = [fm contentsOfDirectoryAtPath:waiting.path error:nil].count ? 24 * 60 * 60 : 2 * 60;
   for (NSString *name in [fm contentsOfDirectoryAtPath:[self temp].path error:nil]) {
-    if (![name hasPrefix:@"CFNetworkDownload_"]) continue;
+    if (![name hasPrefix:kPartPrefix]) continue;
     NSURL *file = [[self temp] URLByAppendingPathComponent:name];
     NSDate *date = [fm attributesOfItemAtPath:file.path error:nil].fileModificationDate;
     if (date && -date.timeIntervalSinceNow > age) KeyconVideoRemove(file);
@@ -998,12 +1018,10 @@ RCT_EXPORT_METHOD(states:(NSArray<NSString *> *)remoteUrls
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
-  // Antes do primeiro download desta abertura: sem nenhum para continuar, a sobra da outra vez já sai
+  // Antes do primeiro download desta abertura
   static dispatch_once_t swept;
   dispatch_once(&swept, ^{
-    NSURL *parts = [[KeyconSmartVideo temp] URLByAppendingPathComponent:@"smart-video-part"];
-    BOOL waiting = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:parts.path error:nil].count > 0;
-    [KeyconSmartVideo dropPartsOlderThan:waiting ? 24 * 60 * 60 : 2 * 60];
+    [KeyconSmartVideo dropLooseParts];
   });
   NSMutableArray<NSString *> *states = [NSMutableArray arrayWithCapacity:remoteUrls.count];
   for (NSString *url in remoteUrls) {
@@ -1135,11 +1153,17 @@ RCT_EXPORT_METHOD(getProgress:(RCTPromiseResolveBlock)resolve
       if (part && !fresh && ![self connectionFell:error]) {
         // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
         // temporários): recomeça do zero, com o link de agora
+        [self dropPart:part];
         [self download:remote anyNetwork:anyNetwork completion:completion];
         return;
       }
-      // Parado por nós: quem parou já guardou a parte dele (ou desistiu)
-      if (error.code != NSURLErrorCancelled) [self keepPart:fresh ?: part forURL:remote];
+      if (error.code == NSURLErrorCannotWriteToFile) {
+        // Falta espaço: o que já baixou só atrapalharia
+        [self dropPart:fresh];
+      } else if (error.code != NSURLErrorCancelled) {
+        // Parado por nós (Cancelled): quem parou já guardou a parte dele, ou desistiu
+        [self keepPart:fresh ?: part forURL:remote];
+      }
       completion(nil, error ? 0 : status);
       return;
     }
@@ -1179,13 +1203,13 @@ RCT_EXPORT_METHOD(clearCache:(RCTPromiseResolveBlock)resolve
   gClears++;
   [KeyconSmartVideo cancelAll];
   @synchronized([KeyconSmartVideo class]) {
-    [gDownload cancel];
+    if (gDownload) [KeyconSmartVideo discard:gDownload];
   }
   dispatch_async([KeyconSmartVideo workQueue], ^{
     KeyconVideoRemove([KeyconSmartVideo cacheDir]);
     KeyconVideoRemove([KeyconSmartVideo sourceDir]);
     KeyconVideoRemove([[KeyconSmartVideo temp] URLByAppendingPathComponent:@"smart-video-part"]);
-    [KeyconSmartVideo dropPartsOlderThan:2 * 60];
+    [KeyconSmartVideo dropLooseParts];
     resolve(@YES);
   });
 }
