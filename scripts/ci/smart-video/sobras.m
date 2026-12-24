@@ -16,6 +16,7 @@ static NSSet<NSString *> *pedacos(void) {
 }
 
 static long long tamanho(NSString *nome) {
+  if (![NSFileManager.defaultManager fileExistsAtPath:temp(nome)]) return -1;
   return (long long)[NSFileManager.defaultManager attributesOfItemAtPath:temp(nome) error:nil].fileSize;
 }
 
@@ -34,7 +35,8 @@ static NSString *espera(NSURLSessionDownloadTask *t, long long bytes, NSSet *ant
   for (int i = 0; i < 600 && t.countOfBytesReceived < bytes; i++) usleep(100000);
   NSMutableSet *novos = [pedacos() mutableCopy];
   [novos minusSet:antes];
-  return novos.anyObject;
+  if (novos.count != 1) printf("       pedaços novos: %d\n", (int)novos.count);
+  return novos.anyObject ?: @"nenhum";
 }
 
 static void guarda(NSURLSessionDownloadTask *t, NSURL *url) {
@@ -51,16 +53,17 @@ int main(int argc, char **argv) {
     NSURLSession *s = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
     void (^nada)(NSURL *, NSURLResponse *, NSError *) = ^(NSURL *l, NSURLResponse *r, NSError *e) {};
 
-    NSURLSessionDownloadTask *t = [s downloadTaskWithURL:a completionHandler:nada];
+    // O arquivo do pedaço nasce junto com o download, antes do resume
     NSSet *antes = pedacos();
+    NSURLSessionDownloadTask *t = [s downloadTaskWithURL:a completionHandler:nada];
     [t resume];
     NSString *deA = espera(t, 1000000, antes);
     guarda(t, a);
     printf("       A parou com %lld bytes em %s\n", tamanho(deA), deA.UTF8String);
     confere(tamanho(deA) > 0, @"A, guardado para continuar, está no disco");
 
-    t = [s downloadTaskWithURL:b completionHandler:nada];
     antes = pedacos();
+    t = [s downloadTaskWithURL:b completionHandler:nada];
     [t resume];
     NSString *deB = espera(t, 1000000, antes);
     printf("       B com %lld bytes em %s\n", tamanho(deB), deB.UTF8String);
