@@ -1868,7 +1868,6 @@ export const ES: Record<string, string> = {
   "Arquivo copiado: agora cole na conversa": "Archivo copiado: ahora pégalo en la conversación",
   "Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "Mantén pulsado el campo del mensaje, aquí arriba, y elige Pegar.",
   "Agora cole a foto do produto": "Ahora pega la foto del producto",
-  "O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "El texto ya está en el campo. Mantén pulsado el campo del mensaje, aquí arriba, y elige Pegar.",
   "Toque e segure no campo da mensagem": "Mantén pulsado el campo del mensaje",
   "Arquivos de {name} (removido em {date})": "Archivos de {name} (eliminado el {date})",
   "{name} sai da empresa: a conta é desconectada do app e perde o acesso aos produtos e ao Locker da empresa. O que essa pessoa pôs no espaço dela vai para a pasta \"{folder}\" do seu Locker, só para você revisar.": "{name} sale de la empresa: la cuenta se desconecta de la app y pierde el acceso a los productos y al Locker de la empresa. Lo que esta persona puso en su espacio va a la carpeta \"{folder}\" de tu Locker, solo para que lo revises.",

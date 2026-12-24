@@ -217,8 +217,8 @@ final class KeyboardBridge: RCTEventEmitter {
                 return
             }
             // Ficha do produto: o texto entra já, com o teclado certamente aberto nesta conversa. A foto
-            // leva um instante: se a pessoa fechasse o teclado, o texto se perderia
-            if let caption = caption, !caption.isEmpty { vc.insert(caption) }
+            // leva um instante: se a pessoa fechasse o teclado, o texto se perderia. Cancelar tira o texto
+            let removeCaption = caption.flatMap { $0.isEmpty ? nil : vc.insertCaption($0) }
             // Andamento (baixar e preparar o vídeo): o JS mostra a porcentagem
             let progress: MediaPasteboard.Progress = { phase, fraction in
                 DispatchQueue.main.async { KeyboardBridge.emit("onMediaProgress", body: ["phase": phase, "progress": fraction]) }
@@ -229,6 +229,7 @@ final class KeyboardBridge: RCTEventEmitter {
                     // "copied-large": passou do tamanho seguro, e o Colar pode não aparecer
                     resolve(large ? "copied-large" : "copied")
                 case .failure(let failure):
+                    if (failure.reason as? MediaPasteboard.Failure) == .cancelled { removeCaption?() }
                     let reason = failure.reason as NSError
                     // Com vários arquivos, o JS diz qual deles falhou
                     let info: [String: Any] = failure.index.map { ["file": $0 + 1] } ?? [:]

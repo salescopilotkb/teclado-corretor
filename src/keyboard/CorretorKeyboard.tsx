@@ -846,12 +846,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       try {
         const result = await withProgress(() => KeyboardBridge.shareWithCaption(urls, caption));
         if (isCopied(result)) {
-          // iPhone: o texto já entrou no campo; a foto vai copiada e falta colar (pelo app
-          // também vai só a foto)
+          // iPhone: o texto entrou no toque; a foto vai copiada e falta colar (pelo app também
+          // vai só a foto). O cartão não fala do texto: a pessoa pode já ter mandado
           showPasteHint(
             result,
             t('Agora cole a foto do produto'),
-            t('O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
+            t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
             urls,
           );
         } else if (DEMO_MODE) {

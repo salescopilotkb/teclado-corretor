@@ -1868,7 +1868,6 @@ export const EN: Record<string, string> = {
   "Arquivo copiado: agora cole na conversa": "File copied: now paste it in the chat",
   "Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "Tap and hold the message field, right above, and choose Paste.",
   "Agora cole a foto do produto": "Now paste the product photo",
-  "O texto já está no campo. Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.": "The text is already in the field. Tap and hold the message field, right above, and choose Paste.",
   "Toque e segure no campo da mensagem": "Tap and hold the message field",
   "Arquivos de {name} (removido em {date})": "{name}'s files (removed on {date})",
   "{name} sai da empresa: a conta é desconectada do app e perde o acesso aos produtos e ao Locker da empresa. O que essa pessoa pôs no espaço dela vai para a pasta \"{folder}\" do seu Locker, só para você revisar.": "{name} leaves the company: the account is signed out of the app and loses access to the company's products and Locker. What this person added to their own space goes to the \"{folder}\" folder in your Locker, only for you to review.",
