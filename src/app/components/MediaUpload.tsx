@@ -3,7 +3,7 @@
  * link) e o andamento do envio para a nuvem.
  */
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
 import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { glassBorder, makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
@@ -51,6 +51,8 @@ interface UploadState {
   /** Vários arquivos de uma vez: qual está indo (1 = o primeiro) e quantos são. */
   index?: number;
   total?: number;
+  /** iPhone: ainda esperando a galeria entregar o que a pessoa escolheu. */
+  picking?: boolean;
 }
 
 /** O que o seletor devolve: um arquivo, vários (lote) ou nada (cancelou). */
@@ -105,6 +107,9 @@ export function useUploader() {
       KeyboardBridge.setMediaUploading?.(true);
       sleep.current = keepAwake();
       try {
+        // iPhone: a galeria fecha antes de entregar o vídeo (ele converte, ou busca no iCloud), e sem
+        // aviso parecia que nada tinha acontecido
+        if (Platform.OS === 'ios') setUploading({ name: '', progress: 0, picking: true });
         const { files, problem } = toBatch(await pick());
         if (id !== runId.current) return;
         const total = files.length;
@@ -178,19 +183,23 @@ export function UploadStatus({ uploading, error, onCancel }: { uploading: Upload
   if (uploading) {
     const pct = Math.round(uploading.progress * 100);
     return (
-      <View style={styles.status} accessibilityLiveRegion="polite">
+      <View testID="upload-status" style={styles.status} accessibilityLiveRegion="polite">
         <ActivityIndicator size="small" color={colors.primaryText} />
         <View style={styles.flex}>
-          <Text style={styles.statusTitle} numberOfLines={1}>
-            {uploading.total
-              ? t('Enviando {index} de {total}: {name}', { index: uploading.index ?? 1, total: uploading.total, name: uploading.name })
-              : t('Enviando {name}', { name: uploading.name })}
+          <Text style={styles.statusTitle} numberOfLines={uploading.picking ? undefined : 1}>
+            {uploading.picking
+              ? t('Preparando o que você escolheu. Um vídeo grande pode levar alguns minutos.')
+              : uploading.total
+                ? t('Enviando {index} de {total}: {name}', { index: uploading.index ?? 1, total: uploading.total, name: uploading.name })
+                : t('Enviando {name}', { name: uploading.name })}
           </Text>
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${Math.max(4, pct)}%` }]} />
-          </View>
+          {!uploading.picking && (
+            <View style={styles.track}>
+              <View style={[styles.fill, { width: `${Math.max(4, pct)}%` }]} />
+            </View>
+          )}
         </View>
-        <Text style={styles.pct}>{pct}%</Text>
+        {!uploading.picking && <Text style={styles.pct}>{pct}%</Text>}
         {onCancel ? (
           <Pressable testID="upload-cancel" accessibilityRole="button" hitSlop={8} onPress={onCancel} style={styles.cancel}>
             <Text style={styles.cancelText}>{t('Cancelar')}</Text>

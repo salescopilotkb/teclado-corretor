@@ -1922,4 +1922,5 @@ export const ES: Record<string, string> = {
   "Baixando o arquivo para enviar...": "Descargando el archivo para enviarlo...",
   "Enviar relatório dos últimos vídeos": "Enviar un informe de los últimos videos",
   "Este navegador grava áudio num formato que não dá para enviar pelo teclado. Grave pelo app KEYCON no celular.": "Este navegador graba audio en un formato que no se puede enviar desde el teclado. Grábalo en la app KEYCON en el celular.",
+  "Preparando o que você escolheu. Um vídeo grande pode levar alguns minutos.": "Preparando lo que elegiste. Un video grande puede tardar unos minutos.",
 };
