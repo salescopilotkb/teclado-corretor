@@ -21,6 +21,7 @@
 + (NSInteger)sideThatFailed:(NSString *)key;
 + (NSURL *)unfinishedFile;
 + (NSURL *)keepSource:(NSURL *)file key:(NSString *)key;
++ (NSURL *)store:(NSURL *)file key:(NSString *)key info:(NSDictionary *)info move:(BOOL)move;
 - (void)clearCache:(RCTPromiseResolveBlock)a rejecter:(RCTPromiseRejectBlock)b;
 @end
 
@@ -160,6 +161,32 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
   NSError *err; Timing t; NSDictionary *info;
   NSURL *remote = [NSURL URLWithString:@"https://r2.teste/casos/grande.mp4?X=1"];
 
+  printf("Links: a assinatura não muda o vídeo, e o parâmetro que diz qual é o arquivo muda\n");
+  BOOL (^same)(NSString *, NSString *) = ^BOOL(NSString *a, NSString *b) {
+    return [[KeyconSmartVideo keyForURL:[NSURL URLWithString:a]] isEqual:[KeyconSmartVideo keyForURL:[NSURL URLWithString:b]]];
+  };
+  check(same(@"https://r2.teste/a.mp4?X-Amz-Date=1&X-Amz-Signature=1", @"https://R2.teste/a.mp4?X-Amz-Date=2&X-Amz-Signature=2"), @"R2 renovado");
+  check(same(@"https://s.teste/sign/a.mp4?token=1", @"https://s.teste/sign/a.mp4?token=2"), @"Supabase renovado");
+  check(!same(@"https://drive.teste/uc?export=download&id=A", @"https://drive.teste/uc?export=download&id=B"), @"dois arquivos do Drive com a mesma chave");
+
+  printf("Passou do limite: a nova tentativa pede menos que a anterior\n");
+  NSDictionary *tall = @{ @"duration" : @10, @"width" : @2160, @"height" : @3840, @"fps" : @30, @"hasAudio" : @YES, @"videoBitrate" : @45000000 };
+  KeyconVideoPlan one = [KeyconVideoEncoder planFor:tall target:24 << 20 ceiling:DBL_MAX maxShort:1080];
+  KeyconVideoPlan two = [KeyconVideoEncoder planFor:tall target:24 << 20 ceiling:one.videoBps * 0.9 maxShort:1080];
+  check(one.width == 1080 && one.height == 1920 && two.videoBps <= one.videoBps * 0.9, [NSString stringWithFormat:@"%ldx%ld, de %.0f para %.0f", (long)one.width, (long)one.height, one.videoBps, two.videoBps]);
+
+  printf("App e teclado guardando o mesmo vídeo ao mesmo tempo\n");
+  NSURL *both = [NSURL URLWithString:@"https://r2.teste/casos/juntos.mp4"];
+  NSDictionary *movInfo = [KeyconVideoEncoder analyze:mov];
+  __block int lost = 0;
+  dispatch_apply(40, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
+    NSURL *stored = [KeyconSmartVideo store:mov key:[KeyconSmartVideo keyForURL:both] info:movInfo move:NO];
+    if (stored && [[NSFileManager defaultManager] fileExistsAtPath:stored.path]) return;
+    @synchronized(module) { lost++; }
+  });
+  check(lost == 0, [NSString stringWithFormat:@"%d de 40 se perderam", lost]);
+  check([KeyconSmartVideo readyFileForURL:both] != nil && filesIn(@"smart-video-tmp") == 0, @"não ficou guardado, ou sobrou arquivo temporário");
+
   printf("Cancelar no meio\n");
   NSURL *ready = prepare(tempCopy(big), remote, YES, YES, ^{ [KeyconSmartVideo cancelAll]; }, nil, &err, &t);
   check(!ready && KeyconVideoIsError(err, KeyconVideoErrorCancelled), @"não cancelou");
@@ -224,6 +251,16 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
   check(ready != nil && [stateOf(heavy) isEqual:@"ready"], @"o app não preparou");
   check([KeyconSmartVideo blockedErrorForURL:heavy] == nil && sources() == 0, @"a marca ou o vídeo baixado ficou");
 
+  printf("Cancelar enquanto espera a memória voltar: não é um vídeo pesado\n");
+  NSURL *waited = [NSURL URLWithString:@"https://r2.teste/casos/espera.mp4?X=1"];
+  ready = prepare(tempCopy(small), waited, YES, YES, ^{
+    memoria = 4 << 20;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{ [KeyconSmartVideo cancelAll]; });
+  }, nil, &err, &t);
+  memoria = sobra;
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorCancelled), err.localizedDescription);
+  check([KeyconSmartVideo blockedErrorForURL:waited] == nil && sources() == 0, @"ficou como pesado demais, ou o vídeo baixado ficou no disco");
+
   printf("Falta memória em 720p, mas ela volta: sai em 480p na mesma vez, e o app refaz melhor depois\n");
   NSURL *twice = [NSURL URLWithString:@"https://r2.teste/casos/duas-vezes.mp4?X=1"];
   ready = prepare(tempCopy(small), twice, YES, YES, ^{
@@ -255,6 +292,9 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
   closeKeyboard(480);
   check([[KeyconSmartVideo takeUnfinished] isEqual:@"memory"], @"não avisou para abrir o app");
   closeKeyboard(720);
+  kept = [KeyconSmartVideo keptSourceForURL:killed];
+  if (kept) prepare(kept, killed, YES, YES, ^{ [KeyconSmartVideo interruptAll]; }, nil, &err, &t);
+  check([KeyconSmartVideo sideThatFailed:key] == 720, @"parou em 480p e esqueceu que em 720p o teclado fechou");
   kept = [KeyconSmartVideo keptSourceForURL:killed];
   ready = kept ? prepare(kept, killed, YES, YES, nil, &info, &err, &t) : nil;
   check(ready && MIN([info[@"width"] intValue], [info[@"height"] intValue]) == 480, @"não baixou a resolução");

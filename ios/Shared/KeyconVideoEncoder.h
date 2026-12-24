@@ -57,8 +57,9 @@ typedef NSError *_Nullable (^KeyconVideoFrame)(double fraction);
 /// Abaixo deste bitrate a imagem não presta: um vídeo longo demais fica maior que o limite.
 + (double)minVideoBps;
 
-/// Resolução e bitrate que cabem em `target` bytes. `scale` < 1 = nova tentativa (a anterior passou do tamanho).
-+ (KeyconVideoPlan)planFor:(NSDictionary *)info target:(long long)target scale:(double)scale maxShort:(double)maxShort;
+/// Resolução e bitrate que cabem em `target` bytes. `ceiling`: o máximo para a imagem numa nova
+/// tentativa, quando a anterior passou do tamanho (DBL_MAX = a primeira).
++ (KeyconVideoPlan)planFor:(NSDictionary *)info target:(long long)target ceiling:(double)ceiling maxShort:(double)maxShort;
 
 /// Converte para MP4 (H.264 + AAC), quadro a quadro. nil = deu certo; com erro, `output` não fica no disco.
 + (nullable NSError *)encode:(NSURL *)input
