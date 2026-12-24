@@ -112,6 +112,27 @@ final class AppTests: XCTestCase {
         return element.children.lazy.map { self.firstLabel($0) }.first { !$0.isEmpty } ?? ""
     }
 
+    private func labels(_ element: XCUIElementSnapshot) -> [String] {
+        (element.label.isEmpty ? [] : [element.label]) + element.children.flatMap { self.labels($0) }
+    }
+
+    /// Todo o texto do cartão. Num vídeo, ele nunca pode oferecer o app KEYCON.
+    private func card() -> String {
+        guard let seen = try? item("paste-hint").snapshot() else { return "SEM O CARTÃO" }
+        return (item("paste-hint-share").exists ? "OFERECE O APP: " : "") + Array(Set(labels(seen))).sorted().joined(separator: " · ")
+    }
+
+    /// Pede ao laboratório uma falha de iPhone de verdade (Falhas.m; vazio = nenhuma)
+    private func fake(_ failures: [String: Any]) {
+        writeToGroup("lab-falhas.json", failures)
+        sleep(1)
+    }
+
+    private func writeToGroup(_ name: String, _ value: [String: Any]) {
+        let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["GRUPO"] ?? "/").appendingPathComponent(name)
+        try? JSONSerialization.data(withJSONObject: value).write(to: file, options: .atomic)
+    }
+
     /// Toca em enviar e acompanha: quanto a barra mostrou e em quanto tempo o cartão de colar veio.
     /// `closed`: fecha o teclado no meio (como quem rola a conversa) e abre de novo depois.
     private func send(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) -> Bool {
@@ -140,7 +161,7 @@ final class AppTests: XCTestCase {
         var bar = 0.0, seen = Set<String>()
         while Date().timeIntervalSince(start) < timeout {
             if item("paste-hint").exists {
-                say(String(format: "\(id)|cartão de colar em %.1f s|barra por %.1f s|%@", Date().timeIntervalSince(start), bar, seen.sorted().joined(separator: ", ")))
+                say(String(format: "\(id)|cartão de colar em %.1f s|barra por %.1f s|%@", Date().timeIntervalSince(start), bar, seen.sorted().joined(separator: ", ")) + "|\(card())")
                 return true
             }
             let progress = item("media-progress")
@@ -226,6 +247,51 @@ final class AppTests: XCTestCase {
         say("\(id)|\(waitState("colado #\(pastes)", 90) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")
         // O cartão some com "Entendi"; o próximo envio começa limpo
         if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
+    }
+
+    /// O que falha num iPhone de verdade, e no simulador não: o vídeo grande tem de ir para a conversa do
+    /// mesmo jeito, e o cartão nunca pode oferecer o app.
+    func testVideoPesado() {
+        continueAfterFailure = true
+        fake([:])
+        allowFullAccess()
+        host.launch()
+        XCTAssertTrue(host.textViews["campo"].waitForExistence(timeout: 60))
+        guard openKeyboard() else {
+            say("O TECLADO DO KEYCON NÃO ABRIU")
+            print(host.debugDescription)
+            XCTFail("o teclado não abriu")
+            return
+        }
+        // O iPhone não deixa converter de jeito nenhum: vai o original, e na segunda vez na hora
+        fake(["teclado": true, "iphone": true])
+        sendAndPaste("v33", 120)
+        sendAndPaste("v33", 30)
+        // Quase sem memória
+        fake(["livreMB": 4])
+        sendAndPaste("longo", 400)
+        // O iPhone mata o teclado no meio da conversão: ele volta, avisa, e o segundo toque manda
+        fake([:])
+        let huge = item("use-file-gigante")
+        if !huge.exists { item("system-btn-files").tap() }
+        if huge.waitForExistence(timeout: 45) {
+            huge.tap()
+            let bar = item("media-progress"), start = Date()
+            while Date().timeIntervalSince(start) < 180 {
+                if bar.exists, let seen = try? bar.snapshot(), firstLabel(seen).contains("Prepar") { break }
+                usleep(300_000)
+            }
+            sleep(3)
+            say("gigante|antes de morrer: barra \(bar.exists)")
+            writeToGroup("lab-mata.json", [:])
+            sleep(5)
+            say("gigante|na volta: \(openKeyboard() ? "teclado do KEYCON" : "NÃO VOLTOU")|\(item("paste-hint").waitForExistence(timeout: 20) ? card() : "SEM O AVISO")")
+            if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
+            sendAndPaste("gigante", 400)
+        } else {
+            say("gigante|NÃO ESTÁ NO LOCKER")
+        }
+        say("fim")
     }
 
     func testTecladoDoKeycon() {
