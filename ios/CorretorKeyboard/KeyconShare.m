@@ -135,7 +135,8 @@ RCT_EXPORT_METHOD(fetch:(NSArray<NSString *> *)urls
     for (id f in files) {
       if (f != NSNull.null) [paths addObject:((NSURL *)f).path];
     }
-    if (paths.count) resolve(paths);
+    // Faltou um: o envio não sai pela metade (a mesma regra do teclado)
+    if (paths.count == urls.count) resolve(paths);
     else reject(@"E_SHARE", @"Não foi possível baixar o arquivo. Confira a internet.", nil);
   });
 }

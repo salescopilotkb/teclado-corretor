@@ -77,6 +77,7 @@ import { onAppLink, requestAppTab, startAppLinks } from '../navigation/appLink';
 import { startReminderSync } from '../agenda/reminders';
 import { onReminderTap } from '../native/Reminders';
 import { shareFiles } from '../native/AppShare';
+import { keepAwake } from '../native/keepAwake';
 
 type AppTab = 'home' | 'products' | 'clients' | 'agenda' | 'files' | 'profile';
 
@@ -204,7 +205,9 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       if (action?.type === 'share') {
         // O que já está no iPhone abre na hora: o aviso só aparece se demorar
         const slow = setTimeout(() => setFetchingShare(true), 400);
+        const release = keepAwake();
         const onReady = () => {
+          release();
           clearTimeout(slow);
           setFetchingShare(false);
         };

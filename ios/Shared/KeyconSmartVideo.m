@@ -490,8 +490,8 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   [@(side).stringValue writeToURL:[self file:key ext:@"mark"] atomically:NO encoding:NSUTF8StringEncoding error:nil];
 }
 
-/// A tentativa parou direito: a marca dela sai. A de uma tentativa anterior (`failed`), em que o
-/// teclado fechou, volta: senão ele tentaria de novo a mesma resolução e fecharia outra vez.
+/// A tentativa parou direito: a marca dela sai. A da resolução em que a memória não deu (`failed`)
+/// volta: senão o teclado tentaria de novo a mesma e o iPhone o fecharia outra vez.
 + (void)unmark:(NSString *)key before:(NSInteger)failed {
   if (failed > 0) [self mark:key side:failed];
   else KeyconVideoRemove([self file:key ext:@"mark"]);
@@ -639,6 +639,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
       // Pesado demais nesta resolução: tenta uma menor antes de desistir
       if ((memory || KeyconVideoIsError(failure, KeyconVideoErrorFailed)) && side > 480 && attempt < kMaxAttempts) {
         maxShort = side > 720 ? 720 : 480;
+        if (memory) failed = side;
         best = nil;  // a versão anterior já saiu do disco
         continue;
       }
