@@ -338,8 +338,6 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
                     duration:(double)duration
                          run:(KeyconVideoRun *)run
                      onFrame:(nullable KeyconVideoFrame)onFrame {
-  // SÓ NO RAMO DE TESTE: um iPhone que não deixa o teclado converter (caso "recusa")
-  if ([[NSUserDefaults standardUserDefaults] boolForKey:@"lab.recusa"]) return KSVMakeError(KeyconVideoErrorInterrupted, nil);
   NSError *error = nil;
   @try {
     error = [self convert:input to:output plan:plan duration:duration run:run onFrame:onFrame];
