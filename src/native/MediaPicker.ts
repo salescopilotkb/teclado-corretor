@@ -13,6 +13,7 @@ import type { Asset, ImagePickerResponse } from 'react-native-image-picker';
 import type { LocalMedia, PickBatch } from '../services/mediaUpload';
 import { lockerSizeError, MAX_PICK_BYTES } from '../files/limits';
 import { getPlan } from '../plans/plan';
+import { FileChunk } from './FileChunk';
 
 export type MediaKind = 'image' | 'video';
 
@@ -124,6 +125,26 @@ export async function pickAudioFile(): Promise<LocalMedia | null> {
       mimeType: file.type ?? 'audio/mpeg',
       size: file.size ?? undefined,
     };
+  } catch (e) {
+    if (DocumentPicker.isCancel(e)) return null;
+    if (e instanceof PickError) throw e;
+    throw new PickError(t('Não foi possível abrir os arquivos do celular.'));
+  }
+}
+
+/** Foto guardada nos arquivos do celular (Arquivos, Drive, iCloud...). null = cancelou. */
+export async function pickImageFile(): Promise<LocalMedia | null> {
+  try {
+    const file = await DocumentPicker.pickSingle({ type: [DocumentPicker.types.images], copyTo: 'cachesDirectory' });
+    if (file.copyError) throw new PickError(t('Não foi possível ler o arquivo escolhido.'));
+    const uri = file.fileCopyUri ?? file.uri;
+    const name = file.name ?? `foto-${Date.now()}`;
+    // iPhone: HEIC e outros viram JPEG, que qualquer celular mostra (a galeria já entrega em JPEG)
+    if (!/^image\/(jpe?g|png|gif)$/i.test(file.type ?? '') && FileChunk?.toJpeg) {
+      const jpeg = await FileChunk.toJpeg(uri);
+      return { uri: jpeg, name: `${name.replace(/\.[a-z0-9]+$/i, '')}.jpg`, mimeType: 'image/jpeg' };
+    }
+    return { uri, name, mimeType: file.type ?? 'image/jpeg', size: file.size ?? undefined };
   } catch (e) {
     if (DocumentPicker.isCancel(e)) return null;
     if (e instanceof PickError) throw e;

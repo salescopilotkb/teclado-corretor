@@ -13,7 +13,7 @@ import {
 import { capitalize, getSegment } from '../../segments/segments';
 import { Repo } from '../../storage/storage';
 import type { Product, ProductFolder } from '../../types';
-import { formatPrice, normalizeUrl } from '../../utils/formatters';
+import { formatPrice } from '../../utils/formatters';
 import { currentMarketInfo, formatMoney, moneyFromDigits } from '../../i18n/markets';
 import { deleteFolder, deleteProduct, draftFromProduct, emptyDraft, saveFolder, saveProductDraft } from '../../catalog/catalog';
 import type { ProductDraft } from '../../catalog/catalog';
@@ -21,7 +21,7 @@ import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touc
 import { Icon, IconTile } from '../../keyboard/components/Icon';
 import { CoralSheen, EmptyState } from '../components/ui';
 import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpload';
-import { canUseCamera, captureWithCamera, pickFromGallery } from '../../native/MediaPicker';
+import { canUseCamera, captureWithCamera, pickFromGallery, pickImageFile } from '../../native/MediaPicker';
 import { deleteUploadedMedia } from '../../services/mediaUpload';
 import { limitError } from '../../plans/plan';
 import { alertPlanLimit } from '../components/planAlert';
@@ -99,10 +99,23 @@ export function ProductsManagerScreen({
 
   // Controle de imagem e categoria no formulário de produto
   const [isCreatingNewCategory, setIsCreatingNewCategory] = useState(false);
-  const [showLinkInput, setShowLinkInput] = useState(false);
-  const [linkInputUrl, setLinkInputUrl] = useState('');
 
   const uploader = useUploader();
+  /** A foto que o produto já tem salva: só sai do servidor quando a mudança é salva (saveProductDraft). */
+  const savedImagePath = productForm?.id
+    ? folders.flatMap(f => f.products).find(p => p.id === productForm.id)?.photos[0]?.storagePath
+    : undefined;
+  const dropUnsavedImage = () => {
+    const path = productForm?.imageStoragePath;
+    if (path && path !== savedImagePath) deleteUploadedMedia(path);
+  };
+  /** Sai do cadastro sem salvar: para o envio da foto, que senão cairia no próximo produto aberto. */
+  const closeProductForm = () => {
+    uploader.cancel();
+    uploader.clearError();
+    dropUnsavedImage();
+    setProductForm(null);
+  };
 
   const refreshFolders = () => {
     setFolders(Repo.getCatalog());
@@ -126,8 +139,7 @@ export function ProductsManagerScreen({
   useAppBack(
     () => {
       if (productForm) {
-        if (productForm.imageStoragePath && !productForm.id) deleteUploadedMedia(productForm.imageStoragePath);
-        setProductForm(null);
+        closeProductForm();
       } else if (product) openProduct(null);
       else openFolder(null);
     },
@@ -148,8 +160,6 @@ export function ProductsManagerScreen({
     if (blockedBy('products')) return;
     setFolderForm(null);
     setIsCreatingNewCategory(ownFolders.length === 0);
-    setShowLinkInput(false);
-    setLinkInputUrl('');
     setProductForm(makeEmptyProductForm(defaultFolderId));
   };
 
@@ -166,8 +176,6 @@ export function ProductsManagerScreen({
 
   const startEditProduct = (p: Product, folderId: string) => {
     setIsCreatingNewCategory(false);
-    setShowLinkInput(false);
-    setLinkInputUrl('');
     setProductForm(productToForm(p, folderId));
   };
 
@@ -206,34 +214,21 @@ export function ProductsManagerScreen({
   // Imagem do Produto antes de salvar
   // ---------------------------------------------------------------------
 
-  const pickProductImage = (from: 'gallery' | 'camera') => {
-    setShowLinkInput(false);
+  const pickProductImage = (from: 'gallery' | 'camera' | 'files') => {
+    // Só a foto escolhida agora e ainda não salva pode sair do servidor ao ser trocada
+    const unsaved = productForm && productForm.imageStoragePath !== savedImagePath ? productForm.imageStoragePath : undefined;
     uploader.run(
-      () => (from === 'gallery' ? pickFromGallery('image') : captureWithCamera('image')),
-      (uploaded, local) => {
-        // Fallback local.uri para testes locais caso o Supabase não esteja conectado
-        const finalUrl = uploaded.url || local.uri;
-        setProductForm(f => (f ? { ...f, imageUrl: finalUrl, imageStoragePath: uploaded.storagePath } : null));
+      () => (from === 'gallery' ? pickFromGallery('image') : from === 'camera' ? captureWithCamera('image') : pickImageFile()),
+      uploaded => {
+        setProductForm(f => (f ? { ...f, imageUrl: uploaded.url, imageStoragePath: uploaded.storagePath } : null));
+        if (unsaved && unsaved !== uploaded.storagePath) deleteUploadedMedia(unsaved);
       },
     );
   };
 
-  const applyLinkImage = () => {
-    const url = normalizeUrl(linkInputUrl);
-    if (!url) {
-      Alert.alert(t('Atenção'), t('Cole um link válido de imagem.'));
-      return;
-    }
-    setProductForm(f => (f ? { ...f, imageUrl: url, imageStoragePath: undefined } : null));
-    setShowLinkInput(false);
-    setLinkInputUrl('');
-  };
-
   const removeProductImage = () => {
     if (!productForm) return;
-    if (productForm.imageStoragePath) {
-      deleteUploadedMedia(productForm.imageStoragePath);
-    }
+    dropUnsavedImage();
     setProductForm({ ...productForm, imageUrl: '', imageStoragePath: undefined });
   };
 
@@ -317,19 +312,17 @@ export function ProductsManagerScreen({
           <Pressable
             style={styles.headerBack}
             hitSlop={8}
-            onPress={() => {
-              if (productForm.imageStoragePath && !productForm.id) {
-                deleteUploadedMedia(productForm.imageStoragePath);
-              }
-              setProductForm(null);
-            }}>
+            onPress={closeProductForm}>
             <Icon name="voltar" size={18} color={colors.textMuted} />
             <Text style={styles.backBtnText}>{t('Voltar')}</Text>
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {productForm.id ? t('Editar {item}', { item }) : t('Novo {item}', { item })}
           </Text>
-          <Pressable style={styles.saveHeaderBtn} onPress={handleSaveProduct}>
+          <Pressable
+            style={[styles.saveHeaderBtn, uploader.uploading && { opacity: 0.5 }]}
+            disabled={!!uploader.uploading}
+            onPress={handleSaveProduct}>
             <CoralSheen />
             <Text style={styles.saveHeaderBtnText}>{t('Salvar')}</Text>
           </Pressable>
@@ -459,64 +452,44 @@ export function ProductsManagerScreen({
               <View style={styles.imagePreviewBox}>
                 <FitImage uri={productForm.imageUrl} style={styles.imagePreview} shape />
                 <View style={styles.imageActionsRow}>
-                  <Pressable style={styles.imageActionBtn} onPress={() => pickProductImage('gallery')}>
-                    <Icon name="foto" size={16} color={colors.text} />
-                    <Text style={styles.imageActionBtnText}>{t('Alterar foto')}</Text>
-                  </Pressable>
-                  <Pressable style={[styles.imageActionBtn, styles.imageDeleteBtn]} onPress={removeProductImage}>
+                  <Pressable
+                    style={[styles.imageActionBtn, styles.imageDeleteBtn]}
+                    disabled={!!uploader.uploading}
+                    onPress={removeProductImage}>
                     <Icon name="fechar" size={16} color={colors.danger} />
                     <Text style={styles.imageDeleteBtnText}>{t('Remover')}</Text>
                   </Pressable>
                 </View>
               </View>
-            ) : (
-              <View style={styles.uploadArea}>
-                <SourceButtons
-                  disabled={!!uploader.uploading}
-                  options={[
-                    { key: 'gallery', icon: 'foto', label: t('Galeria'), onPress: () => pickProductImage('gallery') },
-                    ...(canUseCamera
-                      ? [{ key: 'camera', icon: 'adicionar' as const, label: t('Tirar foto'), onPress: () => pickProductImage('camera') }]
-                      : []),
-                    { key: 'link', icon: 'compartilhar' as const, label: t('Colar link'), onPress: () => setShowLinkInput(v => !v) },
-                  ]}
-                />
-                <UploadStatus uploading={uploader.uploading} error={uploader.error} />
-
-                {showLinkInput && (
-                  <View style={styles.linkRow}>
-                    <TextInput
-                      style={[styles.input, { flex: 1 }]}
-                      placeholder={t('Cole o link da imagem (.jpg, .png...)')}
-                      placeholderTextColor={colors.textMuted}
-                      keyboardType="url"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      value={linkInputUrl}
-                      onChangeText={setLinkInputUrl}
-                    />
-                    <Pressable style={styles.applyLinkBtn} onPress={applyLinkImage}>
-                      <Text style={styles.applyLinkBtnText}>{t('Adicionar')}</Text>
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            )}
+            ) : null}
+            {/* Com foto, os mesmos botões trocam a foto; o andamento e o erro aparecem nos dois casos */}
+            <View style={styles.uploadArea}>
+              <SourceButtons
+                disabled={!!uploader.uploading}
+                options={[
+                  { key: 'gallery', icon: 'galeria', label: t('Galeria'), onPress: () => pickProductImage('gallery') },
+                  ...(canUseCamera
+                    ? [{ key: 'camera', icon: 'foto' as const, label: t('Tirar foto'), onPress: () => pickProductImage('camera') }]
+                    : []),
+                  { key: 'files', icon: 'arquivos' as const, label: t('Arquivos'), onPress: () => pickProductImage('files') },
+                ]}
+              />
+              <UploadStatus uploading={uploader.uploading} error={uploader.error} onCancel={uploader.cancel} />
+            </View>
           </View>
 
           {/* Botões Cancelar e Salvar no fim do formulário com margem e padding seguros */}
           <View style={styles.formBtnsRow}>
             <Pressable
               style={styles.cancelBtn}
-              onPress={() => {
-                if (productForm.imageStoragePath && !productForm.id) {
-                  deleteUploadedMedia(productForm.imageStoragePath);
-                }
-                setProductForm(null);
-              }}>
+              onPress={closeProductForm}>
               <Text style={styles.cancelBtnText}>{t('Cancelar')}</Text>
             </Pressable>
-            <Pressable style={styles.saveBtn} onPress={handleSaveProduct}>
+            {/* Foto ainda subindo: salvar agora deixaria o produto sem ela */}
+            <Pressable
+              style={[styles.saveBtn, uploader.uploading && { opacity: 0.5 }]}
+              disabled={!!uploader.uploading}
+              onPress={handleSaveProduct}>
               <CoralSheen />
               <Text style={styles.saveBtnText}>
                 {productForm.id ? t('Salvar alterações') : t('Salvar produto')}
@@ -976,34 +949,11 @@ const useStyles = makeStyles(colors => ({
     minHeight: 36,
     borderRadius: radius.sm,
   },
-  imageActionBtnText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
   imageDeleteBtn: {
     backgroundColor: colors.dangerBg,
   },
   imageDeleteBtnText: {
     color: colors.danger,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  linkRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  applyLinkBtn: {
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    paddingHorizontal: spacing.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: radius.md,
-  },
-  applyLinkBtnText: {
-    color: colors.primaryText,
     fontSize: 13,
     fontWeight: '600',
   },

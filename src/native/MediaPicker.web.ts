@@ -90,6 +90,7 @@ export const pickDocuments = () => chooseFiles('');
 
 export const pickFromGallery =(kind: MediaKind) => chooseFile(kind === 'image' ? 'image/*' : 'video/*');
 export const captureWithCamera = (kind: MediaKind) => chooseFile(kind === 'image' ? 'image/*' : 'video/*', 'environment');
+export const pickImageFile = () => chooseFile('image/*');
 export const pickAudioFile = () => chooseFile('audio/*');
 export const pickPhotoOrVideo = () => chooseFile('image/*,video/*');
 /** Documentos: PDF, Word, Excel, PowerPoint, TXT, CSV e outros. */

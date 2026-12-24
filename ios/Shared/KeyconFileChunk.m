@@ -9,6 +9,7 @@
 //
 // Este arquivo entra nos dois alvos (ios/project.yml: pasta Shared).
 #import <Foundation/Foundation.h>
+#import <ImageIO/ImageIO.h>
 #import <React/RCTBridgeModule.h>
 
 static NSString *const kChunksDir = @"upload-chunks";
@@ -127,6 +128,37 @@ RCT_EXPORT_METHOD(remove:(NSString *)path
     [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
   }
   resolve(@YES);
+}
+
+// A foto em JPEG, no máximo 2048 px, já em pé (o HEIC do iPhone nem todo Android mostra)
+RCT_EXPORT_METHOD(toJpeg:(NSString *)uri
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  dispatch_async([KeyconFileChunk queue], ^{
+    @autoreleasepool {
+      NSURL *url = [KeyconFileChunk fileURLFor:uri];
+      CGImageSourceRef source = url ? CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL) : NULL;
+      NSDictionary *options = @{
+        (__bridge id)kCGImageSourceCreateThumbnailFromImageAlways : @YES,
+        (__bridge id)kCGImageSourceCreateThumbnailWithTransform : @YES,
+        (__bridge id)kCGImageSourceThumbnailMaxPixelSize : @2048,
+      };
+      CGImageRef image = source ? CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options) : NULL;
+      if (source) CFRelease(source);
+      NSURL *out = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"jpg"]]];
+      CGImageDestinationRef destination = image ? CGImageDestinationCreateWithURL((__bridge CFURLRef)out, CFSTR("public.jpeg"), 1, NULL) : NULL;
+      BOOL ok = NO;
+      if (destination) {
+        CGImageDestinationAddImage(destination, image, (__bridge CFDictionaryRef)@{(__bridge id)kCGImageDestinationLossyCompressionQuality : @0.8});
+        ok = CGImageDestinationFinalize(destination);
+        CFRelease(destination);
+      }
+      if (image) CGImageRelease(image);
+      if (ok) resolve(out.absoluteString);
+      else reject(@"E_IMAGE", @"O arquivo escolhido não pôde ser lido.", nil);
+    }
+  });
 }
 
 @end
