@@ -13,6 +13,8 @@ export LAB_OUT="${LAB_OUT:-$(mktemp -d)}"; mkdir -p "$LAB_OUT"
 cd "$ROOT" || exit 1
 
 sed -i '' 's/DEMO_MODE = false/DEMO_MODE = true/' src/config/demo.ts
+# Para fingir a falta de memória e a conversão recusada (AppTests/testVideoPesado)
+cp "$HERE/keyboard/Falhas.m" ios/CorretorKeyboardExtension/
 cat >> index.js <<'JS'
 
 // Laboratório (scripts/ci/smart-video/lab/app.sh): os vídeos de teste no Locker
