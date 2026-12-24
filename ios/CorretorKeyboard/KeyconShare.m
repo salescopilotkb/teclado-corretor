@@ -1,10 +1,9 @@
-// KeyconShare — envia arquivos do app (áudio dos atalhos, foto do produto com o texto).
+// KeyconShare — envia arquivos do app pelo compartilhamento do iPhone.
 //
-// O teclado do iPhone não pode colocar áudio nem foto na conversa. Se o Colar não aparecer, a
-// pessoa pede para enviar pelo app (keycon://share), que baixa os arquivos (`fetch`) e abre o
-// compartilhamento do iPhone com o WhatsApp entre as primeiras opções (`share`). A pessoa
-// escolhe a conversa e envia; o texto vai junto como legenda da foto. Só existe no app (não
-// no teclado).
+// Hoje só o áudio usa: foto e vídeo saem sempre pelo teclado. Se o Colar não aparecer para o
+// áudio, a pessoa pede para enviar pelo app (keycon://share), que baixa os arquivos (`fetch`) e
+// abre o compartilhamento do iPhone com o WhatsApp entre as primeiras opções (`share`). A pessoa
+// escolhe a conversa e envia; um texto, se houver, vai junto. Só existe no app (não no teclado).
 #import <React/RCTBridgeModule.h>
 #import <UIKit/UIKit.h>
 #import "KeyconSmartVideo.h"

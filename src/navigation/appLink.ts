@@ -1,6 +1,6 @@
 /**
  * Abrir o app numa tela: o teclado pede (botão da nuvem → aba Locker, "+ Novo produto"
- * no iPhone → cadastro no app, enviar áudio/foto no iPhone → o app entrega ao WhatsApp)
+ * no iPhone → cadastro no app, áudio que não colou no iPhone → o app entrega ao WhatsApp)
  * e o app vai direto para lá. Sem login, o pedido fica guardado até a pessoa entrar.
  *
  * O pedido fica gravado no armazenamento que o app e o teclado dividem, e o app o

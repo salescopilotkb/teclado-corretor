@@ -1,42 +1,15 @@
-/** Faixa fina embaixo do cabeçalho: algo que o app está fazendo agora (ou acabou de fazer). */
+/** Faixa fina embaixo do cabeçalho: algo que o app está fazendo agora. */
 import React from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { t } from '../../i18n';
-import { Icon } from '../../keyboard/components/Icon';
-import type { IconName } from '../../keyboard/components/Icon';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
 
-interface StatusBannerProps {
-  text: string;
-  /** Sem ícone = em andamento (a rodinha). */
-  icon?: IconName;
-  danger?: boolean;
-  /** 0 a 1; sem valor = sem a barra. */
-  progress?: number;
-  onClose?: () => void;
-  testID?: string;
-}
-
-export function StatusBanner({ text, icon, danger, progress, onClose, testID }: StatusBannerProps) {
+export function StatusBanner({ text, testID }: { text: string; testID?: string }) {
   const colors = useColors();
   const styles = useStyles();
-  const tint = danger ? colors.danger : colors.primaryText;
   return (
-    <View testID={testID} style={[styles.box, danger && styles.danger]} accessibilityLiveRegion="polite">
-      {icon ? <Icon name={icon} size={18} color={tint} /> : <ActivityIndicator size="small" color={tint} />}
-      <View style={styles.texts}>
-        <Text style={[styles.text, danger && { color: colors.danger }]}>{text}</Text>
-        {progress !== undefined ? (
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${Math.max(3, Math.round(progress * 100))}%` }]} />
-          </View>
-        ) : null}
-      </View>
-      {onClose ? (
-        <Pressable testID={testID && `${testID}-close`} accessibilityRole="button" accessibilityLabel={t('Fechar')} hitSlop={12} onPress={onClose}>
-          <Icon name="fechar" size={16} color={colors.textMuted} />
-        </Pressable>
-      ) : null}
+    <View testID={testID} style={styles.box} accessibilityLiveRegion="polite">
+      <ActivityIndicator size="small" color={colors.primaryText} />
+      <Text style={styles.text}>{text}</Text>
     </View>
   );
 }
@@ -53,9 +26,5 @@ const useStyles = makeStyles(colors => ({
     borderRadius: radius.md,
     backgroundColor: colors.surfaceAlt,
   },
-  danger: { backgroundColor: colors.dangerBg },
-  texts: { flex: 1, gap: 6 },
-  text: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.text },
-  track: { height: 4, borderRadius: 2, backgroundColor: colors.divider, overflow: 'hidden' },
-  fill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
+  text: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.text },
 }));

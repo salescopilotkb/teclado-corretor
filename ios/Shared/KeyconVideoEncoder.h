@@ -63,11 +63,22 @@ typedef NSError *_Nullable (^KeyconVideoFrame)(double fraction);
 /// tentativa, quando a anterior passou do tamanho (DBL_MAX = a primeira).
 + (KeyconVideoPlan)planFor:(NSDictionary *)info target:(long long)target ceiling:(double)ceiling maxShort:(double)maxShort;
 
-/// Converte para MP4 (H.264 + AAC), quadro a quadro. nil = deu certo; com erro, `output` não fica no disco.
+/// Converte para MP4 (H.264 + AAC), quadro a quadro. `lean`: com o mínimo de memória, para o teclado
+/// (a rotação vai marcada no arquivo). nil = deu certo; com erro, `output` não fica no disco.
 + (nullable NSError *)encode:(NSURL *)input
                           to:(NSURL *)output
                         plan:(KeyconVideoPlan)plan
                     duration:(double)duration
+                        lean:(BOOL)lean
+                         run:(KeyconVideoRun *)run
+                     onFrame:(nullable KeyconVideoFrame)onFrame;
+
+/// O mesmo, pelo serviço de vídeo do iPhone, que trabalha fora deste processo e não gasta a memória dele.
+/// Do `plan` só vale a resolução, e aproximada: ele tem as dele, e baixa a qualidade para caber em `limit`.
++ (nullable NSError *)export:(NSURL *)input
+                          to:(NSURL *)output
+                        plan:(KeyconVideoPlan)plan
+                       limit:(long long)limit
                          run:(KeyconVideoRun *)run
                      onFrame:(nullable KeyconVideoFrame)onFrame;
 

@@ -1,11 +1,32 @@
 import XCTest
 
 /// A pessoa usando o teclado: abre o campo, manda, toca e segura, escolhe Colar.
-final class LabTests: XCTestCase {
+final class LabTests: LabJudge {
     private let app = XCUIApplication()
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
-    private func say(_ text: String) { print("LAB|\(text)") }
+    /// Os textos só medem o simulador, que às vezes trava logo depois de ligar: não reprovam
+    private func check(_ test: LabCase, _ ok: Bool, _ what: String) {
+        guard ["text", "context"].contains(test.action) else { return check(test.id, ok, what) }
+        if !ok { say("\(test.id)|\(what)") }
+    }
+
+    /// "copiado id|resposta|12.3 s|memória…|parou…|fases|1 x tipo|pedaços no disco: 0|formas: …"
+    private func checkCopied(_ test: LabCase, _ label: String) {
+        guard !["text", "context", "app", "raw", "die", "kill"].contains(test.action) else { return }
+        let parts = label.components(separatedBy: "|")
+        check(test, parts.count > 8 && parts[1] == test.answer, "devia responder: \(test.answer)")
+        guard parts.count > 8 else { return }
+        if !test.ways.isEmpty { check(test, parts[8].hasSuffix(test.ways), "devia terminar em \(test.ways), e foi \(parts[8])") }
+        if test.within > 0 { check(test, (Double(parts[2].dropLast(2)) ?? 999) <= test.within, "levou \(parts[2])") }
+        if ["cancel", "full"].contains(test.action) { check(test, parts[7] == "pedaços no disco: 0", parts[7]) }
+    }
+
+    /// "vivo 15510 avisos…" → o processo do teclado
+    private var process: String {
+        let words = app.staticTexts["vivo"].label.components(separatedBy: " ")
+        return words.first == "vivo" && words.count > 1 ? words[1] : "nenhum"
+    }
 
     private func wait(_ element: XCUIElement, _ prefix: String, _ timeout: TimeInterval) -> Bool {
         let end = Date().addingTimeInterval(timeout)
@@ -79,7 +100,7 @@ final class LabTests: XCTestCase {
             let id = "mensagens-\(kind)"
             field.tap()
             sleep(2)
-            let command: [String: Any] = ["id": id, "action": "copy", "files": [file], "limitMB": 2000, "mode": mode, "refuse": false]
+            let command: [String: Any] = ["id": id, "action": "copy", "files": [file], "limitMB": 2000, "mode": mode]
             try? JSONSerialization.data(withJSONObject: command).write(to: group.appendingPathComponent("lab-command.json"), options: .atomic)
             var message = "SEM RESPOSTA DO TECLADO"
             for _ in 0..<60 {
@@ -128,7 +149,8 @@ final class LabTests: XCTestCase {
         }
         say("teclado|\(app.staticTexts["vivo"].label)")
         for test in Lab.cases {
-            if test.action != "die", !openKeyboard() { say("\(test.id)|O TECLADO NÃO VOLTOU"); break }
+            if test.action != "die", !openKeyboard() { check(test, false, "O TECLADO NÃO VOLTOU"); break }
+            let before = process
             next.tap()
             if test.action == "leave" {
                 sleep(12)
@@ -150,16 +172,20 @@ final class LabTests: XCTestCase {
                 _ = openKeyboard()
                 say("\(test.id)|na volta: \(app.staticTexts["vivo"].label)")
             }
+            if ["leave", "hide"].contains(test.action) { check(test, process == before, "o iPhone fechou o teclado: era \(before), agora é \(process)") }
             guard wait(state, "copiado \(test.id)", test.timeout) else {
-                say("\(test.id)|SEM RESPOSTA|\(state.label)|\(app.staticTexts["vivo"].label)")
+                check(test, false, "SEM RESPOSTA|\(state.label)|\(app.staticTexts["vivo"].label)")
                 continue
             }
             say(state.label)
+            checkCopied(test, state.label)
             guard test.paste, state.label.contains("|ok|") || test.action == "die" else { continue }
-            guard paste() else { say("\(test.id)|SEM O COLAR"); continue }
-            if !wait(state, "colado \(test.id)", 90) { say("\(test.id)|O COLAR NÃO TERMINOU|\(state.label)"); continue }
+            guard paste() else { check(test, false, "SEM O COLAR"); continue }
+            if !wait(state, "colado \(test.id)", 90) { check(test, false, "O COLAR NÃO TERMINOU|\(state.label)"); continue }
             say(state.label)
+            guard !["app", "raw"].contains(test.action) else { continue }
+            checkPasted(test.id, state.label, test.files.map { ($0 as NSString).lastPathComponent }, limitMB: test.isShrunk ? test.limitMB : nil)
         }
-        say("fim")
+        finish()
     }
 }

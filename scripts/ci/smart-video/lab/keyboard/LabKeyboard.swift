@@ -6,6 +6,15 @@ final class LabKeyboard: UIInputViewController {
     private static var last = ""
     private static weak var shared: LabKeyboard?
     private var timer: Timer?
+    /// Um envio por vez: o pedido seguinte espera o anterior, que o teste pode ter desistido de esperar
+    private static var busy = false
+    /// Quantas vezes o teclado saiu da tela e voltou, e quantas o iPhone avisou que o app saiu e voltou
+    private static var trips = [0, 0, 0, 0]
+    private static let followHost: Void = {
+        for (index, name) in [(2, Notification.Name.NSExtensionHostDidEnterBackground), (3, .NSExtensionHostWillEnterForeground)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in trips[index] += 1 }
+        }
+    }()
 
     /// Dois pedaços de download esquecidos: o de dois dias atrás tem de sair do disco; o de agora, ficar
     private static let leftovers: Void = {
@@ -22,10 +31,23 @@ final class LabKeyboard: UIInputViewController {
         return files.filter { $0.hasPrefix("CFNetworkDownload_") && !["CFNetworkDownload_velho.tmp", "CFNetworkDownload_novo.tmp"].contains($0) }.count
     }
 
+    /// O que o relatório dos testes anotou neste envio: de que forma cada vídeo foi reduzido
+    private static func steps(since start: Date) -> String {
+        guard let data = try? Data(contentsOf: Lab.file("Library/Caches/smart-video-report.json")),
+              let entries = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return "" }
+        return entries.filter { ($0["at"] as? Double ?? 0) >= start.timeIntervalSince1970 * 1000 && ($0["step"] as? String == "keyboard" || $0["late"] != nil) }.map { entry in
+            if entry["late"] != nil { return "confirmou depois" }
+            let failed = (entry["failures"] as? [[String: Any]] ?? []).map { "\($0["way"] ?? "?") erro \($0["error"] ?? "?")" }
+            let last = entry["original"] != nil ? "original" : entry["error"].map { "ERRO \($0)" } ?? "\(entry["way"] ?? "como está")"
+            return (failed + [last]).joined(separator: " > ")
+        }.joined(separator: " + ")
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         Self.shared = self
         _ = Self.leftovers
+        _ = Self.followHost
         view.backgroundColor = .systemTeal
         label.numberOfLines = 0
         label.font = .systemFont(ofSize: 20)
@@ -41,6 +63,8 @@ final class LabKeyboard: UIInputViewController {
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         label.text = "Teclado do laboratório"
+        // Como o teclado do KEYCON: anota a forma que estava em uso quando o iPhone o fechou
+        _ = KeyconSmartVideo.takeUnfinished()
         if MediaPasteboard.takeStopped() {
             label.text = "AVISO: o envio anterior parou"
             Lab.write("lab-stopped.json", ["count": (Lab.read("lab-stopped.json")?["count"] as? Int ?? 0) + 1])
@@ -52,11 +76,13 @@ final class LabKeyboard: UIInputViewController {
     // Como no teclado do KEYCON (KeyboardViewController)
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        Self.trips[1] += 1
         MediaPasteboard.isOnScreen = true
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        Self.trips[0] += 1
         if Self.shared === self { MediaPasteboard.isOnScreen = false }
     }
 
@@ -77,7 +103,10 @@ final class LabKeyboard: UIInputViewController {
     }
 
     private func tick() {
-        Lab.write("lab-alive.json", ["pid": Int(getpid()), "at": Date().timeIntervalSince1970, "full": hasFullAccess])
+        Lab.write("lab-alive.json", [
+            "pid": Int(getpid()), "at": Date().timeIntervalSince1970, "full": hasFullAccess,
+            "trips": "teclado saiu \(Self.trips[0]) e voltou \(Self.trips[1]), app saiu \(Self.trips[2]) e voltou \(Self.trips[3])",
+        ])
         guard let command = Lab.read("lab-command.json"), let id = command["id"] as? String, id != Self.last else { return }
         Self.last = id
         // Cada pedido uma vez só, mesmo se o teclado abrir de novo no meio
@@ -110,11 +139,12 @@ final class LabKeyboard: UIInputViewController {
             return
         }
         // O disco de 40 MB do caso "cheio" demora a sair
-        if action != "full", Lab.read("lab-disk-on.json") != nil {
+        if Self.busy || action != "full" && Lab.read("lab-disk-on.json") != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.run(id, command) }
             return
         }
-        UserDefaults.standard.set(command["refuse"] as? Bool ?? false, forKey: "lab.recusa")
+        Self.busy = true
+        Lab.write("lab-falhas.json", command["falhas"] as? [String: Any] ?? [:])
         let defaults = UserDefaults(suiteName: Lab.group)
         defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
         defaults?.set(command["mode"] as? String ?? "auto", forKey: "smartVideo.copyMode")
@@ -125,10 +155,17 @@ final class LabKeyboard: UIInputViewController {
         label.text = id
         MediaPasteboard.copy(urls, progress: { phase, value in
             DispatchQueue.main.async {
-                if phases.last != phase { phases.append(phase) }
+                if phases.last != phase {
+                    phases.append(phase)
+                    // No meio da conversão, e não do download
+                    if action == "kill", phase == "optimize" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { kill(getpid(), SIGKILL) }
+                    }
+                }
                 self.label.text = "\(id)\n\(phase) \(Int(value * 100))%"
             }
         }) { result in
+            Self.busy = false
             let peak = meter.stop()
             var message = "ok"
             if case .failure(let error) = result { message = error.reason.localizedDescription }
@@ -140,7 +177,7 @@ final class LabKeyboard: UIInputViewController {
                     "id": id, "message": message, "seconds": seconds,
                     "baseMB": meter.base, "peakMB": peak, "stall": round(meter.stall * 10) / 10, "phases": phases.joined(separator: "+"),
                     "types": UIPasteboard.general.types.joined(separator: ","), "items": UIPasteboard.general.numberOfItems,
-                    "loose": Self.loose(),
+                    "loose": Self.loose(), "steps": Self.steps(since: start),
                 ])
                 if action == "full" { try? FileManager.default.removeItem(at: Lab.file("lab-disk.json")) }
             }
