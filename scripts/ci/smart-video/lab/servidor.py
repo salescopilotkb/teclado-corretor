@@ -4,6 +4,8 @@
 /lento/arquivo  leva uns 24 s
 /arrasta/arquivo  leva uns 70 s
 /cai/arquivo    a conexão cai na metade, só na primeira vez
+/caindo/arquivo  a conexão cai toda vez, com um décimo do arquivo por vez
+/semfim/arquivo  não diz o tamanho e repete o arquivo sem parar
 /mudo/arquivo   aceita o pedido e nunca responde
 
 Uso: python3 servidor.py <pasta> <porta>
@@ -33,6 +35,21 @@ class Pedido(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         total = os.path.getsize(caminho)
+        if modo == 'semfim':
+            self.send_response(200)
+            self.send_header('Content-Type', self.guess_type(caminho))
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            self.close_connection = True
+            with open(caminho, 'rb') as arquivo:
+                dados, enviado = arquivo.read(), 0
+            try:
+                while enviado < 1 << 30:
+                    self.wfile.write(dados)
+                    enviado += len(dados)
+            except OSError:
+                self.log_message('"%s" parou depois de %d', self.path, enviado)
+            return
         pedido = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
         posicao = int(pedido.group(1)) if pedido else 0
         # As miniaturas pedem pedaços: mandar o arquivo inteiro (1 GB) travava o simulador
@@ -50,6 +67,8 @@ class Pedido(http.server.SimpleHTTPRequestHandler):
         if modo == 'cai' and self.path not in caidos:
             caidos.add(self.path)
             fim = total // 2
+        if modo == 'caindo':
+            fim = min(posicao + total // 10, total)
         partes = 100
         with open(caminho, 'rb') as arquivo:
             arquivo.seek(posicao)
