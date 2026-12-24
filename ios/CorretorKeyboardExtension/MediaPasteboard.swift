@@ -48,6 +48,14 @@ enum MediaPasteboard {
     /// Quantos baixam ao mesmo tempo: o mesmo que o iPhone deixa por servidor. Para quem espera na
     /// fila dele também corre o minuto sem resposta, e numa internet lenta os últimos falhavam.
     private static let maxDownloads = 4
+    /// Quantas vezes insiste quando o iPhone para a conversão com o teclado na tela. Ele só devia
+    /// parar quem sai da tela: se não a deixa nem andar, quem prepara o vídeo é o app.
+    private static let maxRefusals = 3
+
+    /// O teclado está na tela (KeyboardViewController).
+    static var isOnScreen = true
+    /// As conversões que o iPhone recusou neste processo, com o teclado na tela (na fila principal).
+    private static var refusals = 0
 
     /// Andamento: "download" ou "optimize", de 0 a 1.
     typealias Progress = (_ phase: String, _ fraction: Double) -> Void
@@ -133,6 +141,8 @@ enum MediaPasteboard {
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
         private var asleep = false
+        /// O iPhone deu mesmo o tempo a mais (ver `stayAwake`)
+        private var granted = false
         private var byPerson = false
         private var keeping = true
         private var waiting: [UUID: () -> Void] = [:]
@@ -236,17 +246,26 @@ enum MediaPasteboard {
                 asleep = false
                 if hold != nil { return true }
                 hold = mine
+                granted = false
                 return false
             }
             if busy { return }
             ProcessInfo.processInfo.performExpiringActivity(withReason: "KEYCON: baixar o arquivo") { [weak self] expired in
                 if expired {
-                    self?.pause()
-                    self?.letSleep()
+                    self?.timeIsUp()
                 } else {
+                    self?.gotTime()
                     mine.wait()
                 }
             }
+        }
+
+        private func gotTime() { locked { granted = true } }
+
+        /// Já na primeira chamada = o iPhone não deu tempo nenhum: o envio segue sem ele.
+        private func timeIsUp() {
+            if locked({ granted }) { pause() }
+            letSleep()
         }
 
         func letSleep() {
@@ -277,7 +296,10 @@ enum MediaPasteboard {
         func sweep() {
             if Job.swept { return }
             Job.swept = true
-            DispatchQueue.global(qos: .utility).async { self.dropOthers(olderThan: 24 * 60 * 60) }
+            DispatchQueue.global(qos: .utility).async {
+                self.dropOthers(olderThan: 24 * 60 * 60)
+                KeyconSmartVideo.dropParts(olderThan: 24 * 60 * 60)
+            }
         }
 
         /// Cabe no iPhone, com folga (e com a versão otimizada, se for vídeo)? Com pouco espaço, a
@@ -589,9 +611,18 @@ enum MediaPasteboard {
                 completion(result)
                 return
             }
-            item.job.wait(min(8, pow(2, Double(tries)))) {
-                item.job.stayAwake()
-                obtain(item, tries: tries + 1, completion: completion)
+            DispatchQueue.main.async {
+                if isOnScreen, KeyconVideoIsError(error, .interrupted), !KeyconSmartVideo.encoderWorks {
+                    refusals += 1
+                    if refusals > maxRefusals {
+                        completion(.failure(KeyconSmartVideo.leaveToApp(for: item.url)))
+                        return
+                    }
+                }
+                item.job.wait(min(8, pow(2, Double(tries)))) {
+                    item.job.stayAwake()
+                    obtain(item, tries: tries + 1, completion: completion)
+                }
             }
         }
         if !item.original {
@@ -643,7 +674,7 @@ enum MediaPasteboard {
                 let reason = error as NSError?
                 let fresh = reason?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
                 let why = failure(reason, tries: tries, started: part != nil || fresh != nil || item.meter.isMoving)
-                if part != nil, fresh == nil, why != .dropped, !item.job.isStopped {
+                if part != nil, fresh == nil, !KeyconSmartVideo.connectionFell(error), !item.job.isStopped {
                     // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
                     // temporários): recomeça do zero, com o link de agora
                     download(item, tries: tries, completion: completion)
