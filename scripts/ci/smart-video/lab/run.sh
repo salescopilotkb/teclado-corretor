@@ -42,7 +42,7 @@ PY
       -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v $5 -minrate $5 -maxrate $5 -bufsize $5 -c:a aac "$6"
   }
   cheio 1920x1080 15 8 60 34M 02-33mb.mp4 &
-  ( cheio 1280x720 30 20 20 6M "$W/a.mp4"; ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-longo.mp4 ) &
+  ( cheio 1280x720 15 20 30 6M "$W/a.mp4"; ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-longo.mp4 ) &
   if [ "${LAB_APP:-}" ]; then ( cheio 1920x1080 10 10 100 146M "$W/b.mp4"; ff -stream_loop 6 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) & fi
   wait
   ls -l | awk 'NR > 1 { printf "      %-14s %8.1f MB\n", $9, $5 / 1048576 }'
@@ -103,12 +103,12 @@ sqlite3 "$DATA/Library/TCC/TCC.db" "INSERT OR REPLACE INTO access (service, clie
 xcrun simctl spawn "$UDID" launchctl stop com.apple.SpringBoard; sleep 20
 since "teclado ligado"
 wait $V
-python3 -m http.server 8099 --bind 127.0.0.1 --directory "$W/www" > "$OUT/servidor.log" 2>&1 & WEB=$!
+python3 "$HERE/servidor.py" "$W/www" 8099 > "$OUT/servidor.log" 2>&1 & WEB=$!
 
 # Uma foto da tela a cada 10 s, para ver depois
 ( n=0; while true; do sleep 10; n=$((n + 1)); xcrun simctl io "$UDID" screenshot "$OUT/tela-$(printf %03d $n).png" >/dev/null 2>&1; done ) & SHOTS=$!
 testa() {
-  limite 1500 xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
+  limite 2100 xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
     -collect-test-diagnostics never -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
   since "teste terminado ($?)"
 }
@@ -127,6 +127,7 @@ cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "
 
 echo "== Arquivos (sha)"; cat "$OUT/arquivos.txt"
 echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
+echo "== Internet ruim (servidor)"; grep -E "/(cai|lento|arrasta|mudo)/|bytes=" "$OUT/servidor.log" | head -30
 echo "== O teclado fechou?"; grep -iE "exited|terminat|killed|crash|jetsam|watchdog|exit reason" "$OUT/teclado.log" | cut -c1-330 | head -25
 grep -E "error:|XCTAssert|failed" "$OUT/teste.log" | sort -u | head -20
 grep -q "LAB|fim" "$OUT/teste.log" && echo "LAB: TERMINADO" || { echo "LAB: NÃO TERMINOU"; tail -40 "$OUT/teste.log"; }

@@ -60,7 +60,7 @@ final class LabKeyboard: UIInputViewController {
             self.label.text = "\(id)\n\(message)"
             Lab.write("lab-result.json", [
                 "id": id, "message": message, "seconds": round(Date().timeIntervalSince(start) * 10) / 10,
-                "baseMB": meter.base, "peakMB": peak, "phases": phases.joined(separator: "+"),
+                "baseMB": meter.base, "peakMB": peak, "stall": round(meter.stall * 10) / 10, "phases": phases.joined(separator: "+"),
                 "types": UIPasteboard.general.types.joined(separator: ","), "items": UIPasteboard.general.numberOfItems,
             ])
         }
@@ -70,10 +70,12 @@ final class LabKeyboard: UIInputViewController {
     }
 }
 
-/// O pico de memória do teclado durante o envio.
+/// O pico de memória do teclado durante o envio, e quanto tempo ele ficou sem responder ao toque.
 private final class Memory {
     let base: Int
+    private(set) var stall: TimeInterval = 0
     private var peak = 0
+    private var asked: Date?
     private var running = true
     private let lock = NSLock()
 
@@ -85,6 +87,16 @@ private final class Memory {
                 lock.lock()
                 let go = running
                 peak = max(peak, Memory.footprint())
+                if let asked = asked {
+                    stall = max(stall, Date().timeIntervalSince(asked))
+                } else {
+                    asked = Date()
+                    DispatchQueue.main.async {
+                        self.lock.lock()
+                        self.asked = nil
+                        self.lock.unlock()
+                    }
+                }
                 lock.unlock()
                 if !go { return }
                 usleep(10_000)

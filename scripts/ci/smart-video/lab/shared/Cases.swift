@@ -10,6 +10,8 @@ struct LabCase {
     var limitMB = 2000
     var mode = "auto"
     var paste = true
+    /// Quantos segundos fica fora do app (leave)
+    var away: UInt32 = 20
     var timeout: TimeInterval = 60
 }
 
@@ -30,20 +32,17 @@ enum Lab {
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
-    static let sizes = [5, 10, 15, 20, 30, 50, 64, 100, 250, 500, 1000]
-
     static let cases: [LabCase] = {
-        // Até onde o iPhone copia: como o app faz (auto) e tudo na memória (data)
-        var list = sizes.map { LabCase(id: "auto-\($0)", files: ["\($0).mp4"]) }
-        list += [30, 50, 100, 250, 500, 1000].map { LabCase(id: "data-\($0)", files: ["\($0).mp4"], mode: "data") }
-        // O teclado fecha entre o copiar e o colar
-        for mode in ["data", "file"] {
-            list.append(LabCase(id: "fecha-\(mode)", files: ["20.mp4"], mode: mode, paste: false))
-            list.append(LabCase(id: "fecha-\(mode)-colar", action: "die"))
-        }
+        var list = [LabCase(id: "auto-5", files: ["5.mp4"])]
         // Vários de uma vez, foto e áudio
         list.append(LabCase(id: "tres-juntos", files: ["5.mp4", "10.mp4", "foto.jpg"]))
         list.append(LabCase(id: "audio", files: ["som.m4a"]))
+        // Internet ruim (servidor.py): a conexão cai na metade; o servidor não responde
+        list.append(LabCase(id: "conexao-cai", files: ["cai/20.mp4"], timeout: 120))
+        list.append(LabCase(id: "sem-resposta", files: ["mudo/5.mp4"], paste: false, timeout: 120))
+        // Sai do app durante o download: um termina com a pessoa fora; o outro, só na volta
+        list.append(LabCase(id: "sai-e-termina", action: "leave", files: ["lento/10.mp4"], timeout: 120))
+        list.append(LabCase(id: "sai-baixando", action: "leave", files: ["arrasta/15.mp4"], away: 50, timeout: 180))
         // Convertendo de verdade
         list.append(LabCase(id: "converte-33", files: ["02-33mb.mp4"], limitMB: 24, timeout: 240))
         list.append(LabCase(id: "converte-33-denovo", files: ["02-33mb.mp4"], limitMB: 24))
@@ -51,6 +50,14 @@ enum Lab {
         // Sai do app no meio e volta: o envio continua sozinho. Depois, o mesmo vídeo já está pronto
         list.append(LabCase(id: "sai-no-meio", action: "leave", files: ["06-longo.mp4"], limitMB: 24, timeout: 420))
         list.append(LabCase(id: "volta", files: ["06-longo.mp4"], limitMB: 24))
+        // O teclado fecha entre o copiar e o colar
+        for mode in ["data", "file"] {
+            list.append(LabCase(id: "fecha-\(mode)", files: ["20.mp4"], mode: mode, paste: false))
+            list.append(LabCase(id: "fecha-\(mode)-colar", action: "die"))
+        }
+        // Até onde o iPhone copia: como o app faz (auto) e tudo na memória (data)
+        list += [10, 15, 20, 30, 50, 64, 100, 250, 500, 1000].map { LabCase(id: "auto-\($0)", files: ["\($0).mp4"]) }
+        list += [30, 50, 100, 250, 500, 1000].map { LabCase(id: "data-\($0)", files: ["\($0).mp4"], mode: "data") }
         return list
     }()
 }

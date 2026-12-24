@@ -40,10 +40,21 @@ static UIViewController *KeyconTopController(void)
   return vc;
 }
 
-/// Os arquivos do envio de agora (os do anterior saem quando começa outro).
+/// Os arquivos dos envios, para o compartilhamento do iPhone.
 static NSURL *KeyconShareRoot(void)
 {
   return [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES] URLByAppendingPathComponent:@"keycon-share" isDirectory:YES];
+}
+
+/// Apaga os dos envios de mais de 1 h atrás (os de um compartilhamento ainda aberto ficam).
+static void KeyconShareSweep(void)
+{
+  NSFileManager *fm = NSFileManager.defaultManager;
+  for (NSURL *old in [fm contentsOfDirectoryAtURL:KeyconShareRoot() includingPropertiesForKeys:@[ NSURLContentModificationDateKey ] options:0 error:nil]) {
+    NSDate *date = nil;
+    [old getResourceValue:&date forKey:NSURLContentModificationDateKey error:nil];
+    if (!date || -date.timeIntervalSinceNow > 60 * 60) [fm removeItemAtURL:old error:nil];
+  }
 }
 
 /// Uma pasta para cada arquivo: dois podem ter o mesmo nome.
@@ -88,7 +99,7 @@ RCT_EXPORT_METHOD(fetch:(NSArray<NSString *> *)urls
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
-  [NSFileManager.defaultManager removeItemAtURL:KeyconShareRoot() error:nil];
+  KeyconShareSweep();
   NSMutableArray<NSURL *> *remote = [NSMutableArray array];
   for (NSString *u in urls) {
     NSURL *url = [NSURL URLWithString:u];

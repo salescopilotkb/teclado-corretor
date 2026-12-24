@@ -222,8 +222,9 @@ final class KeyboardBridge: RCTEventEmitter {
             MediaPasteboard.copy(urls, original: original, progress: progress) { result in
                 switch result {
                 case .success(let large):
-                    // Ficha do produto: o texto entra no campo; a foto vai copiada para colar junto
-                    if let caption = caption, !caption.isEmpty { vc.insert(caption) }
+                    // Ficha do produto: o texto entra no campo; a foto vai copiada para colar junto.
+                    // No teclado de agora: o iPhone cria outro se a pessoa saiu e voltou no meio
+                    if let caption = caption, !caption.isEmpty { (KeyboardViewController.shared ?? vc).insert(caption) }
                     // "copied-large": passou do tamanho seguro, e o Colar pode não aparecer
                     resolve(large ? "copied-large" : "copied")
                 case .failure(let failure):

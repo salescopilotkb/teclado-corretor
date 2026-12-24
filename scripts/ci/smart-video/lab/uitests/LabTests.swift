@@ -72,7 +72,7 @@ final class LabTests: XCTestCase {
             if test.action == "leave" {
                 sleep(12)
                 XCUIDevice.shared.press(.home)
-                sleep(20)
+                sleep(test.away)
                 app.activate()
                 _ = openKeyboard()
             }

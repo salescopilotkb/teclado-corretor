@@ -42,6 +42,9 @@ enum MediaPasteboard {
     static let maxImagePixels = 2560
     /// Quantas vezes o envio continua sozinho depois de parar (tela apagada, outro app, conexão caída).
     private static let maxTries = 8
+    /// Quantas vezes tenta de novo a cópia que o iPhone recusou (1, 2, 4 e 8 s depois, sem contar
+    /// o tempo com o teclado suspenso).
+    private static let maxCopyTries = 4
 
     /// Andamento: "download" ou "optimize", de 0 a 1.
     typealias Progress = (_ phase: String, _ fraction: Double) -> Void
@@ -392,20 +395,30 @@ enum MediaPasteboard {
             }
         }
 
-        group.notify(queue: .main) {
-            if current === job { current = nil }
-            let result: Result<Bool, CopyError>
-            if job.isCancelled {
-                result = .failure(CopyError(reason: Failure.cancelled, index: nil))
-            } else if let failure = failure {
-                result = .failure(failure)
-            } else {
-                result = write(entries.compactMap { $0 })
+        group.notify(queue: .main) { finish(job, entries.compactMap { $0 }, failure: failure, completion: completion) }
+    }
+
+    /// Fim do envio: copia o que ficou pronto. Com outro app na frente ou a tela apagada, o iPhone
+    /// recusa a cópia: tenta de novo quando o teclado volta.
+    private static func finish(_ job: Job, _ entries: [Entry], failure: CopyError?, tries: Int = 0,
+                               completion: @escaping (Result<Bool, CopyError>) -> Void) {
+        let result: Result<Bool, CopyError>
+        if job.isCancelled {
+            result = .failure(CopyError(reason: Failure.cancelled, index: nil))
+        } else if let failure = failure {
+            result = .failure(failure)
+        } else {
+            result = write(entries)
+            if case .failure = result, tries < maxCopyTries {
+                job.letSleep()
+                job.wait(pow(2, Double(tries))) { finish(job, entries, failure: nil, tries: tries + 1, completion: completion) }
+                return
             }
-            if case .success = result { job.cleanUp(copied: true) } else { job.cleanUp(copied: false) }
-            job.letSleep()
-            completion(result)
         }
+        if current === job { current = nil }
+        if case .success = result { job.cleanUp(copied: true) } else { job.cleanUp(copied: false) }
+        job.letSleep()
+        completion(result)
     }
 
     // MARK: - Área de transferência
@@ -562,8 +575,8 @@ enum MediaPasteboard {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             guard error == nil, (200..<300).contains(status), let location = location else {
                 let reason = error as NSError?
-                let why = failure(reason, tries: tries)
                 let fresh = reason?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+                let why = failure(reason, tries: tries, started: part != nil || fresh != nil)
                 if part != nil, fresh == nil, why != .dropped, !item.job.isStopped {
                     // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
                     // temporários): recomeça do zero, com o link de agora
@@ -614,11 +627,14 @@ enum MediaPasteboard {
         task.resume()
     }
 
-    private static func failure(_ reason: NSError?, tries: Int) -> Failure {
+    /// `started`: uma parte do arquivo já tinha chegado.
+    private static func failure(_ reason: NSError?, tries: Int, started: Bool) -> Failure {
         let code = reason?.code ?? 0
         if code == NSURLErrorCannotWriteToFile { return .noSpace }
         // Cancelled: parado por nós (`pause`)
-        if [NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut, NSURLErrorCancelled].contains(code) { return .dropped }
+        if [NSURLErrorNetworkConnectionLost, NSURLErrorCancelled].contains(code) { return .dropped }
+        // Um minuto sem resposta: só vale insistir se o arquivo já estava chegando
+        if code == NSURLErrorTimedOut { return started ? .dropped : .download }
         // Quando o teclado volta, a internet ainda pode demorar um instante
         if code == NSURLErrorNotConnectedToInternet, tries > 0 { return .dropped }
         return .download
@@ -653,7 +669,8 @@ enum MediaPasteboard {
             let renamed = file.appendingPathExtension(ext)
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
-        if type.conforms(to: .movie), !item.original {
+        // O áudio M4A também conta como "movie" para a Apple (é um MPEG-4)
+        if type.conforms(to: .movie), !type.conforms(to: .audio), !item.original {
             prepareVideo(named, item, completion: completion)
             return
         }

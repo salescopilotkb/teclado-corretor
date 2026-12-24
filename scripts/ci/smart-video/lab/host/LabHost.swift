@@ -97,7 +97,7 @@ final class HostController: UIViewController {
         guard waiting, let result = Lab.read("lab-result.json"), result["id"] as? String == Lab.cases[index].id else { return }
         waiting = false
         func text(_ key: String) -> String { "\(result[key] ?? "?")" }
-        state.text = "copiado \(Lab.cases[index].id)|\(text("message"))|\(text("seconds")) s|memória \(text("baseMB")) → \(text("peakMB")) MB"
+        state.text = "copiado \(Lab.cases[index].id)|\(text("message"))|\(text("seconds")) s|memória \(text("baseMB")) → \(text("peakMB")) MB|parou \(text("stall")) s"
             + "|\(text("phases"))|\(text("items")) x \(text("types"))"
     }
 
