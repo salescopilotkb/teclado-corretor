@@ -35,6 +35,7 @@ object MediaFiles {
     private const val MAX_BYTES = 5L * 1024 * 1024 * 1024
     private const val MAX_CACHE_BYTES = 150L * 1024 * 1024
     private const val MAX_REDIRECTS = 5
+    private val OGG_TYPES = setOf("audio/ogg", "audio/opus")
 
     data class Downloaded(val file: File, val mimeType: String)
 
@@ -77,6 +78,19 @@ object MediaFiles {
             bitmap.recycle()
         }
         return Downloaded(out, target)
+    }
+
+    /**
+     * O áudio no formato das mensagens de voz (OGG/Opus), para chegar com a velocidade
+     * 1x/1,5x/2x. Se não der (Android 9 ou mais antigo, arquivo estranho), vai o original.
+     * Lê e grava arquivo: chamar FORA da main thread.
+     */
+    fun voiceNote(media: Downloaded): Downloaded {
+        if (!media.mimeType.startsWith("audio/") || media.mimeType in OGG_TYPES) return media
+        val out = File(media.file.parentFile, "conv-${media.file.nameWithoutExtension}.ogg")
+        if (out.exists() && out.length() > 0) out.setLastModified(System.currentTimeMillis())
+        else if (!VoiceNote.convert(media.file, out)) return media
+        return Downloaded(out, "audio/ogg")
     }
 
     /**

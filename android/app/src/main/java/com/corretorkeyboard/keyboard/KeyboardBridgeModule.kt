@@ -559,7 +559,8 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
             val files = try {
                 list.mapIndexed { i, url ->
                     val file = MediaFiles.download(reactApplicationContext, url)
-                    if (documentNames == null) file
+                    // Áudio: como mensagem de voz, com a velocidade 1x/2x (no "Arquivo", vai o original)
+                    if (documentNames == null) MediaFiles.voiceNote(file)
                     else MediaFiles.named(reactApplicationContext, file, documentNames.getOrNull(i) ?: "")
                 }
             } catch (t: Throwable) {
