@@ -203,9 +203,10 @@ export async function signOut(): Promise<void> {
     (globalThis as { location?: { reload(): void } }).location?.reload();
     return;
   }
-  // Mesmo sem internet o login local é desfeito
+  // Só este aparelho: o padrão do Supabase encerra a conta em todos, e o outro celular segue
+  // parecendo logado, mas a nuvem recusa o que ele manda. Mesmo sem internet o login local é desfeito
   try {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
   } finally {
     Repo.clearAuth();
   }
