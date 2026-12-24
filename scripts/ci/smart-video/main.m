@@ -68,15 +68,23 @@ static double peakMB(void) {
 }
 
 typedef struct { double secs; int steps; } Timing;
+/// Este tempo sem andar = travou. O Mac da CI converte devagar (sem placa de vídeo), mas sempre anda.
+static const double kStuck = 60;
 
 static NSURL *prepare(NSURL *file, NSURL *remote, BOOL consume, BOOL keyboard, void (^_Nullable during)(void),
                       NSDictionary **info, NSError **error, Timing *timing) {
   NSDate *start = [NSDate date];
   dispatch_semaphore_t sem = dispatch_semaphore_create(0);
   __block NSURL *ready; __block NSDictionary *i; __block NSError *e; __block int steps = 0;
-  [KeyconSmartVideo prepareFile:file remote:remote consume:consume lowMemory:keyboard progress:^(double f) { steps++; if (steps == 2 && during) during(); }
+  __block volatile double at = 0, moved = CFAbsoluteTimeGetCurrent();
+  [KeyconSmartVideo prepareFile:file remote:remote consume:consume lowMemory:keyboard progress:^(double f) { steps++; at = f; moved = CFAbsoluteTimeGetCurrent(); if (steps == 2 && during) during(); }
                      completion:^(NSURL *r, NSDictionary *a, NSError *b) { ready = r; i = a; e = b; dispatch_semaphore_signal(sem); }];
-  dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+  while (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) != 0) {
+    if (CFAbsoluteTimeGetCurrent() - moved < kStuck) continue;
+    printf("    FALHOU: travou em %.0f%% (%.0f s sem andar): %s\n", at * 100, kStuck, file.lastPathComponent.UTF8String);
+    system([NSString stringWithFormat:@"sample %d 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-170 | head -150", getpid()].UTF8String);
+    exit(3);
+  }
   if (info) *info = i;
   if (error) *error = e;
   if (timing) *timing = (Timing){-[start timeIntervalSinceNow], steps};
@@ -275,6 +283,8 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
 
 int main(int argc, const char **argv) {
   @autoreleasepool {
+    // Cada linha sai na hora: se a parte for encerrada no meio, dá para ver até onde foi
+    setvbuf(stdout, NULL, _IOLBF, 0);
     method_exchangeImplementations(
         class_getInstanceMethod([NSFileManager class], @selector(containerURLForSecurityApplicationGroupIdentifier:)),
         class_getInstanceMethod([NSFileManager class], @selector(teste_container:)));
