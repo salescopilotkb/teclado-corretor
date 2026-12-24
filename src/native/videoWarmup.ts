@@ -195,6 +195,8 @@ export function startVideoWarmup(): () => void {
     } finally {
       release();
       asking = false;
+      // Os outros esperavam por este
+      warmLater();
     }
   };
 
@@ -232,12 +234,16 @@ export function startVideoWarmup(): () => void {
     }
   };
 
+  function warmLater() {
+    if (timer) clearTimeout(timer);
+    timer = stopped ? null : setTimeout(warm, WARMUP_DELAY_MS);
+  }
+
   /** O que o teclado pediu começa já; os outros, quando tudo sossegar. */
   function wake() {
     if (stopped) return;
     prepareAsked();
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(warm, WARMUP_DELAY_MS);
+    warmLater();
   }
 
   wake();

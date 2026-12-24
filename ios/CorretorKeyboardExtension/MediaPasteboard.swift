@@ -52,8 +52,11 @@ enum MediaPasteboard {
     /// parar quem sai da tela: se não a deixa nem andar, quem prepara o vídeo é o app.
     private static let maxRefusals = 3
 
-    /// O teclado está na tela (KeyboardViewController).
-    static var isOnScreen = true
+    /// O teclado está na tela (KeyboardViewController). Ao sair dela, o envio pede de novo o tempo a
+    /// mais, se o iPhone não deu quando ele começou.
+    static var isOnScreen = true {
+        didSet { if !isOnScreen { current?.stayAwake() } }
+    }
     /// As conversões que o iPhone recusou neste processo, com o teclado na tela (na fila principal).
     private static var refusals = 0
 
@@ -136,19 +139,22 @@ enum MediaPasteboard {
 
     /// Um envio: os downloads dele (para parar) e a pasta dos arquivos baixados.
     private final class Job {
+        let urls: [URL]
         let folder: URL
         private let lock = NSLock()
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
         private var asleep = false
-        /// O iPhone deu mesmo o tempo a mais (ver `stayAwake`)
-        private var granted = false
+        /// Quando o tempo a mais acabar, é para parar? Sim, se o iPhone deu mesmo esse tempo ou se o
+        /// teclado já estava fora da tela: ele vai ser suspenso. Na tela e sem o tempo, o envio segue.
+        private var pausesAtEnd = false
         private var byPerson = false
         private var keeping = true
         private var waiting: [UUID: () -> Void] = [:]
         private var hold: DispatchSemaphore?
 
-        init() {
+        init(_ urls: [URL]) {
+            self.urls = urls
             folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -246,7 +252,7 @@ enum MediaPasteboard {
                 asleep = false
                 if hold != nil { return true }
                 hold = mine
-                granted = false
+                pausesAtEnd = !MediaPasteboard.isOnScreen
                 return false
             }
             if busy { return }
@@ -260,11 +266,11 @@ enum MediaPasteboard {
             }
         }
 
-        private func gotTime() { locked { granted = true } }
+        private func gotTime() { locked { pausesAtEnd = true } }
 
-        /// Já na primeira chamada = o iPhone não deu tempo nenhum: o envio segue sem ele.
+        /// Já na primeira chamada = o iPhone não deu tempo nenhum.
         private func timeIsUp() {
-            if locked({ granted }) { pause() }
+            if locked({ pausesAtEnd }) { pause() }
             letSleep()
         }
 
@@ -437,7 +443,7 @@ enum MediaPasteboard {
             }
         }
 
-        let job = Job()
+        let job = Job(parsed)
         current = job
         try? Data().write(to: sendingFile)
         job.sweep()
@@ -613,7 +619,7 @@ enum MediaPasteboard {
                 if isOnScreen, KeyconVideoIsError(error, .interrupted), !KeyconSmartVideo.encoderWorks {
                     refusals += 1
                     if refusals > maxRefusals {
-                        completion(.failure(KeyconSmartVideo.leaveToApp(for: item.url)))
+                        completion(.failure(leaveToApp(item)))
                         return
                     }
                 }
@@ -635,6 +641,15 @@ enum MediaPasteboard {
             }
         }
         download(item, tries: tries, completion: done)
+    }
+
+    /// O iPhone não deixa este teclado converter: quem prepara é o app, e numa ida só todos os vídeos
+    /// deste envio que já baixaram.
+    private static func leaveToApp(_ item: Item) -> Error {
+        for url in item.job.urls where KeyconSmartVideo.readyFile(for: url) == nil && KeyconSmartVideo.keptSource(for: url) != nil {
+            _ = KeyconSmartVideo.leaveToApp(for: url)
+        }
+        return KeyconSmartVideo.leaveToApp(for: item.url)
     }
 
     /// Parou por causa do iPhone ou da conexão, não do arquivo: vale continuar.

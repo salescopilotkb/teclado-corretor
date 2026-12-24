@@ -5,6 +5,7 @@ struct LabCase {
     var id: String
     /// text = copiar um texto (o iPhone, sem o nosso código) · copy = copiar · cancel = copiar e tocar em Cancelar · die = o teclado fecha · leave = sair do app no meio
     /// app = quem copia é o app do laboratório · raw = é o teclado, mas sem o código do KEYCON
+    /// context = quanto de um texto comprido o iPhone mostra ao teclado
     /// hide = fechar o teclado no meio, sem sair do app
     var action = "copy"
     var files: [String] = []
@@ -58,7 +59,7 @@ enum Lab {
     static let cases = ProcessInfo.processInfo.environment["LAB_CASES"] == "controle" ? control : all
 
     private static let control: [LabCase] = {
-        var list = [LabCase(id: "texto", action: "text", timeout: 90)]
+        var list = [LabCase(id: "texto", action: "text", timeout: 90), LabCase(id: "ficha", action: "context", paste: false)]
         for action in ["app", "raw"] {
             for (kind, file, mode) in [("foto", "foto.jpg", "data"), ("audio", "som.m4a", "data"), ("video", "5.mp4", "data"), ("video-arquivo", "5.mp4", "file")] {
                 list.append(LabCase(id: "\(action)-\(kind)", action: action, files: [file], mode: mode))
@@ -70,7 +71,8 @@ enum Lab {
 
     private static let all: [LabCase] = {
         // A primeira cópia de um simulador recém-ligado demora: um texto mostra quanto é dele
-        var list = [LabCase(id: "texto", action: "text", paste: false, timeout: 90), LabCase(id: "auto-5", files: ["5.mp4"])]
+        var list = [LabCase(id: "texto", action: "text", paste: false, timeout: 90), LabCase(id: "ficha", action: "context", paste: false)]
+        list.append(LabCase(id: "auto-5", files: ["5.mp4"]))
         // Vários de uma vez, foto e áudio
         list.append(LabCase(id: "tres-juntos", files: ["5.mp4", "10.mp4", "foto.jpg"]))
         list.append(LabCase(id: "audio", files: ["som.m4a"]))
@@ -88,9 +90,10 @@ enum Lab {
         list.append(LabCase(id: "teclado-fechado", action: "hide", files: ["arrasta/10.mp4"], away: 40, timeout: 120))
         // Cancelar com o arquivo ainda baixando: o que já veio tem de sair do disco
         list.append(LabCase(id: "cancela-baixando", action: "cancel", files: ["arrasta/30.mp4"], paste: false))
-        // O iPhone não deixa o teclado converter: depois de insistir, fica para o app, e na próxima nem tenta
-        list.append(LabCase(id: "recusa", files: ["outro/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 90, refuse: true))
-        list.append(LabCase(id: "recusa-denovo", files: ["outro/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 30))
+        // O iPhone não deixa o teclado converter: depois de insistir, os dois ficam para o app, e na
+        // próxima ele nem tenta
+        list.append(LabCase(id: "recusa", files: ["a/02-33mb.mp4", "b/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 90, refuse: true))
+        for one in ["a", "b"] { list.append(LabCase(id: "recusa-\(one)", files: ["\(one)/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 30)) }
         // Convertendo de verdade
         list.append(LabCase(id: "converte-33", files: ["02-33mb.mp4"], limitMB: 24, timeout: 240))
         list.append(LabCase(id: "converte-33-denovo", files: ["02-33mb.mp4"], limitMB: 24))

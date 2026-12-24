@@ -4,6 +4,7 @@ import UIKit
 final class LabKeyboard: UIInputViewController {
     private let label = UILabel()
     private static var last = ""
+    private static weak var shared: LabKeyboard?
     private var timer: Timer?
 
     /// Dois pedaços de download esquecidos: o de dois dias atrás tem de sair do disco; o de agora, ficar
@@ -23,6 +24,7 @@ final class LabKeyboard: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        Self.shared = self
         _ = Self.leftovers
         view.backgroundColor = .systemTeal
         label.numberOfLines = 0
@@ -47,6 +49,33 @@ final class LabKeyboard: UIInputViewController {
         tick()
     }
 
+    // Como no teclado do KEYCON (KeyboardViewController)
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        MediaPasteboard.isOnScreen = true
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if Self.shared === self { MediaPasteboard.isOnScreen = false }
+    }
+
+    /// A ficha de um produto: quanto dela o iPhone mostra ao teclado, e se apagar letra por letra a tira inteira
+    private func readBack(_ id: String) {
+        let text = "*Tênis azul 👟*\nCalçados\n*R$ 199,00*\n\nNumeração: 38 a 43\n\nLeve e macio, para correr todo dia. Frete grátis.\n\n*Ver no site*\nhttps://loja.example/tenis-azul"
+        let proxy = textDocumentProxy
+        proxy.insertText("Oi! " + text)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            let seen = proxy.documentContextBeforeInput ?? ""
+            for _ in 0..<text.count { proxy.deleteBackward() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                let left = proxy.documentContextBeforeInput ?? ""
+                Lab.write("lab-result.json", ["id": id, "message": "vê \(seen.count) de \(text.count + 4) letras: \(seen.debugDescription); apagou e sobrou \(left.debugDescription)"])
+                for _ in 0..<4 { proxy.deleteBackward() }
+            }
+        }
+    }
+
     private func tick() {
         Lab.write("lab-alive.json", ["pid": Int(getpid()), "at": Date().timeIntervalSince1970, "full": hasFullAccess])
         guard let command = Lab.read("lab-command.json"), let id = command["id"] as? String, id != Self.last else { return }
@@ -64,6 +93,10 @@ final class LabKeyboard: UIInputViewController {
             let start = Date()
             UIPasteboard.general.string = "oi"
             Lab.write("lab-result.json", ["id": id, "message": "ok", "seconds": round(Date().timeIntervalSince(start) * 10) / 10])
+            return
+        }
+        if action == "context" {
+            readBack(id)
             return
         }
         if action == "raw" {
