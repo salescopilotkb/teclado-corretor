@@ -44,6 +44,20 @@ BOOL KeyconVideoIsError(NSError *error, KeyconVideoError code) {
   return [error.domain isEqualToString:kErrorDomain] && error.code == code;
 }
 
+BOOL KeyconVideoDiskIsFull(NSError *error) {
+  for (int i = 0; i < 10 && [error isKindOfClass:[NSError class]]; i++) {
+    NSString *domain = error.domain;
+    if (([domain isEqualToString:AVFoundationErrorDomain] && error.code == AVErrorDiskFull) ||
+        ([domain isEqualToString:NSPOSIXErrorDomain] && error.code == ENOSPC) ||
+        ([domain isEqualToString:NSCocoaErrorDomain] && error.code == NSFileWriteOutOfSpaceError) ||
+        ([domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCannotWriteToFile)) {
+      return YES;
+    }
+    error = error.userInfo[NSUnderlyingErrorKey];
+  }
+  return NO;
+}
+
 NSString *KeyconVideoCauseOf(NSError *error) {
   NSMutableArray<NSString *> *codes = [NSMutableArray array];
   NSError *cause = error.userInfo[NSUnderlyingErrorKey];
@@ -70,16 +84,12 @@ static NSError *KSVErrorFrom(NSError *_Nullable reading, NSError *_Nullable writ
   if (reading) [chain addObject:reading];
   for (NSUInteger i = 0; i < chain.count && i < 10; i++) {
     NSError *e = chain[i];
-    BOOL av = [e.domain isEqualToString:AVFoundationErrorDomain];
-    if ((av && e.code == AVErrorDiskFull) || ([e.domain isEqualToString:NSPOSIXErrorDomain] && e.code == ENOSPC) ||
-        ([e.domain isEqualToString:NSCocoaErrorDomain] && e.code == NSFileWriteOutOfSpaceError)) {
-      return KSVMakeError(KeyconVideoErrorNoSpace, cause);
-    }
+    if (KeyconVideoDiskIsFull(e)) return KSVMakeError(KeyconVideoErrorNoSpace, cause);
 #if TARGET_OS_IPHONE
     // O app saiu da frente: -11847, ou o codificador que não abre por isso (-16980 e -12985).
     // Já o -11819 (o serviço de vídeo do iPhone caiu, em geral por memória) fica como falha:
     // a próxima tentativa é numa resolução menor
-    BOOL away = (av && e.code == AVErrorOperationInterrupted) ||
+    BOOL away = ([e.domain isEqualToString:AVFoundationErrorDomain] && e.code == AVErrorOperationInterrupted) ||
         ([e.domain isEqualToString:NSOSStatusErrorDomain] && (e.code == -16980 || e.code == -12985));
     if (away) return KSVMakeError(KeyconVideoErrorInterrupted, cause);
 #endif

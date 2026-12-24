@@ -280,15 +280,18 @@ final class KeyboardViewController: UIInputViewController {
      * Ficha do produto. Se a pessoa tocou de novo com ela ainda no campo (a foto falhou, o teclado
      * fechou no meio), não repete. Devolve como tirá-la dali, para o Cancelar.
      */
-    func insertCaption(_ text: String) -> (() -> Void)? {
-        if text == Self.lastCaption, isBeforeCursor(text) { return nil }
-        Self.lastCaption = text
-        insert(text)
+    func insertCaption(_ text: String) -> () -> Void {
+        if text != Self.lastCaption || !isBeforeCursor(text) {
+            Self.lastCaption = text
+            insert(text)
+        }
         let edit = lastOwnEdit
         return { [weak self] in
-            // Só se nada mudou desde então: o que a pessoa escreveu depois é dela
-            guard let self = self, Self.shared === self, self.lastOwnEdit == edit, self.isBeforeCursor(text) else { return }
-            self.replaceTextBeforeCursor(text.count, "")
+            // Só se nada mudou desde então: o que a pessoa escreveu depois é dela. Se ela fechou e abriu
+            // o teclado no meio, o da tela é outro, que não pode ter escrito nada ainda
+            guard let onScreen = Self.shared, onScreen.lastOwnEdit == (onScreen === self ? edit : 0),
+                  onScreen.isBeforeCursor(text) else { return }
+            onScreen.replaceTextBeforeCursor(text.count, "")
         }
     }
     /// Espaço arrastado: anda com o cursor (negativo = para a esquerda).

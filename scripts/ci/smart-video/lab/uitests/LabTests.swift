@@ -74,7 +74,8 @@ final class LabTests: XCTestCase {
             return
         }
         photo("mensagens-0")
-        for (kind, file, mode) in [("foto", "foto.jpg", "auto"), ("video", "5.mp4", "data"), ("video-arquivo", "5.mp4", "file"), ("audio", "som.m4a", "auto")] {
+        let cases = [("foto", "foto.jpg", "auto"), ("video", "5.mp4", "data"), ("video-arquivo", "5.mp4", "file"), ("audio", "som.m4a", "auto"), ("audio-arquivo", "som.m4a", "file")]
+        for (kind, file, mode) in cases {
             let id = "mensagens-\(kind)"
             field.tap()
             sleep(2)

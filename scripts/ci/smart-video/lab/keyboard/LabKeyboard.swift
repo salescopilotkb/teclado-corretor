@@ -104,6 +104,11 @@ final class LabKeyboard: UIInputViewController {
             Lab.write("lab-result.json", ["id": id, "message": Lab.rawCopy(files.first ?? "", command["mode"] as? String ?? "data")])
             return
         }
+        if action == "full", Lab.read("lab-disk-on.json") == nil {
+            Lab.write("lab-disk.json", ["path": NSTemporaryDirectory()])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.run(id, command) }
+            return
+        }
         UserDefaults.standard.set(command["refuse"] as? Bool ?? false, forKey: "lab.recusa")
         let defaults = UserDefaults(suiteName: Lab.group)
         defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
@@ -124,14 +129,15 @@ final class LabKeyboard: UIInputViewController {
             if case .failure(let error) = result { message = error.reason.localizedDescription }
             self.label.text = "\(id)\n\(message)"
             let seconds = round(Date().timeIntervalSince(start) * 10) / 10
-            // Cancelado: o pedaço já baixado sai do disco logo depois da resposta
-            DispatchQueue.main.asyncAfter(deadline: .now() + (action == "cancel" ? 1 : 0)) {
+            // Cancelado, ou sem espaço: o pedaço já baixado sai do disco logo depois da resposta
+            DispatchQueue.main.asyncAfter(deadline: .now() + (["cancel", "full"].contains(action) ? 1 : 0)) {
                 Lab.write("lab-result.json", [
                     "id": id, "message": message, "seconds": seconds,
                     "baseMB": meter.base, "peakMB": peak, "stall": round(meter.stall * 10) / 10, "phases": phases.joined(separator: "+"),
                     "types": UIPasteboard.general.types.joined(separator: ","), "items": UIPasteboard.general.numberOfItems,
                     "loose": Self.loose(),
                 ])
+                if action == "full" { try? FileManager.default.removeItem(at: Lab.file("lab-disk.json")) }
             }
         }
         if action == "cancel" {

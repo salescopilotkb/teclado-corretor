@@ -154,27 +154,44 @@ final class AppTests: XCTestCase {
         return true
     }
 
-    /// Produto com foto: o texto entra no toque; a foto (lenta) vem depois. Cancelar tira o texto, e
-    /// tocar de novo com ele ainda no campo não repete
+    /// Produto com foto: o texto entra no toque; a foto (lenta) vem depois. Cancelar tira o texto, mesmo se
+    /// o teclado fechou e abriu no meio, e tocar de novo com ele ainda no campo não repete
     private func product() {
         func text() -> String { host.textViews["campo"].value as? String ?? "" }
         func field() -> String { "\(text().components(separatedBy: "Produto azul").count - 1) vez(es) no campo, \(text().count) letras" }
+        func cancel(_ step: String) {
+            let button = item("media-progress-cancel")
+            if button.waitForExistence(timeout: 10) { button.tap() } else { say("produto|\(step): SEM O BOTÃO CANCELAR") }
+            sleep(2)
+            say("produto|\(step), cancelado: \(text().isEmpty ? "o texto saiu do campo" : "SOBROU \(field()): \(text())")")
+        }
+        func close(_ seconds: UInt32) -> Bool {
+            host.buttons["fechar"].tap()
+            sleep(seconds)
+            if openKeyboard() { return true }
+            say("produto|O TECLADO NÃO VOLTOU")
+            return false
+        }
         guard useProduct() else { return }
         sleep(3)
         say("produto|3 s depois do toque: \(field()), cartão \(item("paste-hint").exists)")
-        let cancel = item("media-progress-cancel")
-        if cancel.waitForExistence(timeout: 10) { cancel.tap() } else { say("produto|SEM O BOTÃO CANCELAR") }
+        cancel("com o teclado aberto")
+        guard useProduct() else { return }
         sleep(2)
-        say("produto|cancelado: \(text().isEmpty ? "o texto saiu do campo" : "SOBROU \(field()): \(text())")")
+        guard close(2) else { return }
+        say("produto|fechou e abriu: \(field())")
+        cancel("fechou e abriu")
         guard useProduct() else { return }
         sleep(3)
-        host.buttons["fechar"].tap()
-        sleep(30)
-        guard openKeyboard() else { say("produto|O TECLADO NÃO VOLTOU"); return }
+        guard close(30) else { return }
         say("produto|na volta: cartão \(item("paste-hint").waitForExistence(timeout: 20) ? "apareceu" : "NÃO APARECEU"), \(field())")
         if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
         guard useProduct() else { return }
-        say("produto|tocou de novo: cartão \(item("paste-hint").waitForExistence(timeout: 60) ? "apareceu" : "NÃO APARECEU"), \(field())")
+        sleep(2)
+        say("produto|tocou de novo: \(field())")
+        cancel("tocou de novo")
+        guard useProduct() else { return }
+        say("produto|mais uma vez: cartão \(item("paste-hint").waitForExistence(timeout: 60) ? "apareceu" : "NÃO APARECEU"), \(field())")
         guard paste() else { say("produto|SEM O COLAR"); return }
         pastes += 1
         say("produto|\(waitState("colado #\(pastes)", 60) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")

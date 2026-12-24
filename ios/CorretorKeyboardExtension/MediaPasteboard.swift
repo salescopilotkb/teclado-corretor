@@ -13,8 +13,7 @@ import os
  * O "Colar" do campo só aparece quando o app da conversa aceita o TIPO que foi
  * copiado. Por isso o tipo é descoberto pelos primeiros bytes do arquivo (o
  * servidor às vezes diz "application/octet-stream", e sites mandam WebP/AVIF com
- * nome .jpg) e vai com os nomes que os apps procuram (o áudio m4a vai com os dois
- * nomes dele). Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
+ * nome .jpg). Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
  *
  * Vídeos (KeyconSmartVideo): o que já está pronto no App Group nem é baixado; o que
  * não serve ou passa do limite ganha uma versão otimizada. O app KEYCON nunca é
@@ -60,6 +59,10 @@ enum MediaPasteboard {
     /// As conversões que o iPhone recusou neste processo, com o teclado na tela (na fila principal).
     private static var refusals = 0
 
+    /// O áudio M4A, com o nome que o iPhone dá ao arquivo .m4a. O outro nome (public.mpeg-4-audio) conta
+    /// também como vídeo: mesmo com os dois, o app Mensagens mandava "AUDIO.mp4 · Vídeo".
+    private static let m4a = UTType("com.apple.m4a-audio") ?? .mpeg4Audio
+
     /// Andamento: "download" ou "optimize", de 0 a 1.
     typealias Progress = (_ phase: String, _ fraction: Double) -> Void
 
@@ -100,8 +103,8 @@ enum MediaPasteboard {
     private enum Entry {
         /// Foto: { tipo: conteúdo } (um ou mais tipos)
         case data([String: Any], bytes: Int)
-        /// Vídeo, áudio, documento: o arquivo no disco e os nomes do tipo dele
-        case file(URL, types: [String], bytes: Int)
+        /// Vídeo, áudio, documento: o arquivo no disco e o tipo dele
+        case file(URL, type: String, bytes: Int)
 
         var bytes: Int {
             switch self {
@@ -140,6 +143,7 @@ enum MediaPasteboard {
     /// Um envio: os downloads dele (para parar) e a pasta dos arquivos baixados.
     private final class Job {
         let folder: URL
+        private let urls: [URL]
         private let lock = NSLock()
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
@@ -152,7 +156,8 @@ enum MediaPasteboard {
         private var waiting: [UUID: () -> Void] = [:]
         private var hold: DispatchSemaphore?
 
-        init() {
+        init(_ urls: [URL]) {
+            self.urls = urls
             folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -184,8 +189,16 @@ enum MediaPasteboard {
             }
             task.cancel(byProducingResumeData: { part in
                 KeyconSmartVideo.keepPart(part, for: url)
+                self.dropIfGivenUp()
                 done?()
             })
+        }
+
+        /// Depois de Cancelar, ou sem espaço, nada do que baixou fica no disco: nem o que esperava para
+        /// continuar, nem o que um download guardou bem neste instante.
+        func dropIfGivenUp() {
+            guard locked({ stopped && !keeping }) else { return }
+            urls.forEach { KeyconSmartVideo.dropDownload(for: $0) }
         }
 
         /// `keep`: outro arquivo falhou, e o que já baixou destes fica para a próxima tentativa
@@ -205,6 +218,7 @@ enum MediaPasteboard {
             }
             for download in running { halt(download.task, url: download.url, keep: keeping) }
             if keeping { KeyconSmartVideo.interruptAll() } else { KeyconSmartVideo.cancelAll() }
+            dropIfGivenUp()
             waits.forEach { $0() }
         }
 
@@ -304,16 +318,19 @@ enum MediaPasteboard {
             DispatchQueue.global(qos: .utility).async { self.dropOthers(olderThan: 24 * 60 * 60) }
         }
 
-        /// Cabe no iPhone, com folga (e com a versão otimizada, se for vídeo)? Com pouco espaço, a
+        /// Os `bytes` que este download vai receber cabem no iPhone, junto do que ainda falta chegar dos
+        /// outros do envio, com folga (e com a versão otimizada, se for vídeo)? Com pouco espaço, a
         /// cópia anterior e os vídeos que esperam outra tentativa dão lugar a este.
-        func hasSpace(for bytes: Int64, optimizing: Bool) -> Bool {
+        func hasSpace(for bytes: Int64, of task: URLSessionTask, optimizing: Bool) -> Bool {
+            let others = locked { downloads }.map { $0.task }.filter { $0 !== task && $0.state == .running }
+            let needed = others.reduce(bytes) { $0 + max(0, $1.countOfBytesExpectedToReceive - $1.countOfBytesReceived) }
             let margin: Int64 = 100 * 1024 * 1024
-            let wanted = bytes + (optimizing ? KeyconSmartVideo.pasteLimitBytes() + margin : min(bytes, margin))
-            if Job.freeSpace() >= wanted { return true }
+            let extra = optimizing ? KeyconSmartVideo.pasteLimitBytes() + margin : min(bytes, margin)
+            if Job.freeSpace() >= needed + extra { return true }
             dropOthers()
             KeyconSmartVideo.dropKeptSources()
             // O tipo ainda não se sabe: uma foto cabe com bem menos
-            return Job.freeSpace() >= bytes + min(bytes, margin)
+            return Job.freeSpace() >= needed + min(bytes, margin)
         }
 
         private static func freeSpace() -> Int64 {
@@ -441,7 +458,7 @@ enum MediaPasteboard {
             }
         }
 
-        let job = Job()
+        let job = Job(parsed)
         current = job
         try? Data().write(to: sendingFile)
         job.sweep()
@@ -552,14 +569,12 @@ enum MediaPasteboard {
                 switch entry {
                 case .data(let item, _):
                     items.append(item)
-                case .file(let url, let types, _):
+                case .file(let url, let type, _):
                     // Lido direto do disco (mapeado), sem ocupar a memória da extensão
                     guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else {
                         return .failure(CopyError(reason: Failure.pasteboard, index: nil))
                     }
-                    var item: [String: Any] = [:]
-                    for type in types { item[type] = data }
-                    items.append(item)
+                    items.append([type: data])
                 }
             }
             board.setItems(items, options: [.localOnly: true])
@@ -593,16 +608,14 @@ enum MediaPasteboard {
                     return nil
                 }
             }
-        case .file(let url, let types, _):
-            for type in types {
-                provider.registerFileRepresentation(forTypeIdentifier: type, fileOptions: [], visibility: .all) { done in
-                    done(url, false, nil)
-                    KeyconSmartVideo.report([
-                        "step": "served", "size": entry.bytes, "seconds": (Date().timeIntervalSince(start) * 10).rounded() / 10,
-                        "ok": FileManager.default.fileExists(atPath: url.path),
-                    ])
-                    return nil
-                }
+        case .file(let url, let type, _):
+            provider.registerFileRepresentation(forTypeIdentifier: type, fileOptions: [], visibility: .all) { done in
+                done(url, false, nil)
+                KeyconSmartVideo.report([
+                    "step": "served", "size": entry.bytes, "seconds": (Date().timeIntervalSince(start) * 10).rounded() / 10,
+                    "ok": FileManager.default.fileExists(atPath: url.path),
+                ])
+                return nil
             }
         }
         return provider
@@ -689,7 +702,7 @@ enum MediaPasteboard {
                 let reason = error as NSError?
                 let fresh = reason?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
                 let why = failure(reason, tries: tries, started: part != nil || fresh != nil || item.meter.isMoving)
-                if part != nil, fresh == nil, !KeyconSmartVideo.connectionFell(error), !item.job.isStopped {
+                if why != .noSpace, part != nil, fresh == nil, !KeyconSmartVideo.connectionFell(error), !item.job.isStopped {
                     // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
                     // temporários): recomeça do zero, com o link de agora
                     KeyconSmartVideo.dropPart(part)
@@ -698,10 +711,11 @@ enum MediaPasteboard {
                 }
                 if why == .noSpace {
                     // O que já baixou só atrapalharia a próxima tentativa
-                    KeyconSmartVideo.dropPart(fresh)
+                    KeyconSmartVideo.dropPart(fresh ?? part)
                 } else if reason?.code != NSURLErrorCancelled {
                     // Parado por nós (cancelled): quem parou já guardou a parte dele, ou a pessoa desistiu
                     KeyconSmartVideo.keepPart(fresh ?? part, for: item.url)
+                    item.job.dropIfGivenUp()
                 }
                 completion(.failure(why))
                 return
@@ -729,16 +743,21 @@ enum MediaPasteboard {
             guard expected > 0 else { return }
             if !watch.checked {
                 watch.checked = true
-                // Não cabe: avisa já, em vez de baixar por minutos e falhar no fim
+                // Não cabe: avisa já, em vez de baixar por minutos e falhar no fim. A resposta diz quanto
+                // vai chegar: ao continuar um download, só o que falta
+                let coming = task.response?.expectedContentLength ?? expected
                 if item.original, expected > maxFileBytes {
                     watch.stopped = .tooBig
-                } else if !item.job.hasSpace(for: expected, optimizing: !item.original) {
+                } else if !item.job.hasSpace(for: coming, of: task, optimizing: !item.original) {
                     watch.stopped = .noSpace
                 }
                 if watch.stopped != nil {
                     KeyconSmartVideo.discard(task)
                     return
                 }
+                // Ao continuar, a parte guardada já entrou no recebido, mas ainda não no total: a
+                // porcentagem daria um pulo para a frente
+                if part != nil { return }
             }
             item.meter.downloaded(item.index, task.countOfBytesReceived, of: expected)
         }
@@ -749,8 +768,8 @@ enum MediaPasteboard {
     /// `started`: uma parte do arquivo já tinha chegado, ou os outros do envio estão chegando (este
     /// esperava na fila do iPhone).
     private static func failure(_ reason: NSError?, tries: Int, started: Bool) -> Failure {
+        if KeyconVideoDiskIsFull(reason) { return .noSpace }
         let code = reason?.code ?? 0
-        if code == NSURLErrorCannotWriteToFile { return .noSpace }
         // Cancelled: parado por nós (`pause`)
         if [NSURLErrorNetworkConnectionLost, NSURLErrorCancelled].contains(code) { return .dropped }
         // Um minuto sem resposta: só vale insistir se o arquivo já estava chegando
@@ -789,7 +808,7 @@ enum MediaPasteboard {
             let renamed = file.appendingPathExtension(ext)
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
-        // O áudio M4A também conta como "movie" para a Apple (é um MPEG-4)
+        // Um áudio MPEG-4 pode contar também como vídeo para a Apple
         if type.conforms(to: .movie), !type.conforms(to: .audio), !item.original {
             prepareVideo(named, item, completion: completion)
             return
@@ -798,7 +817,7 @@ enum MediaPasteboard {
             completion(.failure(Failure.tooBig))
             return
         }
-        completion(.success(.file(named, types: names(of: type), bytes: size)))
+        completion(.success(.file(named, type: type.identifier, bytes: size)))
     }
 
     /// Vídeo baixado: vai como está se já serve; senão, ganha a versão otimizada.
@@ -820,7 +839,7 @@ enum MediaPasteboard {
     private static func videoEntry(_ file: URL) -> Entry {
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
         let type = UTType(filenameExtension: file.pathExtension.lowercased()) ?? .mpeg4Movie
-        return .file(file, types: [type.identifier], bytes: size)
+        return .file(file, type: type.identifier, bytes: size)
     }
 
     /**
@@ -871,12 +890,6 @@ enum MediaPasteboard {
         return try? Data(contentsOf: out, options: .alwaysMapped)
     }
 
-    /// Os nomes do tipo que os apps procuram ao colar (o áudio m4a tem dois).
-    private static func names(of type: UTType) -> [String] {
-        if type == .mpeg4Audio { return [UTType.mpeg4Audio.identifier, "com.apple.m4a-audio"] }
-        return [type.identifier]
-    }
-
     // MARK: - Tipo do arquivo
 
     /**
@@ -914,12 +927,12 @@ enum MediaPasteboard {
             case "heic", "heix", "heim", "heis", "hevc", "hevx": return .heic
             case "mif1", "msf1": return .heif
             case "avif", "avis": return UTType("public.avif") ?? .image
-            case "M4A ", "M4B ": return .mpeg4Audio
+            case "M4A ", "M4B ": return m4a
             case "qt  ": return .quickTimeMovie
             case "M4V ", "M4VH", "M4VP": return UTType("com.apple.m4v-video") ?? .mpeg4Movie
             default:
                 // Marca genérica (isom, mp42...): vale o que o servidor disse; sem dizer, vídeo
-                if declared.conforms(to: .audio) { return .mpeg4Audio }
+                if declared.conforms(to: .audio) { return m4a }
                 if declared.conforms(to: .movie) { return declared }
                 return .mpeg4Movie
             }

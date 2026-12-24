@@ -17,6 +17,8 @@ typedef NS_ENUM(NSInteger, KeyconVideoError) {
 /// Erro com a mensagem para a pessoa (em português; o JS traduz).
 FOUNDATION_EXPORT NSError *KeyconVideoMakeError(KeyconVideoError code);
 FOUNDATION_EXPORT BOOL KeyconVideoIsError(NSError *_Nullable error, KeyconVideoError code);
+/// O iPhone ficou sem espaço no meio da gravação? Quem baixa e quem converte avisam cada um de um jeito.
+FOUNDATION_EXPORT BOOL KeyconVideoDiskIsFull(NSError *_Nullable error);
 /// Os códigos do iPhone por trás do erro, para o relatório dos testes (nil = não veio do iPhone).
 FOUNDATION_EXPORT NSString *_Nullable KeyconVideoCauseOf(NSError *error);
 FOUNDATION_EXPORT long long KeyconVideoFileSize(NSURL *file);

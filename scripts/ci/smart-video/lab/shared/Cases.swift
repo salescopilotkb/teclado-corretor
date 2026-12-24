@@ -7,6 +7,7 @@ struct LabCase {
     /// app = quem copia é o app do laboratório · raw = é o teclado, mas sem o código do KEYCON
     /// context = quanto de um texto comprido o iPhone mostra ao teclado
     /// hide = fechar o teclado no meio, sem sair do app
+    /// full = copiar com o iPhone cheio (o run.sh põe um disco de 40 MB no lugar da pasta temporária)
     var action = "copy"
     var files: [String] = []
     /// Limite dos ajustes (2000 = nada é convertido)
@@ -90,6 +91,10 @@ enum Lab {
         list.append(LabCase(id: "teclado-fechado", action: "hide", files: ["arrasta/10.mp4"], away: 40, timeout: 120))
         // Cancelar com o arquivo ainda baixando: o que já veio tem de sair do disco
         list.append(LabCase(id: "cancela-baixando", action: "cancel", files: ["arrasta/30.mp4"], paste: false))
+        // O mesmo, com a conexão caída e o teclado esperando para continuar
+        list.append(LabCase(id: "cancela-esperando", action: "cancel", files: ["caindo/30.mp4"], paste: false))
+        // O espaço acaba no meio: o aviso tem de falar do espaço, e não da internet
+        list.append(LabCase(id: "cheio", action: "full", files: ["semfim/20.mp4"], paste: false, timeout: 90))
         // O iPhone não deixa o teclado converter: depois de insistir, os dois ficam para o app, e na
         // próxima ele nem tenta
         list.append(LabCase(id: "recusa", files: ["a/02-33mb.mp4", "b/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 90, refuse: true))
