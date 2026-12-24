@@ -39,7 +39,7 @@ import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { LOCKER_APP_LINK, requestAppTab } from '../../navigation/appLink';
 import type { KeyboardPickSource } from '../../native/KeyboardBridge';
 import { Repo } from '../../storage/storage';
-import type { FilesData, SavedFile } from '../../types';
+import type { FilesData, MediaKind, SavedFile } from '../../types';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
 import { daysUntil, fitToLimit, limitError, overLimitDeadline } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
@@ -81,10 +81,10 @@ interface Props {
   files: FilesData;
   /** Foto direto na conversa (cai no link se o app não aceitar). */
   onSendImage: (url: string, title: string) => void;
-  /** Compartilhamento do Android (vídeos); fallbackText é inserido se falhar. */
-  onShare: (urls: string[], fallbackText: string) => void;
+  /** Vídeo, áudio e documentos (Android: compartilhamento; iPhone: copiar e colar). Nunca vira link. */
+  onShare: (urls: string[], kind?: MediaKind) => void;
   /** Fotos e vídeos como arquivo (documento), na qualidade original. */
-  onShareFiles?: (urls: string[], names: string[], fallbackText: string) => void;
+  onShareFiles?: (urls: string[], names: string[]) => void;
   onInsert: (text: string) => void;
   /** Os formulários (nome da pasta...) abrem com o teclado em tela grande. */
   onExpandedChange: (expanded: boolean) => void;
@@ -174,14 +174,14 @@ export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, 
 
   const send = (file: SavedFile) => {
     if (file.type === 'image') onSendImage(file.url, file.title);
-    else onShare([file.url], fileLink(file));
+    else onShare([file.url], file.type === 'audio' || file.type === 'video' ? file.type : 'file');
   };
 
-  /** Vários arquivos juntos (seleção): um envio só; se falhar, entram os links. */
+  /** Vários arquivos juntos (seleção): um envio só. */
   const sendMany = (list: SavedFile[]) => {
     if (!list.length) return;
     if (list.length === 1) send(list[0]);
-    else onShare(list.map(f => f.url), list.map(fileLink).join('\n'));
+    else onShare(list.map(f => f.url));
   };
 
   if (screen.name === 'name') {
@@ -387,7 +387,7 @@ export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, 
           onSendLink={() => onInsert(fileLink(file))}
           onSendAsFile={
             onShareFiles && (file.type === 'image' || file.type === 'video')
-              ? () => onShareFiles([file.url], [file.title], fileLink(file))
+              ? () => onShareFiles([file.url], [file.title])
               : undefined
           }
           onRename={() => setScreen({ name: 'name', kind: 'rename-file', id: file.id })}

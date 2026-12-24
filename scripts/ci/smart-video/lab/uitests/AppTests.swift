@@ -1,0 +1,250 @@
+import XCTest
+
+/// O teclado do KEYCON de verdade (com o React Native), num campo de mensagem: abre o Locker,
+/// toca em enviar, espera, toca e segura e cola. Precisa do app em modo demonstração (app.sh).
+final class AppTests: XCTestCase {
+    private let host = XCUIApplication()
+    private let keycon = XCUIApplication(bundleIdentifier: "com.keycon.app")
+
+    private var pastes = 0
+
+    private func say(_ text: String) { print("LAB|\(text)") }
+
+    /// Quantas versões prontas há no App Group (no simulador, o teste lê o disco do Mac: ver run.sh)
+    private func ready() -> Int {
+        let folder = (ProcessInfo.processInfo.environment["GRUPO"] ?? "") + "/Library/Caches/smart-video"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".json") }.count
+    }
+    private func item(_ id: String) -> XCUIElement { host.descendants(matching: .any)[id].firstMatch }
+
+    /// Ajustes › Geral › Teclado › Teclados › KEYCON › Permitir Acesso Total, como a pessoa faz.
+    /// Sem ele o teclado não copia nada: só mostra o aviso para ligar.
+    private func allowFullAccess() {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        for name in ["General", "Keyboard", "Keyboards", "KEYCON"] {
+            let named = NSPredicate(format: name == "KEYCON" ? "label CONTAINS[c] %@" : "label == %@", name)
+            // Primeiro nas linhas da lista: o título da página às vezes tem o mesmo nome
+            let row = settings.cells.descendants(matching: .any).matching(named).firstMatch
+            let other = settings.descendants(matching: .any).matching(named).firstMatch
+            guard row.waitForExistence(timeout: 30) || other.waitForExistence(timeout: 5) else {
+                say("acesso total|NÃO ACHEI \(name) em Ajustes")
+                print(settings.debugDescription)
+                return
+            }
+            (row.exists ? row : other).tap()
+            sleep(1)
+        }
+        let access = settings.switches["Allow Full Access"].firstMatch
+        guard access.waitForExistence(timeout: 30) else {
+            say("acesso total|SEM O BOTÃO")
+            print(settings.debugDescription)
+            return
+        }
+        let before = "\(access.value ?? "?")"
+        if before != "1" {
+            // O meio da linha não liga: só a chave, na ponta direita
+            access.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            let allow = settings.alerts.buttons["Allow"].firstMatch
+            if allow.waitForExistence(timeout: 15) { allow.tap() }
+            sleep(2)
+        }
+        say("acesso total|estava \(before), ficou \(access.value ?? "?")")
+        if "\(access.value ?? "?")" != "1" { print(settings.debugDescription) }
+        settings.terminate()
+    }
+
+    private func openKeyboard() -> Bool {
+        let field = host.textViews["campo"]
+        for round in 0..<4 {
+            if round > 0 { host.buttons["fechar"].tap(); sleep(1) }
+            field.tap()
+            if item("system-btn-files").waitForExistence(timeout: 25) { return true }
+            for name in ["Next keyboard", "Next Keyboard"] where host.buttons[name].exists {
+                host.buttons[name].tap()
+                if item("system-btn-files").waitForExistence(timeout: 25) { return true }
+            }
+        }
+        return false
+    }
+
+    private func paste() -> Bool {
+        for _ in 0..<3 {
+            host.textViews["campo"].press(forDuration: 1.1)
+            for query in [host.menuItems, host.buttons, host.staticTexts] {
+                let paste = query["Paste"].firstMatch
+                // Pelo meio do botão: pelo elemento, o menu às vezes responde que não está visível
+                if paste.waitForExistence(timeout: 2) {
+                    paste.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func waitState(_ prefix: String, _ timeout: TimeInterval) -> Bool {
+        let state = host.staticTexts["estado"], end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if state.label.hasPrefix(prefix) { return true }
+            usleep(300_000)
+        }
+        return false
+    }
+
+    /// Toca em enviar e acompanha: quanto a barra mostrou e em quanto tempo o cartão de colar veio.
+    /// `closed`: fecha o teclado no meio (como quem rola a conversa) e abre de novo depois.
+    private func send(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) -> Bool {
+        let use = item("use-file-\(id)")
+        // Ao fechar, o teclado volta para as letras. O mesmo botão abre e fecha o Locker: só toca
+        // de novo se ele não abriu mesmo (na CI, a lista demora)
+        for _ in 0..<2 where !use.exists {
+            item("system-btn-files").tap()
+            _ = use.waitForExistence(timeout: 45)
+        }
+        guard use.exists else {
+            say("\(id)|NÃO ESTÁ NO LOCKER")
+            print(host.debugDescription)
+            return false
+        }
+        let start = Date()
+        use.tap()
+        if closed > 0 {
+            sleep(4)
+            say("\(id)|antes de fechar: barra \(item("media-progress").exists)")
+            host.buttons["fechar"].tap()
+            sleep(closed)
+            say("\(id)|fechado: teclado na tela \(item("system-btn-files").exists)")
+            say("\(id)|na volta: \(openKeyboard() ? "teclado do KEYCON" : "NÃO VOLTOU")")
+        }
+        var bar = 0.0, seen = Set<String>()
+        while Date().timeIntervalSince(start) < timeout {
+            if item("paste-hint").exists {
+                say(String(format: "\(id)|cartão de colar em %.1f s|barra por %.1f s|%@", Date().timeIntervalSince(start), bar, seen.sorted().joined(separator: ", ")))
+                return true
+            }
+            let progress = item("media-progress")
+            if progress.exists {
+                bar = Date().timeIntervalSince(start)
+                let words = progress.label.isEmpty ? progress.staticTexts.firstMatch.label : progress.label
+                seen.insert(words.components(separatedBy: CharacterSet.decimalDigits).joined().trimmingCharacters(in: .whitespaces))
+            }
+            usleep(200_000)
+        }
+        say("\(id)|SEM O CARTÃO DE COLAR em \(Int(timeout)) s")
+        return false
+    }
+
+    private func useProduct() -> Bool {
+        let folder = item("folder-pasta1"), use = item("use-product-p1")
+        if !use.exists {
+            if !folder.exists { item("system-btn-products").tap() }
+            guard folder.waitForExistence(timeout: 30) else { say("produto|SEM A PASTA"); return false }
+            folder.tap()
+        }
+        guard use.waitForExistence(timeout: 30) else { say("produto|SEM O PRODUTO"); return false }
+        use.tap()
+        return true
+    }
+
+    /// Produto com foto: o texto entra no toque; a foto (lenta) vem depois. Cancelar tira o texto, e
+    /// tocar de novo com ele ainda no campo não repete
+    private func product() {
+        func text() -> String { host.textViews["campo"].value as? String ?? "" }
+        func field() -> String { "\(text().components(separatedBy: "Produto azul").count - 1) vez(es) no campo, \(text().count) letras" }
+        guard useProduct() else { return }
+        sleep(3)
+        say("produto|3 s depois do toque: \(field()), cartão \(item("paste-hint").exists)")
+        let cancel = item("media-progress-cancel")
+        if cancel.waitForExistence(timeout: 10) { cancel.tap() } else { say("produto|SEM O BOTÃO CANCELAR") }
+        sleep(2)
+        say("produto|cancelado: \(text().isEmpty ? "o texto saiu do campo" : "SOBROU \(field()): \(text())")")
+        guard useProduct() else { return }
+        sleep(3)
+        host.buttons["fechar"].tap()
+        sleep(30)
+        guard openKeyboard() else { say("produto|O TECLADO NÃO VOLTOU"); return }
+        say("produto|na volta: cartão \(item("paste-hint").waitForExistence(timeout: 20) ? "apareceu" : "NÃO APARECEU"), \(field())")
+        if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
+        guard useProduct() else { return }
+        say("produto|tocou de novo: cartão \(item("paste-hint").waitForExistence(timeout: 60) ? "apareceu" : "NÃO APARECEU"), \(field())")
+        guard paste() else { say("produto|SEM O COLAR"); return }
+        pastes += 1
+        say("produto|\(waitState("colado #\(pastes)", 60) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")
+        if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
+    }
+
+    /// Os downloads interrompidos que o app guardou para continuar
+    private func parts() -> Int {
+        let folder = (ProcessInfo.processInfo.environment["APPDATA"] ?? "") + "/tmp/smart-video-part"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).count
+    }
+
+    private func sendAndPaste(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) {
+        guard send(id, timeout, closed: closed) else { return }
+        guard paste() else { say("\(id)|SEM O COLAR"); return }
+        pastes += 1
+        say("\(id)|\(waitState("colado #\(pastes)", 90) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")
+        // O cartão some com "Entendi"; o próximo envio começa limpo
+        if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
+    }
+
+    func testTecladoDoKeycon() {
+        continueAfterFailure = true
+        allowFullAccess()
+        host.launch()
+        XCTAssertTrue(host.textViews["campo"].waitForExistence(timeout: 60))
+        guard openKeyboard() else {
+            say("O TECLADO DO KEYCON NÃO ABRIU")
+            print(host.debugDescription)
+            XCTFail("o teclado não abriu")
+            return
+        }
+        say("teclado do KEYCON aberto")
+        sendAndPaste("pequeno", 90)
+        print(host.debugDescription)
+        product()
+        // O cartão dura 90 s: com o teclado fechado, o tempo dele não corre
+        sendAndPaste("v33", 240, closed: 150)
+        sendAndPaste("v33", 30)
+        // Cancelar no meio da preparação
+        let long = item("use-file-longo")
+        if long.waitForExistence(timeout: 10) {
+            long.tap()
+            let cancel = item("media-progress-cancel")
+            if cancel.waitForExistence(timeout: 30) {
+                sleep(4)
+                cancel.tap()
+                sleep(1)
+                say("longo|cancelado: barra \(item("media-progress").exists ? "AINDA APARECE" : "sumiu"), cartão \(item("paste-hint").exists ? "APARECEU" : "não apareceu")")
+            } else {
+                say("longo|SEM O BOTÃO CANCELAR")
+            }
+        }
+        // O app prepara os vídeos do Locker sozinho; depois o teclado acha pronto
+        let before = ready(), start = Date()
+        keycon.launch()
+        sleep(20)
+        print(keycon.debugDescription)
+        while Date().timeIntervalSince(start) < 1000, ready() < before + 2 { sleep(3) }
+        say("app|\(ready() - before) de 2 vídeos prontos em \(Int(Date().timeIntervalSince(start))) s")
+        // Começou o que demora: o app sai da frente no meio, e o iPhone fecha o processo dele
+        sleep(20)
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        let kept = parts(), third = ready()
+        keycon.terminate()
+        sleep(2)
+        keycon.launch()
+        let again = Date()
+        while Date().timeIntervalSince(again) < 120, ready() <= third { sleep(2) }
+        say("app|fechado no meio do download: \(kept) parte guardada, \(ready() > third ? "pronto" : "NÃO FICOU PRONTO") \(Int(Date().timeIntervalSince(again))) s depois de reabrir")
+        host.activate()
+        sleep(5)
+        if openKeyboard() {
+            sendAndPaste("longo", 60)
+            sendAndPaste("gigante", 60)
+        }
+        say("fim")
+    }
+}

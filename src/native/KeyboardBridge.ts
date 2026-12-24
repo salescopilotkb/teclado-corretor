@@ -49,6 +49,8 @@ interface KeyboardBridgeNative {
   shareAsFiles?(urls: string[], names: string[]): Promise<ShareResult>;
   // Só no iPhone: o teclado precisa do "Acesso Total" para internet, dados do app e copiar fotos
   hasFullAccess?(): Promise<boolean>;
+  cancelMedia?(): Promise<boolean>;
+  takeUnfinishedVideo?(): Promise<UnfinishedVideo>;
   // Só no iPhone: nomes da agenda e substituições de texto (UILexicon)
   getSystemLexicon?(): Promise<Array<{ input: string; text: string }>>;
   prefetchMedia?(urls: string[]): Promise<number>;
@@ -109,13 +111,25 @@ export interface ClipInfo {
 }
 
 /**
- * sent = foto entregue na conversa; unsupported = o app só aceita texto (ou outro formato);
- * copied = iPhone: a foto foi copiada e a pessoa cola no campo (o iOS não deixa o teclado colocar imagem).
+ * iPhone: o arquivo foi copiado e a pessoa cola no campo (o iOS não deixa o teclado colocar
+ * imagem). copied-large = passou do tamanho seguro: o "Colar" pode não aparecer na conversa.
  */
-export type CommitImageResult = 'sent' | 'unsupported' | 'failed' | 'copied';
+export type CopiedResult = 'copied' | 'copied-large';
 
-/** direct/chooser = Android abriu o compartilhamento; copied = iPhone copiou o arquivo para colar. */
-export type ShareResult = 'direct' | 'chooser' | 'copied';
+/** sent = foto entregue na conversa; unsupported = o app só aceita texto (ou outro formato). */
+export type CommitImageResult = 'sent' | 'unsupported' | 'failed' | CopiedResult;
+
+/** direct/chooser = Android abriu o compartilhamento. */
+export type ShareResult = 'direct' | 'chooser' | CopiedResult;
+
+export const isCopied = (result: CommitImageResult | ShareResult): result is CopiedResult => result === 'copied' || result === 'copied-large';
+
+/**
+ * iPhone: o teclado foi fechado no meio de um envio. again = preparava um vídeo, e é só tocar
+ * nele de novo (já está baixado); memory = pesado demais para o teclado, só o app prepara;
+ * stopped = ainda baixava ou copiava; null = não foi.
+ */
+export type UnfinishedVideo = 'again' | 'memory' | 'stopped' | null;
 
 /** Texto antes do cursor e tipo do campo (códigos do EditorInfo.inputType do Android). */
 export interface InputContext {
@@ -387,7 +401,8 @@ export const KeyboardBridge = {
     const sub = emitter?.addListener('onKeyboardShow', cb);
     return () => sub?.remove();
   },
-  onKeyboardHide(cb: () => void) {
+  /** replaced (iPhone): só trocou de tela por dentro, e o teclado continua aberto. */
+  onKeyboardHide(cb: (e?: { replaced?: boolean } | null) => void) {
     const sub = emitter?.addListener('onKeyboardHide', cb);
     return () => sub?.remove();
   },
@@ -427,6 +442,16 @@ export const KeyboardBridge = {
       return clip?.kind === 'text' && !clip.sensitive && clip.text ? clip.text : null;
     }
     return null;
+  },
+  /** iPhone: para o envio em andamento (baixar e preparar o vídeo); ele termina com o código E_CANCELLED. */
+  cancelMedia: (): Promise<boolean> => (isIosKeyboard && Native?.cancelMedia ? Native.cancelMedia() : Promise.resolve(false)),
+  /** iPhone: o teclado foi fechado no meio de um envio, há pouco? (responde uma vez só) */
+  takeUnfinishedVideo: (): Promise<UnfinishedVideo> =>
+    isIosKeyboard && Native?.takeUnfinishedVideo ? Native.takeUnfinishedVideo() : Promise.resolve(null),
+  /** iPhone: andamento do envio (baixar e preparar o vídeo), de 0 a 1. */
+  onMediaProgress(cb: (e: { phase: 'download' | 'optimize'; progress: number }) => void) {
+    const sub = isIosKeyboard ? emitter?.addListener('onMediaProgress', cb) : undefined;
+    return () => sub?.remove();
   },
   onClipboard(cb: (clip: ClipInfo) => void) {
     const sub = emitter?.addListener('onClipboard', cb);

@@ -756,7 +756,14 @@ function FolderSharing({ folder, onChanged }: { folder: FileFolder; onChanged: (
           onChanged();
         }}
       />
-      <CardText>{t(option.hint)}</CardText>
+      <CardText>
+        {/* Conta empresa: "Privada" é sem link; quem da equipe vê depende do "Visível para a equipe" */}
+        {visibility === 'private' && hasCompany(plan)
+          ? folder.teamHidden
+            ? t('Sem link: só você vê esta pasta.')
+            : t('Sem link: só você e a sua equipe veem esta pasta. Os links de cada arquivo continuam abrindo para quem os recebeu.')
+          : t(option.hint)}
+      </CardText>
       {visibility !== 'private' && (
         <View style={styles.actions}>
           <CopyLinkButton testID="folder-copy-link" link={lockerFolderLink(folder)} label={t('Copiar link da pasta')} />

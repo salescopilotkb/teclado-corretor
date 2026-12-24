@@ -12,6 +12,9 @@ import { PickError } from '../../native/MediaPicker';
 import { UploadError, uploadMedia } from '../../services/mediaUpload';
 import type { LocalMedia, PickBatch, UploadedMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
+import { unsendableReason } from '../../files/sendable';
+import { keepAwake } from '../../native/keepAwake';
+import { prepareWhileUploading } from '../../native/SmartVideo';
 
 export interface SourceOption {
   key: string;
@@ -71,11 +74,17 @@ export function useUploader() {
   const busy = useRef(false);
   /** Cada envio tem um número: cancelado (ou trocado por outro), o resultado atrasado é ignorado. */
   const runId = useRef(0);
+  /** iPhone: desiste da versão do vídeo que está subindo (Cancelar não espera o envio terminar). */
+  const dropVideo = useRef<(() => void) | null>(null);
+  /** iPhone: a tela não apaga durante o envio. */
+  const sleep = useRef<(() => void) | null>(null);
 
   const release = useCallback(() => {
     busy.current = false;
     setUploading(null);
     KeyboardBridge.setMediaUploading?.(false);
+    sleep.current?.();
+    sleep.current = null;
   }, []);
 
   const run = useCallback(
@@ -94,6 +103,7 @@ export function useUploader() {
       busy.current = true;
       setError(null);
       KeyboardBridge.setMediaUploading?.(true);
+      sleep.current = keepAwake();
       try {
         const { files, problem } = toBatch(await pick());
         if (id !== runId.current) return;
@@ -101,15 +111,29 @@ export function useUploader() {
         const failed: string[] = [];
         for (let i = 0; i < total; i++) {
           const media = files[i];
+          // Formato que não dá para colar na conversa (no iPhone): nem sobe
+          const blocked = unsendableReason(media.mimeType, media.name);
+          if (blocked) {
+            failed.push(blocked);
+            continue;
+          }
           const count = total > 1 ? { index: i + 1, total } : {};
           setUploading({ name: media.name, progress: 0, ...count });
+          // iPhone: enquanto o vídeo sobe, já prepara a versão que o teclado cola na conversa
+          const uploadedVideo = prepareWhileUploading(media);
+          dropVideo.current = () => uploadedVideo(null);
           try {
             const uploaded = await upload(media, progress => {
               if (id === runId.current) setUploading({ name: media.name, progress, ...count });
             });
-            if (id !== runId.current) return;
+            if (id !== runId.current) {
+              uploadedVideo(null);
+              return;
+            }
             onDone(uploaded, media);
+            uploadedVideo(uploaded);
           } catch (e) {
+            uploadedVideo(null);
             if (id !== runId.current) return;
             failed.push(errorText(e));
           }
@@ -135,6 +159,7 @@ export function useUploader() {
   /** "Cancelar": libera os botões na hora (o que ainda chegar depois é ignorado). */
   const cancel = useCallback(() => {
     runId.current++;
+    dropVideo.current?.();
     release();
   }, [release]);
 

@@ -41,10 +41,10 @@ interface Props {
   /** Ramo do usuário: preço e nomes da ficha. */
   segment: SegmentProfile;
   onInsert: (text: string) => void;
-  /** Foto direto na conversa (cai no link se o app não aceitar). */
+  /** Foto direto na conversa (nunca vira link no lugar da foto). */
   onSendImage: (url: string, title: string) => void;
-  /** Compartilhamento do Android; fallbackText é inserido se falhar. */
-  onShare: (urls: string[], fallbackText: string) => void;
+  /** Compartilhamento do Android / copiar e colar no iPhone. Nunca vira link. */
+  onShare: (urls: string[]) => void;
   /** Foto com o texto de legenda (no WhatsApp: uma mensagem só). */
   onShareWithCaption: (urls: string[], caption: string) => void;
   /** Os formulários abrem com o teclado em tela grande. */

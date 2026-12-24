@@ -24,6 +24,7 @@ import {
 import { pullProfile, pullTheme, pushTheme, restoreSession, signOut, startAuthSync } from '../services/auth';
 import { startLockerSync } from '../files/locker';
 import { onCompanyProductsChange, startCompanySync } from '../company/companySync';
+import { startVideoWarmup } from '../native/videoWarmup';
 import { onCloudBackupChange, startCloudBackup } from '../sync/cloudBackup';
 import { supabase } from '../services/supabase';
 import { getSegment } from '../segments/segments';
@@ -36,6 +37,8 @@ import { AppBackdrop, FlatScene } from './components/AppBackdrop';
 import { GlassTestScreen } from './screens/GlassTestScreen';
 import { LiquidTabBar } from './components/LiquidTabBar';
 import { ProfilePhoto } from './components/ProfilePhoto';
+import { StatusBanner } from './components/StatusBanner';
+import { VideoPrepBanner } from './components/VideoPrepBanner';
 import { flushPendingAvatar } from '../profile/avatar';
 import { t } from '../i18n';
 import { applyProfileLanguages } from '../i18n/profile';
@@ -74,6 +77,7 @@ import { onAppLink, requestAppTab, startAppLinks } from '../navigation/appLink';
 import { startReminderSync } from '../agenda/reminders';
 import { onReminderTap } from '../native/Reminders';
 import { shareFiles } from '../native/AppShare';
+import { keepAwake } from '../native/keepAwake';
 
 type AppTab = 'home' | 'products' | 'clients' | 'agenda' | 'files' | 'profile';
 
@@ -191,15 +195,26 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   // (nuvem, teclado, sair da conta). Tocar num aviso abre a Agenda
   useEffect(() => startReminderSync(), []);
   useEffect(() => onReminderTap(() => requestAppTab('agenda')), []);
+  /** O teclado pediu para enviar um arquivo: baixando, antes de o compartilhamento abrir. */
+  const [fetchingShare, setFetchingShare] = useState(false);
   useEffect(() => {
     if (!isAuthenticated || showTutorial) return;
     return onAppLink(({ tab, action }) => {
       // iPhone: o teclado pediu para enviar arquivos (áudio, foto do produto): o
       // compartilhamento abre por cima do app, com o WhatsApp à mão
       if (action?.type === 'share') {
-        shareFiles(action.urls, action.caption ?? '').catch(e =>
-          Alert.alert(t('Atenção'), e instanceof Error ? t(e.message) : t('Não foi possível enviar.')),
-        );
+        // O que já está no iPhone abre na hora: o aviso só aparece se demorar
+        const slow = setTimeout(() => setFetchingShare(true), 400);
+        const release = keepAwake();
+        const onReady = () => {
+          release();
+          clearTimeout(slow);
+          setFetchingShare(false);
+        };
+        shareFiles(action.urls, action.caption ?? '', { original: action.original, onReady }).catch(e => {
+          onReady();
+          Alert.alert(t('Atenção'), e instanceof Error ? t(e.message) : t('Não foi possível enviar.'));
+        });
         if (!tab) return;
       }
       if (!tab) return;
@@ -222,7 +237,10 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
     // Funcionário: os produtos e o Locker da empresa chegam sozinhos (src/company/companySync.ts)
     const stopCompany = startCompanySync();
     const offCompany = onCompanyProductsChange(() => setTabVisit(v => v + 1));
+    // iPhone: prepara aos poucos os vídeos do Locker para o teclado colar (src/native/videoWarmup.ts)
+    const stopWarmup = startVideoWarmup();
     return () => {
+      stopWarmup();
       offCompany();
       stopCompany();
       stopLocker();
@@ -491,6 +509,9 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
           </Pressable>
         </View>
       </View>
+
+      {fetchingShare && <StatusBanner testID="share-fetching" text={t('Baixando o arquivo para enviar...')} />}
+      <VideoPrepBanner />
 
       {/* Área da Tela Ativa: vai até o fim da tela; a barra de baixo flutua por cima
           e o que rola por trás dela aparece deformado no vidro */}

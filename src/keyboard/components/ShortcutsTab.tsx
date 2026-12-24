@@ -23,7 +23,7 @@ import type { LocalMedia } from '../../services/mediaUpload';
 import { audioLink, deleteShortcut, linkMessage, saveAudioShortcut, saveLinkShortcut, saveTextShortcut } from '../../shortcuts/shortcuts';
 import type { AudioDraft, ShortcutKind } from '../../shortcuts/shortcuts';
 import { Repo } from '../../storage/storage';
-import type { AudioShortcut, LinkShortcut, SellerProfile, ShortcutsData, TextShortcut } from '../../types';
+import type { AudioShortcut, LinkShortcut, MediaKind, SellerProfile, ShortcutsData, TextShortcut } from '../../types';
 import { applyTemplate } from '../../utils/formatters';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
 import { makeStyles, radius, spacing, useColors } from '../theme';
@@ -44,7 +44,8 @@ interface Props {
   seller: SellerProfile;
   onInsert: (text: string) => void;
   /** Compartilhamento do Android; fallbackText é inserido se falhar. */
-  onShare: (urls: string[], fallbackText: string) => void;
+  /** Áudio: Android, compartilhamento; iPhone, copiar e colar. Nunca vira link. */
+  onShare: (urls: string[], kind?: MediaKind) => void;
   /**
    * Tamanho do teclado: a lista abre um pouco mais alta (para ver mais
    * atalhos); busca e formulários em tela grande (o teclado de letras escreve neles).
@@ -85,7 +86,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
     list();
   };
   const sendText = (item: TextShortcut) => onInsert(applyTemplate(item.text, seller));
-  const sendAudio = (item: AudioShortcut) => onShare([item.audioUrl], audioLink(item));
+  const sendAudio = (item: AudioShortcut) => onShare([item.audioUrl], 'audio');
   const sendLink = (item: LinkShortcut) => onInsert(linkMessage(item));
 
   if (screen.name === 'form') {

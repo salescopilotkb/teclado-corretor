@@ -16,9 +16,12 @@ export interface KeyboardShowEvent {
   inputType?: number;
 }
 
-export type CommitImageResult = 'sent' | 'unsupported' | 'failed' | 'copied';
+export type CopiedResult = 'copied' | 'copied-large';
+export type CommitImageResult = 'sent' | 'unsupported' | 'failed' | CopiedResult;
 
-export type ShareResult = 'direct' | 'chooser' | 'copied';
+export type ShareResult = 'direct' | 'chooser' | CopiedResult;
+export const isCopied = (result: CommitImageResult | ShareResult): result is CopiedResult => result === 'copied' || result === 'copied-large';
+export type UnfinishedVideo = 'again' | 'memory' | 'stopped' | null;
 
 export type HeightMode = 'normal' | 'tall' | 'expanded' | 'translate';
 export interface KeyboardHeights {
@@ -303,7 +306,7 @@ export const KeyboardBridge = {
       showListeners.delete(cb);
     };
   },
-  onKeyboardHide(cb: () => void) {
+  onKeyboardHide(cb: (e?: { replaced?: boolean } | null) => void) {
     hideListeners.add(cb);
     return () => {
       hideListeners.delete(cb);
@@ -339,6 +342,9 @@ export const KeyboardBridge = {
   },
   pasteClipboard: (): Promise<boolean> => Promise.resolve(false),
   onClipboard: (_cb: (clip: never) => void) => () => undefined,
+  cancelMedia: (): Promise<boolean> => Promise.resolve(false),
+  takeUnfinishedVideo: (): Promise<UnfinishedVideo> => Promise.resolve(null),
+  onMediaProgress: (_cb: (e: { phase: 'download' | 'optimize'; progress: number }) => void) => () => undefined,
   setBackEnabled: (enabled: boolean) => {
     backEnabled = enabled;
   },

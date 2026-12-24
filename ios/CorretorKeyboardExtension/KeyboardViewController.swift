@@ -171,6 +171,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        MediaPasteboard.isOnScreen = true
         KeyboardBridge.emit("onKeyboardShow", body: [
             "targetPackage": NSNull(), // iOS não expõe o app hospedeiro
             "restarting": false
@@ -239,7 +240,10 @@ final class KeyboardViewController: UIInputViewController {
         // Ao reabrir, o teclado volta no tamanho normal (o JS pede de novo o da tela aberta)
         customHeight = 0
         if heightMode != .normal { setHeightMode(.normal) } else { heightConstraint?.constant = keyboardHeight }
-        KeyboardBridge.emit("onKeyboardHide", body: [:])
+        // replaced: o iPhone já abriu outro no lugar deste, e o teclado continua na tela
+        let replaced = KeyboardViewController.shared !== self
+        if !replaced { MediaPasteboard.isOnScreen = false }
+        KeyboardBridge.emit("onKeyboardHide", body: ["replaced": replaced])
     }
 
     // MARK: - (B) Interação com o campo de texto — textDocumentProxy
@@ -257,6 +261,36 @@ final class KeyboardViewController: UIInputViewController {
         textDocumentProxy.deleteBackward()
     }
     func sendEnter() { insert("\n") }
+
+    /// A última ficha de produto que entrou no campo. No disco: vale mesmo se o iPhone fechou o teclado.
+    private static var lastCaption: String? {
+        get { UserDefaults.standard.string(forKey: "keycon.caption") }
+        set { UserDefaults.standard.set(newValue, forKey: "keycon.caption") }
+    }
+
+    /// O texto continua logo antes do cursor? O iPhone às vezes só mostra o fim do que há no campo:
+    /// vale se for ao menos a última linha do texto (ou um bom pedaço dela).
+    private func isBeforeCursor(_ text: String) -> Bool {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let lastLine = text.split(separator: "\n").last?.count ?? 1
+        return before.hasSuffix(text) || (before.count >= min(lastLine, 20) && text.hasSuffix(before))
+    }
+
+    /**
+     * Ficha do produto. Se a pessoa tocou de novo com ela ainda no campo (a foto falhou, o teclado
+     * fechou no meio), não repete. Devolve como tirá-la dali, para o Cancelar.
+     */
+    func insertCaption(_ text: String) -> (() -> Void)? {
+        if text == Self.lastCaption, isBeforeCursor(text) { return nil }
+        Self.lastCaption = text
+        insert(text)
+        let edit = lastOwnEdit
+        return { [weak self] in
+            // Só se nada mudou desde então: o que a pessoa escreveu depois é dela
+            guard let self = self, Self.shared === self, self.lastOwnEdit == edit, self.isBeforeCursor(text) else { return }
+            self.replaceTextBeforeCursor(text.count, "")
+        }
+    }
     /// Espaço arrastado: anda com o cursor (negativo = para a esquerda).
     func moveCursor(_ offset: Int) { textDocumentProxy.adjustTextPosition(byCharacterOffset: offset) }
 

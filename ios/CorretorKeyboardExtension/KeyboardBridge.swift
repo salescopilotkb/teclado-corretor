@@ -9,8 +9,10 @@ import UIKit
  *
  * Diferenças do iPhone (regras da Apple para teclados):
  *   • Fotos, vídeos e áudios não entram direto na conversa: commitImage,
- *     shareMedia e shareWithCaption COPIAM o arquivo e respondem "copied";
- *     o JS pede para a pessoa tocar e segurar no campo e escolher Colar.
+ *     shareMedia e shareWithCaption COPIAM o arquivo e respondem "copied"
+ *     ("copied-large" se passou do tamanho seguro para colar); o JS pede para
+ *     a pessoa tocar e segurar no campo e escolher Colar. O texto da ficha do
+ *     produto (shareWithCaption) entra no campo na hora do toque.
  *   • Não há galeria, câmera nem microfone (pickMedia e requestMicPermission
  *     não existem aqui). openUrl e openApp abrem o WhatsApp e o app KEYCON
  *     enquanto KeyboardViewController.opensApps for true (ver o aviso lá).
@@ -29,7 +31,7 @@ final class KeyboardBridge: RCTEventEmitter {
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed", "onClipboard"] }
+    override func supportedEvents() -> [String]! { ["onKeyboardShow", "onKeyboardHide", "onSelectionChange", "onBackPressed", "onClipboard", "onMediaProgress"] }
     override func startObserving() { hasListeners = true }
     override func stopObserving() { hasListeners = false }
 
@@ -214,16 +216,50 @@ final class KeyboardBridge: RCTEventEmitter {
                 reject("E_FULL_ACCESS", MediaPasteboard.Failure.noFullAccess.errorDescription, nil)
                 return
             }
-            MediaPasteboard.copy(urls, original: original) { result in
+            // Ficha do produto: o texto entra já, com o teclado certamente aberto nesta conversa. A foto
+            // leva um instante: se a pessoa fechasse o teclado, o texto se perderia. Cancelar tira o texto
+            let removeCaption = caption.flatMap { $0.isEmpty ? nil : vc.insertCaption($0) }
+            // Andamento (baixar e preparar o vídeo): o JS mostra a porcentagem
+            let progress: MediaPasteboard.Progress = { phase, fraction in
+                DispatchQueue.main.async { KeyboardBridge.emit("onMediaProgress", body: ["phase": phase, "progress": fraction]) }
+            }
+            MediaPasteboard.copy(urls, original: original, progress: progress) { result in
                 switch result {
-                case .success:
-                    // Ficha do produto: o texto entra no campo; a foto vai copiada para colar junto
-                    if let caption = caption, !caption.isEmpty { vc.insert(caption) }
-                    resolve("copied")
-                case .failure(let error):
-                    reject("E_COPY", error.localizedDescription, error)
+                case .success(let large):
+                    // "copied-large": passou do tamanho seguro, e o Colar pode não aparecer
+                    resolve(large ? "copied-large" : "copied")
+                case .failure(let failure):
+                    if (failure.reason as? MediaPasteboard.Failure) == .cancelled { removeCaption?() }
+                    let reason = failure.reason as NSError
+                    // Com vários arquivos, o JS diz qual deles falhou
+                    let info: [String: Any] = failure.index.map { ["file": $0 + 1] } ?? [:]
+                    reject(KeyboardBridge.code(of: failure.reason), reason.localizedDescription,
+                           NSError(domain: reason.domain, code: reason.code, userInfo: info))
                 }
             }
+        }
+    }
+
+    /// E_CANCELLED = a pessoa cancelou; E_MEMORY = vídeo pesado demais para o teclado (o app prepara).
+    private static func code(of error: Error) -> String {
+        if (error as? MediaPasteboard.Failure) == .cancelled { return "E_CANCELLED" }
+        return KeyconVideoIsError(error, .memory) ? "E_MEMORY" : "E_COPY"
+    }
+
+    /// O iPhone fechou o teclado no meio de um envio? "again" e "memory" (preparava um vídeo, ver
+    /// KeyconSmartVideo.h), "stopped" (baixava ou copiava) ou null.
+    @objc func takeUnfinishedVideo(_ resolve: @escaping RCTPromiseResolveBlock,
+                                   rejecter reject: @escaping RCTPromiseRejectBlock) {
+        let stopped = MediaPasteboard.takeStopped()
+        resolve(KeyconSmartVideo.takeUnfinished() ?? (stopped ? "stopped" : nil))
+    }
+
+    /// Botão Cancelar, enquanto baixa e prepara o arquivo.
+    @objc func cancelMedia(_ resolve: @escaping RCTPromiseResolveBlock,
+                           rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            MediaPasteboard.cancel()
+            resolve(true)
         }
     }
 
@@ -240,7 +276,7 @@ final class KeyboardBridge: RCTEventEmitter {
         copyMedia(urls, caption: nil, resolve, reject)
     }
 
-    /// Fotos e vídeos como arquivo: os bytes originais, sem converter nem comprimir.
+    /// Fotos e vídeos como arquivo: os bytes originais, sem converter nem otimizar.
     @objc func shareAsFiles(_ urls: [String],
                             names: [String],
                             resolver resolve: @escaping RCTPromiseResolveBlock,

@@ -1,0 +1,358 @@
+// Teste do KeyconSmartVideo (ver run.sh): prepara cada vídeo como o app e o teclado fazem.
+//   main videos <pasta dos vídeos> <pasta de saída> <limite MB> [app|teclado]
+//   main casos  <vídeo longo> <vídeo curto que precisa converter> <mov que já serve>
+#import <CommonCrypto/CommonDigest.h>
+#import <Foundation/Foundation.h>
+#import <mach/mach.h>
+#import <objc/runtime.h>
+#import "KeyconSmartVideo.h"
+#import "KeyconVideoEncoder.h"
+
+@interface KeyconSmartVideo (Teste)
+- (void)setConfig:(double)limitMB copyMode:(NSString *)mode resolver:(RCTPromiseResolveBlock)a rejecter:(RCTPromiseRejectBlock)b;
+- (void)prepareLocal:(NSString *)uri remoteUrl:(NSString *)url resolver:(RCTPromiseResolveBlock)a rejecter:(RCTPromiseRejectBlock)b;
+- (void)adopt:(NSString *)pending remoteUrl:(NSString *)url resolver:(RCTPromiseResolveBlock)a rejecter:(RCTPromiseRejectBlock)b;
+- (void)states:(NSArray *)urls resolver:(RCTPromiseResolveBlock)a rejecter:(RCTPromiseRejectBlock)b;
+- (void)getReport:(RCTPromiseResolveBlock)a rejecter:(RCTPromiseRejectBlock)b;
++ (NSMutableDictionary<NSString *, NSMutableArray<KeyconVideoRun *> *> *)running;
++ (NSString *)keyForURL:(NSURL *)url;
++ (NSUserDefaults *)defaults;
++ (void)mark:(NSString *)key side:(NSInteger)side;
++ (NSInteger)sideThatFailed:(NSString *)key;
++ (NSURL *)unfinishedFile;
++ (NSURL *)keepSource:(NSURL *)file key:(NSString *)key;
++ (NSURL *)store:(NSURL *)file key:(NSString *)key info:(NSDictionary *)info move:(BOOL)move;
+- (void)clearCache:(RCTPromiseResolveBlock)a rejecter:(RCTPromiseRejectBlock)b;
+@end
+
+/// Memória que "sobra" para o teclado (stubs-mac/os/proc.h).
+enum { sobra = 40 << 20 };
+static size_t memoria = sobra;
+size_t testeMemoriaLivre(void) { return memoria; }
+
+@interface NSFileManager (Teste)
+@end
+@implementation NSFileManager (Teste)
+// Sem App Group na linha de comando: uma pasta só deste processo (as partes rodam ao mesmo tempo)
+- (NSURL *)teste_container:(NSString *)group {
+  return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"grupo"] isDirectory:YES];
+}
+@end
+/// Os ajustes (limite) também são só deste processo.
+static NSUserDefaults *testeAjustes(id self, SEL _cmd) {
+  static NSUserDefaults *ajustes;
+  if (!ajustes) ajustes = [[NSUserDefaults alloc] initWithSuiteName:[NSString stringWithFormat:@"keycon.teste.%d", getpid()]];
+  return ajustes;
+}
+
+static int bad = 0;
+static void check(BOOL ok, NSString *what) {
+  if (!ok) { bad++; printf("    FALHOU: %s\n", what.UTF8String); }
+}
+
+static NSString *hashOf(NSURL *file) {
+  NSFileHandle *h = [NSFileHandle fileHandleForReadingFromURL:file error:nil];
+  CC_SHA256_CTX ctx; CC_SHA256_Init(&ctx);
+  while (YES) { @autoreleasepool {
+    NSData *d = [h readDataOfLength:4 << 20];
+    if (!d.length) break;
+    CC_SHA256_Update(&ctx, d.bytes, (CC_LONG)d.length);
+  } }
+  unsigned char out[CC_SHA256_DIGEST_LENGTH]; CC_SHA256_Final(out, &ctx);
+  return [[NSData dataWithBytes:out length:sizeof(out)] base64EncodedStringWithOptions:0];
+}
+
+static double peakMB(void) {
+  task_vm_info_data_t info; mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return 0;
+  return info.ledger_phys_footprint_peak / 1048576.0;
+}
+
+typedef struct { double secs; int steps; } Timing;
+/// Este tempo sem andar = travou. O Mac da CI converte devagar (sem placa de vídeo), mas sempre anda.
+static const double kStuck = 60;
+
+static NSURL *prepare(NSURL *file, NSURL *remote, BOOL consume, BOOL keyboard, void (^_Nullable during)(void),
+                      NSDictionary **info, NSError **error, Timing *timing) {
+  NSDate *start = [NSDate date];
+  dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+  __block NSURL *ready; __block NSDictionary *i; __block NSError *e; __block int steps = 0;
+  __block volatile double at = 0, moved = CFAbsoluteTimeGetCurrent();
+  [KeyconSmartVideo prepareFile:file remote:remote consume:consume lowMemory:keyboard progress:^(double f) { steps++; at = f; moved = CFAbsoluteTimeGetCurrent(); if (steps == 2 && during) during(); }
+                     completion:^(NSURL *r, NSDictionary *a, NSError *b) { ready = r; i = a; e = b; dispatch_semaphore_signal(sem); }];
+  while (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) != 0) {
+    if (CFAbsoluteTimeGetCurrent() - moved < kStuck) continue;
+    printf("    FALHOU: travou em %.0f%% (%.0f s sem andar): %s\n", at * 100, kStuck, file.lastPathComponent.UTF8String);
+    system([NSString stringWithFormat:@"sample %d 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-170 | head -150", getpid()].UTF8String);
+    exit(3);
+  }
+  if (info) *info = i;
+  if (error) *error = e;
+  if (timing) *timing = (Timing){-[start timeIntervalSinceNow], steps};
+  return ready;
+}
+
+static id call(void (^work)(RCTPromiseResolveBlock, RCTPromiseRejectBlock)) {
+  dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+  __block id result;
+  work(^(id r) { result = r; dispatch_semaphore_signal(sem); }, ^(NSString *c, NSString *m, NSError *e) { result = e ?: (id)m; dispatch_semaphore_signal(sem); });
+  dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+  return result;
+}
+
+static NSUInteger filesIn(NSString *name) {
+  NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
+  return [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil].count;
+}
+/// Os vídeos baixados que esperam outra tentativa (no App Group).
+static NSUInteger sources(void) { return filesIn(@"grupo/Library/Caches/smart-video-src"); }
+
+static void runVideos(NSURL *dir, NSURL *out, double limitMB, BOOL keyboard) {
+  NSFileManager *fm = [NSFileManager defaultManager];
+  for (NSURL *file in [[fm contentsOfDirectoryAtURL:dir includingPropertiesForKeys:nil options:0 error:nil]
+           sortedArrayUsingComparator:^(NSURL *a, NSURL *b) { return [a.lastPathComponent compare:b.lastPathComponent]; }]) {
+    NSString *name = file.lastPathComponent;
+    BOOL broken = [name containsString:@"quebrado"], asIs = [name containsString:@"serve"];
+    NSString *before = hashOf(file);
+    NSDictionary *src = [KeyconVideoEncoder analyze:file], *info;
+    NSError *err; Timing t;
+    NSURL *remote = [NSURL URLWithString:[NSString stringWithFormat:@"https://r2.teste/locker/%f/%@?X-Amz-Signature=um", limitMB, name]];
+    NSURL *ready = prepare(file, remote, NO, keyboard, nil, &info, &err, &t);
+    printf("%-26s %7.1f MB %4.0fx%-4.0f %s %5.0fs", name.UTF8String, [src[@"size"] doubleValue] / 1048576, [src[@"width"] doubleValue],
+           [src[@"height"] doubleValue], [src[@"videoCodec"] UTF8String] ?: "----", [src[@"duration"] doubleValue]);
+    if (ready) {
+      printf("  ->  %5.1f MB %4.0fx%-4.0f %s %2.0ffps %4.0fk %s em %.0fs (pico %.0f MB)\n", [info[@"size"] doubleValue] / 1048576,
+             [info[@"width"] doubleValue], [info[@"height"] doubleValue], [info[@"videoCodec"] UTF8String], [info[@"fps"] doubleValue],
+             [info[@"videoBitrate"] doubleValue] / 1000, [info[@"optimized"] boolValue] ? "OTIMIZADO" : "como está", t.secs, peakMB());
+    } else printf("  ->  erro: %s\n", err.localizedDescription.UTF8String);
+
+    check([hashOf(file) isEqualToString:before], @"o original mudou");
+    if (broken) { check(!ready && err, @"deveria recusar"); continue; }
+    check(ready != nil, @"não preparou");
+    if (!ready) continue;
+    check([info[@"optimized"] boolValue] != asIs, asIs ? @"converteu sem precisar" : @"não converteu");
+    check([info[@"size"] doubleValue] <= limitMB * 1048576, @"passou do limite");
+    check(fabs([info[@"duration"] doubleValue] - [src[@"duration"] doubleValue]) <= 1, @"duração diferente");
+    check([info[@"hasAudio"] boolValue] == [src[@"hasAudio"] boolValue], @"som diferente");
+    double r1 = [src[@"width"] doubleValue] / [src[@"height"] doubleValue], r2 = [info[@"width"] doubleValue] / [info[@"height"] doubleValue];
+    check(fabs(r1 - r2) / r1 < 0.01, @"proporção diferente");
+    check([info[@"width"] doubleValue] <= [src[@"width"] doubleValue], @"aumentou o vídeo");
+    if (keyboard) check(MIN([info[@"width"] doubleValue], [info[@"height"] doubleValue]) <= 720 || asIs, @"teclado acima de 720p");
+    if (!asIs) check([info[@"videoCodec"] isEqual:@"avc1"] && (![info[@"hasAudio"] boolValue] || [info[@"audioCodec"] isEqual:@"aac "]), @"codec");
+    if (!asIs) check(t.steps > 5, @"sem andamento");
+    // O link renovado (outra assinatura) acha o mesmo vídeo
+    NSURL *renewed = [NSURL URLWithString:[remote.absoluteString stringByReplacingOccurrencesOfString:@"=um" withString:@"=dois"]];
+    check([[KeyconSmartVideo readyFileForURL:renewed].lastPathComponent isEqual:ready.lastPathComponent], @"não achou no cache");
+    [fm removeItemAtURL:[out URLByAppendingPathComponent:name] error:nil];
+    [fm copyItemAtURL:ready toURL:[out URLByAppendingPathComponent:[name.stringByDeletingPathExtension stringByAppendingPathExtension:ready.pathExtension]] error:nil];
+  }
+}
+
+static NSURL *tempCopy(NSURL *file) {
+  NSURL *to = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
+      [NSString stringWithFormat:@"%@.%@", [NSUUID UUID].UUIDString, file.pathExtension]]];
+  [[NSFileManager defaultManager] copyItemAtURL:file toURL:to error:nil];
+  return to;
+}
+
+/// Cancelar, interromper e continuar, vídeo que ainda está subindo, limite trocado, formato do relatório.
+static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
+  KeyconSmartVideo *module = [KeyconSmartVideo new];
+  NSError *err; Timing t; NSDictionary *info;
+  NSURL *remote = [NSURL URLWithString:@"https://r2.teste/casos/grande.mp4?X=1"];
+
+  printf("Links: a assinatura não muda o vídeo, e o parâmetro que diz qual é o arquivo muda\n");
+  BOOL (^same)(NSString *, NSString *) = ^BOOL(NSString *a, NSString *b) {
+    return [[KeyconSmartVideo keyForURL:[NSURL URLWithString:a]] isEqual:[KeyconSmartVideo keyForURL:[NSURL URLWithString:b]]];
+  };
+  check(same(@"https://r2.teste/a.mp4?X-Amz-Date=1&X-Amz-Signature=1", @"https://R2.teste/a.mp4?X-Amz-Date=2&X-Amz-Signature=2"), @"R2 renovado");
+  check(same(@"https://s.teste/sign/a.mp4?token=1", @"https://s.teste/sign/a.mp4?token=2"), @"Supabase renovado");
+  check(!same(@"https://drive.teste/uc?export=download&id=A", @"https://drive.teste/uc?export=download&id=B"), @"dois arquivos do Drive com a mesma chave");
+
+  printf("Passou do limite: a nova tentativa pede menos que a anterior\n");
+  NSDictionary *tall = @{ @"duration" : @10, @"width" : @2160, @"height" : @3840, @"fps" : @30, @"hasAudio" : @YES, @"videoBitrate" : @45000000 };
+  KeyconVideoPlan one = [KeyconVideoEncoder planFor:tall target:24 << 20 ceiling:DBL_MAX maxShort:1080];
+  KeyconVideoPlan two = [KeyconVideoEncoder planFor:tall target:24 << 20 ceiling:one.videoBps * 0.9 maxShort:1080];
+  check(one.width == 1080 && one.height == 1920 && two.videoBps <= one.videoBps * 0.9, [NSString stringWithFormat:@"%ldx%ld, de %.0f para %.0f", (long)one.width, (long)one.height, one.videoBps, two.videoBps]);
+
+  printf("App e teclado guardando o mesmo vídeo ao mesmo tempo\n");
+  NSURL *both = [NSURL URLWithString:@"https://r2.teste/casos/juntos.mp4"];
+  NSDictionary *movInfo = [KeyconVideoEncoder analyze:mov];
+  __block int lost = 0;
+  dispatch_apply(40, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
+    NSURL *stored = [KeyconSmartVideo store:mov key:[KeyconSmartVideo keyForURL:both] info:movInfo move:NO];
+    if (stored && [[NSFileManager defaultManager] fileExistsAtPath:stored.path]) return;
+    @synchronized(module) { lost++; }
+  });
+  check(lost == 0, [NSString stringWithFormat:@"%d de 40 se perderam", lost]);
+  check([KeyconSmartVideo readyFileForURL:both] != nil && filesIn(@"smart-video-tmp") == 0, @"não ficou guardado, ou sobrou arquivo temporário");
+
+  printf("Cancelar no meio\n");
+  NSURL *ready = prepare(tempCopy(big), remote, YES, YES, ^{ [KeyconSmartVideo cancelAll]; }, nil, &err, &t);
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorCancelled), @"não cancelou");
+  check(filesIn(@"smart-video-tmp") == 0 && sources() == 0, @"sobrou arquivo temporário");
+  check([KeyconSmartVideo running].count == 0, @"ficou marcado como em andamento");
+  check([KeyconSmartVideo takeUnfinished] == nil, @"avisou que o iPhone fechou o teclado, e não fechou");
+
+  printf("O iPhone interrompe (a pessoa troca de app) e a próxima vez aproveita o vídeo baixado\n");
+  ready = prepare(tempCopy(small), remote, YES, YES, ^{ [KeyconSmartVideo interruptAll]; }, nil, &err, &t);
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorInterrupted), @"não parou quando o iPhone interrompeu");
+  NSURL *kept = [KeyconSmartVideo keptSourceForURL:remote];
+  check(kept != nil, @"não guardou o vídeo baixado");
+  if (kept) {
+    ready = prepare(kept, remote, YES, YES, nil, &info, &err, &t);
+    check(ready && [info[@"optimized"] boolValue], @"não terminou na segunda vez");
+    check([KeyconSmartVideo keptSourceForURL:remote] == nil, @"o vídeo baixado ficou no disco");
+  }
+  check(filesIn(@"smart-video-tmp") == 0, @"sobrou arquivo temporário");
+
+  printf("Vídeo que ainda está subindo: versão provisória passa para o link definitivo\n");
+  NSString *pending = @"keycon-upload://1-1/video", *final = @"https://r2.teste/casos/subiu.mov?X=1";
+  id local = call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module prepareLocal:mov.absoluteString remoteUrl:pending resolver:a rejecter:b]; });
+  check([local isKindOfClass:[NSDictionary class]] && ![local[@"optimized"] boolValue], @"o MOV que já serve não foi como está");
+  id adopted = call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module adopt:pending remoteUrl:final resolver:a rejecter:b]; });
+  check([adopted isEqual:@YES], @"não passou para o link definitivo");
+  NSURL *moved = [KeyconSmartVideo readyFileForURL:[NSURL URLWithString:final]];
+  check([moved.pathExtension isEqual:@"mp4"], @"o MOV não virou MP4");
+  check([KeyconSmartVideo readyFileForURL:[NSURL URLWithString:pending]] == nil, @"a versão provisória ficou");
+  check([[NSFileManager defaultManager] fileExistsAtPath:mov.path], @"o original sumiu");
+  adopted = call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module adopt:@"keycon-upload://9-9/video" remoteUrl:final resolver:a rejecter:b]; });
+  check([adopted isEqual:@NO], @"adotou uma versão que não existe");
+
+  printf("Envio cancelado enquanto a versão dele é preparada: para na hora\n");
+  dispatch_semaphore_t stopped = dispatch_semaphore_create(0);
+  __block id gaveUp = nil;
+  [module prepareLocal:big.absoluteString remoteUrl:@"keycon-upload://2-2/video"
+              resolver:^(id r) { gaveUp = r; dispatch_semaphore_signal(stopped); }
+              rejecter:^(NSString *c, NSString *m, NSError *e) { gaveUp = e; dispatch_semaphore_signal(stopped); }];
+  [NSThread sleepForTimeInterval:1.5];
+  NSDate *asked = [NSDate date];
+  call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module adopt:@"keycon-upload://2-2/video" remoteUrl:@"" resolver:a rejecter:b]; });
+  dispatch_semaphore_wait(stopped, DISPATCH_TIME_FOREVER);
+  check([gaveUp isEqual:@{@"interrupted" : @YES}] && -asked.timeIntervalSinceNow < 5, @"continuou convertendo");
+  check(filesIn(@"smart-video-tmp") == 0, @"sobrou arquivo temporário");
+
+  printf("Teclado sem memória: desiste sem fechar, e o app prepara primeiro\n");
+  NSURL *heavy = [NSURL URLWithString:@"https://r2.teste/casos/pesado.mp4?X=1"];
+  NSString *(^stateOf)(NSURL *) = ^NSString *(NSURL *url) {
+    return [call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module states:@[ url.absoluteString ] resolver:a rejecter:b]; }) firstObject];
+  };
+  ready = prepare(tempCopy(small), heavy, YES, YES, ^{ memoria = 4 << 20; }, nil, &err, &t);
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorMemory), @"não parou com a memória no fim");
+  check([stateOf(heavy) isEqual:@"wanted"], @"não ficou marcado para o app");
+  check([KeyconSmartVideo blockedErrorForURL:heavy] != nil, @"o teclado baixaria de novo para nada");
+  check(filesIn(@"smart-video-tmp") == 0, @"sobrou arquivo temporário");
+  memoria = sobra;
+  ready = prepare(tempCopy(small), heavy, YES, YES, nil, nil, &err, &t);
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorMemory) && t.secs < 2, @"tentou de novo o que já não deu");
+  kept = [KeyconSmartVideo keptSourceForURL:heavy];
+  check(kept != nil, @"o vídeo baixado não ficou para o app");
+  if (kept) ready = prepare(kept, heavy, YES, NO, nil, &info, &err, &t);
+  check(ready != nil && [stateOf(heavy) isEqual:@"ready"], @"o app não preparou");
+  check([KeyconSmartVideo blockedErrorForURL:heavy] == nil && sources() == 0, @"a marca ou o vídeo baixado ficou");
+
+  printf("Cancelar enquanto espera a memória voltar: não é um vídeo pesado\n");
+  NSURL *waited = [NSURL URLWithString:@"https://r2.teste/casos/espera.mp4?X=1"];
+  ready = prepare(tempCopy(small), waited, YES, YES, ^{
+    memoria = 4 << 20;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{ [KeyconSmartVideo cancelAll]; });
+  }, nil, &err, &t);
+  memoria = sobra;
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorCancelled), err.localizedDescription);
+  check([KeyconSmartVideo blockedErrorForURL:waited] == nil && sources() == 0, @"ficou como pesado demais, ou o vídeo baixado ficou no disco");
+  check([stateOf(waited) isEqual:@"missing"], @"o app baixaria de novo um envio cancelado");
+
+  printf("Falta memória em 720p, mas ela volta: sai em 480p na mesma vez, e o app refaz melhor depois\n");
+  NSURL *twice = [NSURL URLWithString:@"https://r2.teste/casos/duas-vezes.mp4?X=1"];
+  ready = prepare(tempCopy(small), twice, YES, YES, ^{
+    memoria = 4 << 20;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{ memoria = sobra; });
+  }, &info, &err, &t);
+  check(ready && MIN([info[@"width"] intValue], [info[@"height"] intValue]) == 480, @"não tentou uma resolução menor");
+  check([stateOf(twice) isEqual:@"reduced"], [NSString stringWithFormat:@"estado %@, e não reduced", stateOf(twice)]);
+  ready = prepare(tempCopy(small), twice, YES, NO, nil, &info, &err, &t);
+  check(ready && MIN([info[@"width"] intValue], [info[@"height"] intValue]) > 720 && [stateOf(twice) isEqual:@"ready"], @"o app não refez melhor");
+
+  printf("Faltou memória em 720p e a pessoa saiu durante a de 480p: na volta já começa em 480p\n");
+  NSURL *left = [NSURL URLWithString:@"https://r2.teste/casos/saiu-em-480.mp4?X=1"];
+  NSString *leftKey = [KeyconSmartVideo keyForURL:left];
+  ready = prepare(tempCopy(small), left, YES, YES, ^{
+    memoria = 4 << 20;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{
+      memoria = sobra;
+      // A segunda tentativa anota 480 assim que começa
+      for (int i = 0; i < 1000 && [KeyconSmartVideo sideThatFailed:leftKey] != 480; i++) [NSThread sleepForTimeInterval:0.02];
+      [KeyconSmartVideo interruptAll];
+    });
+  }, nil, &err, &t);
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorInterrupted), @"não parou na segunda tentativa");
+  check([KeyconSmartVideo sideThatFailed:leftKey] == 720, @"esqueceu que em 720p faltou memória");
+  check([stateOf(left) isEqual:@"wanted"], @"o app não prepara o que ficou no meio");
+
+  printf("Teclado já sem memória nenhuma: nem começa\n");
+  NSURL *none = [NSURL URLWithString:@"https://r2.teste/casos/sem-memoria.mp4?X=1"];
+  memoria = 0;
+  ready = prepare(tempCopy(small), none, YES, YES, nil, nil, &err, &t);
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorMemory), @"converteu sem memória");
+  memoria = sobra;
+
+  printf("Teclado fechado pelo iPhone no meio: na próxima vez, uma resolução menor\n");
+  NSURL *killed = [NSURL URLWithString:@"https://r2.teste/casos/fechado.mp4?X=1"];
+  NSString *key = [KeyconSmartVideo keyForURL:killed];
+  void (^closeKeyboard)(NSInteger) = ^(NSInteger side) {
+    [KeyconSmartVideo mark:key side:side];
+    [key writeToURL:[KeyconSmartVideo unfinishedFile] atomically:NO encoding:NSUTF8StringEncoding error:nil];
+  };
+  [KeyconSmartVideo keepSource:tempCopy(small) key:key];
+  closeKeyboard(720);
+  check([[KeyconSmartVideo takeUnfinished] isEqual:@"again"] && [KeyconSmartVideo takeUnfinished] == nil, @"não avisou (uma vez) para tocar de novo");
+  closeKeyboard(480);
+  check([[KeyconSmartVideo takeUnfinished] isEqual:@"memory"], @"não avisou para abrir o app");
+  closeKeyboard(720);
+  kept = [KeyconSmartVideo keptSourceForURL:killed];
+  if (kept) prepare(kept, killed, YES, YES, ^{ [KeyconSmartVideo interruptAll]; }, nil, &err, &t);
+  check([KeyconSmartVideo sideThatFailed:key] == 720, @"parou em 480p e esqueceu que em 720p o teclado fechou");
+  kept = [KeyconSmartVideo keptSourceForURL:killed];
+  ready = kept ? prepare(kept, killed, YES, YES, nil, &info, &err, &t) : nil;
+  check(ready && MIN([info[@"width"] intValue], [info[@"height"] intValue]) == 480, @"não baixou a resolução");
+  check([KeyconSmartVideo sideThatFailed:key] == 0, @"a marca ficou");
+  check([KeyconSmartVideo takeUnfinished] == nil, @"avisou depois de ficar pronto");
+
+  printf("Estados e troca do limite\n");
+  NSArray *urls = @[ final, remote.absoluteString, @"https://r2.teste/casos/nunca.mp4" ];
+  NSArray *states = call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module states:urls resolver:a rejecter:b]; });
+  check([states isEqual:(@[ @"ready", @"reduced", @"missing" ])], [NSString stringWithFormat:@"estados: %@", [states componentsJoinedByString:@", "]]);
+  [KeyconSmartVideo mark:key side:480];
+  [module setConfig:24 copyMode:@"file" resolver:^(id r) {} rejecter:^(NSString *c, NSString *m, NSError *e) {}];
+  check([[KeyconSmartVideo copyMode] isEqual:@"file"], @"modo de cópia");
+  check([KeyconSmartVideo sideThatFailed:key] == 480, @"a marca saiu sem o limite mudar");
+  [module setConfig:20 copyMode:@"file" resolver:^(id r) {} rejecter:^(NSString *c, NSString *m, NSError *e) {}];
+  check([KeyconSmartVideo sideThatFailed:key] == 0, @"a marca de outro limite ficou");
+  check([KeyconSmartVideo readyFileForURL:remote] == nil, @"usou o vídeo feito para outro limite");
+  check([KeyconSmartVideo readyFileForURL:[NSURL URLWithString:final]] != nil, @"o vídeo que cabe como está deveria valer em outro limite");
+
+  NSDictionary *report = call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module getReport:a rejecter:b]; });
+  check([report[@"entries"] count] >= 4, @"relatório vazio");
+  call(^(RCTPromiseResolveBlock a, RCTPromiseRejectBlock b) { [module clearCache:a rejecter:b]; });
+  check([KeyconSmartVideo readyFileForURL:[NSURL URLWithString:final]] == nil && sources() == 0, @"Apagar vídeos prontos deixou algum");
+  printf("Relatório: %s\n", [[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:report[@"entries"] options:0 error:nil] encoding:NSUTF8StringEncoding] UTF8String]);
+}
+
+int main(int argc, const char **argv) {
+  @autoreleasepool {
+    // Cada linha sai na hora: se a parte for encerrada no meio, dá para ver até onde foi
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    method_exchangeImplementations(
+        class_getInstanceMethod([NSFileManager class], @selector(containerURLForSecurityApplicationGroupIdentifier:)),
+        class_getInstanceMethod([NSFileManager class], @selector(teste_container:)));
+    method_setImplementation(class_getClassMethod([KeyconSmartVideo class], @selector(defaults)), (IMP)testeAjustes);
+    NSURL *(^path)(int) = ^(int i) { return [NSURL fileURLWithPath:@(argv[i])]; };
+    KeyconSmartVideo *module = [KeyconSmartVideo new];
+    double limit = strcmp(argv[1], "videos") == 0 ? atof(argv[4]) : 24;
+    [module setConfig:limit copyMode:@"auto" resolver:^(id r) {} rejecter:^(NSString *c, NSString *m, NSError *e) {}];
+    if (strcmp(argv[1], "videos") == 0) runVideos(path(2), path(3), limit, argc > 5 && strcmp(argv[5], "teclado") == 0);
+    else runCases(path(2), path(3), path(4));
+    printf(bad ? "RESULTADO: %d falha(s)\n" : "RESULTADO: tudo certo\n", bad);
+    return bad ? 1 : 0;
+  }
+}
