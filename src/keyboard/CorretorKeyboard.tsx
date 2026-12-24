@@ -69,8 +69,8 @@ function describeError(error: unknown): string {
 
 /**
  * iPhone: o teclado copia o arquivo e a pessoa cola no campo da conversa. O aviso
- * fica num cartão até ela tocar em Entendi (um aviso rápido passava sem ser lido
- * e a foto do produto ficava para trás).
+ * fica num cartão até ela colar, fechar no X, começar a digitar ou trocar de aba (um aviso
+ * rápido passava sem ser lido e a foto do produto ficava para trás).
  */
 const PASTE_HINT_MS = 90000;
 
@@ -557,6 +557,16 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     setPasteHint(null);
   }, []);
 
+  // Desistiu de colar e foi digitar: o cartão sai de cima das letras
+  const askingToPaste = pasteHint !== null && !pasteHint.notice;
+  useEffect(() => {
+    if (!askingToPaste) return undefined;
+    // Só teclas de digitar: tocar no campo para colar abre as letras, e isso também manda um evento
+    return KeyboardBridge.onNativeKey(e => {
+      if (e.t === 'char' || e.t === 'space' || e.t === 'delete' || e.t === 'enter') hidePasteHint();
+    });
+  }, [askingToPaste, hidePasteHint]);
+
   /** O cartão no topo do teclado, no lugar do aviso rápido. */
   const showCard = useCallback(
     (hint: PasteHint) => {
@@ -843,6 +853,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   // O botão do teclado alterna entre a área de vendas e o teclado de letras (como no simulador).
   // A troca para outro teclado do sistema (Gboard etc.) fica na tecla 🌐.
   const handleTabChange = useCallback((newTab: MainSystemTab) => {
+    // Desistiu do arquivo e foi para outra tela: o cartão de colar não vai junto
+    hidePasteHint();
     setPopupOpen(false);
     setScheduleFor(null);
     setCrmForAgenda(false);
@@ -862,7 +874,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       if (newTab !== 'keyboard') lastSalesTab.current = newTab;
       return newTab;
     });
-  }, []);
+  }, [hidePasteHint]);
 
   // Numa seção (Produtos, Arquivos, Atalhos...), o "voltar" do celular volta ao teclado de letras.
   // As subtelas de cada seção ficam por cima e voltam antes (cabeçalho, busca, pasta)
@@ -1107,7 +1119,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         {pasteHint && (
           <View style={styles.pasteCard} testID="paste-hint">
             {!pasteHint.notice && <PasteArrow />}
-            <View style={styles.pasteRow}>
+            <View style={[styles.pasteRow, !!pasteHint.notice && styles.pasteRowClose]}>
               <View style={styles.pasteIcon}>
                 <Icon name={pasteHint.notice ?? 'foto'} size={20} color={colors.primary} />
               </View>
@@ -1115,14 +1127,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
                 <Text style={styles.pasteTitle}>{pasteHint.title}</Text>
                 <Text style={styles.pasteBody}>{pasteHint.body}</Text>
               </View>
-              <Pressable
-                testID="paste-hint-ok"
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={hidePasteHint}
-                style={({ pressed }) => [styles.pasteOk, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.pasteOkText}>{t('Entendi')}</Text>
-              </Pressable>
             </View>
             {!pasteHint.notice && (
               <Pressable
@@ -1138,6 +1142,16 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
                 <Text style={styles.pasteOffText}>{t('Não avisar novamente')}</Text>
               </Pressable>
             )}
+            {/* Escolheu o arquivo errado, ou desistiu: fecha e continua onde estava, para escolher outro */}
+            <Pressable
+              testID="paste-hint-ok"
+              accessibilityRole="button"
+              accessibilityLabel={t('Fechar')}
+              hitSlop={10}
+              onPress={hidePasteHint}
+              style={({ pressed }) => [styles.pasteClose, pressed && { opacity: 0.6 }]}>
+              <Icon name="fechar" size={18} color={colors.text} strokeWidth={2.4} />
+            </Pressable>
           </View>
         )}
         {toast && (
@@ -1321,6 +1335,8 @@ const useStyles = makeStyles(colors => ({
   },
   pasteArrowText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
   pasteRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // Sem a seta em cima, o X fica ao lado do texto
+  pasteRowClose: { paddingRight: 36 },
   pasteOffRow: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginLeft: 46 },
   pasteBox: {
     width: 18,
@@ -1344,13 +1360,17 @@ const useStyles = makeStyles(colors => ({
   pasteTexts: { flex: 1, gap: 2 },
   pasteTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
   pasteBody: { color: colors.textMuted, fontSize: 12.5, lineHeight: 17 },
-  pasteOk: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primary,
+  pasteClose: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceAlt,
   },
-  pasteOkText: { color: colors.onPrimary, fontSize: 13, fontWeight: '700' },
   toastText: {
     color: colors.toastText,
     fontSize: 13,
