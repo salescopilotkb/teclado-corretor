@@ -1,0 +1,156 @@
+import UIKit
+
+/// Teclado do laboratório: faz o que o app pede pelo App Group, com o código do KEYCON.
+final class LabKeyboard: UIInputViewController {
+    private let label = UILabel()
+    private static var last = ""
+    private var timer: Timer?
+
+    /// Dois pedaços de download esquecidos: o de dois dias atrás tem de sair do disco; o de agora, ficar
+    private static let leftovers: Void = {
+        for (name, days) in [("velho", 2.0), ("novo", 0)] {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("CFNetworkDownload_\(name).tmp")
+            try? Data(count: 1000).write(to: file)
+            try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -days * 86400)], ofItemAtPath: file.path)
+        }
+    }()
+
+    /// Os pedaços de downloads no disco, sem os dois acima
+    private static func loose() -> Int {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []
+        return files.filter { $0.hasPrefix("CFNetworkDownload_") && !["CFNetworkDownload_velho.tmp", "CFNetworkDownload_novo.tmp"].contains($0) }.count
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        _ = Self.leftovers
+        view.backgroundColor = .systemTeal
+        label.numberOfLines = 0
+        label.font = .systemFont(ofSize: 20)
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(label)
+        let height = view.heightAnchor.constraint(equalToConstant: 260)
+        height.priority = UILayoutPriority(999)
+        NSLayoutConstraint.activate([
+            height,
+            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+        ])
+        label.text = "Teclado do laboratório"
+        if MediaPasteboard.takeStopped() {
+            label.text = "AVISO: o envio anterior parou"
+            Lab.write("lab-stopped.json", ["count": (Lab.read("lab-stopped.json")?["count"] as? Int ?? 0) + 1])
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+        tick()
+    }
+
+    private func tick() {
+        Lab.write("lab-alive.json", ["pid": Int(getpid()), "at": Date().timeIntervalSince1970, "full": hasFullAccess])
+        guard let command = Lab.read("lab-command.json"), let id = command["id"] as? String, id != Self.last else { return }
+        Self.last = id
+        // Cada pedido uma vez só, mesmo se o teclado abrir de novo no meio
+        if Lab.read("lab-started.json")?["id"] as? String == id { return }
+        Lab.write("lab-started.json", ["id": id])
+        run(id, command)
+    }
+
+    private func run(_ id: String, _ command: [String: Any]) {
+        let action = command["action"] as? String ?? "copy"
+        if action == "die" { exit(0) }
+        if action == "text" {
+            let start = Date()
+            UIPasteboard.general.string = "oi"
+            Lab.write("lab-result.json", ["id": id, "message": "ok", "seconds": round(Date().timeIntervalSince(start) * 10) / 10])
+            return
+        }
+        UserDefaults.standard.set(command["refuse"] as? Bool ?? false, forKey: "lab.recusa")
+        let defaults = UserDefaults(suiteName: Lab.group)
+        defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
+        defaults?.set(command["mode"] as? String ?? "auto", forKey: "smartVideo.copyMode")
+        let urls = (command["files"] as? [String] ?? []).map { Lab.server + $0 }
+        let meter = Memory()
+        let start = Date()
+        var phases: [String] = []
+        label.text = id
+        MediaPasteboard.copy(urls, progress: { phase, value in
+            DispatchQueue.main.async {
+                if phases.last != phase { phases.append(phase) }
+                self.label.text = "\(id)\n\(phase) \(Int(value * 100))%"
+            }
+        }) { result in
+            let peak = meter.stop()
+            var message = "ok"
+            if case .failure(let error) = result { message = error.reason.localizedDescription }
+            self.label.text = "\(id)\n\(message)"
+            let seconds = round(Date().timeIntervalSince(start) * 10) / 10
+            // Cancelado: o pedaço já baixado sai do disco logo depois da resposta
+            DispatchQueue.main.asyncAfter(deadline: .now() + (action == "cancel" ? 1 : 0)) {
+                Lab.write("lab-result.json", [
+                    "id": id, "message": message, "seconds": seconds,
+                    "baseMB": meter.base, "peakMB": peak, "stall": round(meter.stall * 10) / 10, "phases": phases.joined(separator: "+"),
+                    "types": UIPasteboard.general.types.joined(separator: ","), "items": UIPasteboard.general.numberOfItems,
+                    "loose": Self.loose(),
+                ])
+            }
+        }
+        if action == "cancel" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { MediaPasteboard.cancel() }
+        }
+    }
+}
+
+/// O pico de memória do teclado durante o envio, e quanto tempo ele ficou sem responder ao toque.
+private final class Memory {
+    let base: Int
+    private(set) var stall: TimeInterval = 0
+    private var peak = 0
+    private var asked: Date?
+    private var running = true
+    private let lock = NSLock()
+
+    init() {
+        base = Memory.footprint()
+        peak = base
+        Thread.detachNewThread { [self] in
+            while true {
+                lock.lock()
+                let go = running
+                peak = max(peak, Memory.footprint())
+                if let asked = asked {
+                    stall = max(stall, Date().timeIntervalSince(asked))
+                } else {
+                    asked = Date()
+                    DispatchQueue.main.async {
+                        self.lock.lock()
+                        self.asked = nil
+                        self.lock.unlock()
+                    }
+                }
+                lock.unlock()
+                if !go { return }
+                usleep(10_000)
+            }
+        }
+    }
+
+    func stop() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        running = false
+        return max(peak, Memory.footprint())
+    }
+
+    static func footprint() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : -1
+    }
+}
