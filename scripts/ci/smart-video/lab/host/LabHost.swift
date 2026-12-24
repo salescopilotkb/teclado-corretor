@@ -88,12 +88,13 @@ final class HostController: UIViewController {
         }
         waiting = true
         Lab.write("lab-command.json", [
-            "id": test.id, "action": test.action, "files": test.files, "limitMB": test.limitMB, "mode": test.mode, "refuse": test.refuse,
+            "id": test.id, "action": test.action, "files": test.files, "limitMB": test.limitMB, "mode": test.mode,
+            "falhas": ["teclado": test.noKeyboard, "iphone": test.noPhone, "livreMB": test.freeMB],
         ])
         // O teclado que fechou não responde
-        if test.action == "die" {
+        if ["die", "kill"].contains(test.action) {
             waiting = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.state.text = "copiado \(test.id)|teclado fechado" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (test.action == "die" ? 3 : 14)) { self.state.text = "copiado \(test.id)|teclado fechado" }
         }
     }
 
@@ -107,7 +108,7 @@ final class HostController: UIViewController {
         waiting = false
         func text(_ key: String) -> String { "\(result[key] ?? "?")" }
         state.text = "copiado \(Lab.cases[index].id)|\(text("message"))|\(text("seconds")) s|memória \(text("baseMB")) → \(text("peakMB")) MB|parou \(text("stall")) s"
-            + "|\(text("phases"))|\(text("items")) x \(text("types"))|pedaços no disco: \(text("loose"))"
+            + "|\(text("phases"))|\(text("items")) x \(text("types"))|pedaços no disco: \(text("loose"))|formas: \(text("steps"))"
     }
 
     // MARK: Colar
