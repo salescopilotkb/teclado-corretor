@@ -86,6 +86,12 @@ const KEYS = {
 } as const;
 
 /** Ordem padrão do menu do teclado. */
+/** Os atalhos mudaram neste processo (pela pessoa ou pela cópia da nuvem). */
+export function onShortcutsChange(cb: () => void): () => void {
+  const sub = storage.addOnValueChangedListener(key => key === KEYS.shortcuts && cb());
+  return () => sub.remove();
+}
+
 export const DEFAULT_MENU_ORDER: MenuTab[] = ['files', 'products', 'shortcuts', 'agenda', 'crm', 'more'];
 
 /** Chaves do teclado que são da conta (fora as Configurações do teclado, que têm prefixo próprio). */

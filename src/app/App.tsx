@@ -24,6 +24,7 @@ import {
 import { pullProfile, pullTheme, pushTheme, restoreSession, signOut, startAuthSync } from '../services/auth';
 import { startLockerSync } from '../files/locker';
 import { onCompanyProductsChange, startCompanySync } from '../company/companySync';
+import { startAudioFiles } from '../native/AudioFiles';
 import { startVideoWarmup } from '../native/videoWarmup';
 import { onCloudBackupChange, startCloudBackup } from '../sync/cloudBackup';
 import { supabase } from '../services/supabase';
@@ -261,6 +262,9 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       stop();
     };
   }, [isAuthenticated]);
+
+  // iPhone: os áudios dos Atalhos também ficam no app Arquivos (src/native/AudioFiles.ts)
+  useEffect(() => (isAuthenticated ? startAudioFiles() : undefined), [isAuthenticated]);
 
   // Plano da conta (o que pode usar): ao entrar e a cada volta para o app
   const plan = usePlan();
