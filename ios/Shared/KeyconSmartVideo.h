@@ -55,6 +55,8 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 /// O mesmo quando o disco enche no meio: o iPhone deixa o pedaço lá, sem dizer qual é. Sai todo
 /// pedaço que ninguém espera; só com os downloads do envio já parados.
 + (void)dropStrandedParts;
+/// "Enviar pelo KEYCON": +1 antes de cada download, -1 quando ele acaba. Enquanto houver um, a limpeza espera.
++ (void)countShareDownload:(NSInteger)change;
 
 /**
  * Deixa o vídeo pronto para colar: se já serve (formato e tamanho), guarda como está;

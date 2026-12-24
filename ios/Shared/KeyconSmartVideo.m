@@ -63,6 +63,8 @@ static NSString *const kPartPrefix = @"CFNetworkDownload_";
 static double gConverted;
 /// Quantas vezes os vídeos prontos foram apagados: o que estava sendo baixado antes disso não volta.
 static NSInteger gClears;
+/// Quantos arquivos o "Enviar pelo KEYCON" está baixando (KeyconShare.m), na mesma pasta temporária
+static NSInteger gShareDownloads;
 /// Alguma conversão já andou neste processo (ver `encoderWorks`).
 static BOOL gEncoderWorks;
 
@@ -295,9 +297,15 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 + (void)dropStrandedParts {
   @synchronized(self) {
     // Com outro download no app, não dá para saber qual é o dele: fica para a próxima limpeza
-    if (gDownload) return;
+    if (gDownload || gShareDownloads > 0) return;
   }
   [self dropPartsIdleFor:0];
+}
+
++ (void)countShareDownload:(NSInteger)change {
+  @synchronized(self) {
+    gShareDownloads += change;
+  }
 }
 
 + (void)dropPartsIdleFor:(NSTimeInterval)seconds {
@@ -319,29 +327,55 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 }
 
 /**
- * Cabe no iPhone, com folga? `had` = quanto disso um download interrompido já deixou no disco. Com
- * pouco espaço, os vídeos que esperam outra tentativa (este também) dão lugar.
+ * Cabe no iPhone, com folga? Dos `bytes`, o que um download interrompido de `remote` já deixou no
+ * disco não conta de novo. `makeRoom`: com pouco espaço, os vídeos que esperam outra tentativa dão
+ * lugar, e o pedaço deste só se nem assim couber.
  */
-+ (BOOL)hasSpaceFor:(long long)bytes having:(long long)had {
-  if ([self isFree:bytes - had + 100 * kMB]) return YES;
++ (BOOL)hasSpaceFor:(long long)bytes resuming:(nullable NSURL *)remote makeRoom:(BOOL)makeRoom {
+  long long had = remote ? MIN(bytes, [self partBytesForURL:remote]) : 0;
+  if ([self fits:bytes having:had]) return YES;
+  if (!makeRoom) return NO;
+  if (had > 0) {
+    [self dropKeptSourcesExceptPart:[self partFile:remote]];
+    if ([self fits:bytes having:had]) return YES;
+  }
   [self dropKeptSources];
-  return [self isFree:bytes + 100 * kMB];
+  return [self fits:bytes having:0];
 }
 
-+ (BOOL)isFree:(long long)bytes {
+/**
+ * O iPhone marca o pedaço de um download parado como "pode ser limpo", e algum tempo depois passa a
+ * somá-lo ao espaço que diz ter: nessa medida ele não pode ser descontado outra vez. No espaço livre
+ * de verdade, pode.
+ */
++ (BOOL)fits:(long long)bytes having:(long long)had {
+  long long margin = 100 * kMB;
+  return [self freeBytes:YES] > bytes + margin || (had > 0 && [self freeBytes:NO] > bytes - had + margin);
+}
+
+/** `cleanable`: com o que o iPhone limpa sozinho quando precisa. */
++ (long long)freeBytes:(BOOL)cleanable {
   NSNumber *free = nil;
-  [[self temp] getResourceValue:&free forKey:NSURLVolumeAvailableCapacityForImportantUsageKey error:nil];
-  // Sem a medida (0 ou nil), tenta assim mesmo: a gravação avisa se faltar espaço
-  return free.longLongValue <= 0 || free.longLongValue > bytes;
+  [[self temp] getResourceValue:&free
+                         forKey:cleanable ? NSURLVolumeAvailableCapacityForImportantUsageKey : NSURLVolumeAvailableCapacityKey
+                          error:nil];
+  if (free.longLongValue > 0) return free.longLongValue;
+  // Sem a medida, tenta assim mesmo: a gravação avisa se faltar espaço
+  return cleanable ? LLONG_MAX : 0;
 }
 
 + (void)dropKeptSources {
+  [self dropKeptSourcesExceptPart:nil];
+}
+
++ (void)dropKeptSourcesExceptPart:(nullable NSURL *)mine {
   for (NSURL *file in [self oldestFirst:[self sourceDir]]) {
     if (![self isRunning:file.lastPathComponent.stringByDeletingPathExtension]) KeyconVideoRemove(file);
   }
   // Os que pararam pela metade. O que já continuou não está mais nesta pasta (ver takePartForURL)
   NSURL *dir = [self partDir];
   for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir.path error:nil]) {
+    if ([name isEqualToString:mine.lastPathComponent]) continue;
     NSURL *file = [dir URLByAppendingPathComponent:name];
     [self dropPart:[NSData dataWithContentsOfURL:file]];
     KeyconVideoRemove(file);
@@ -714,7 +748,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
                               stats:(NSMutableDictionary *)stats
                               error:(NSError **)error {
   long long limit = [self pasteLimitBytes];
-  if (![self hasSpaceFor:limit having:0]) {
+  if (![self hasSpaceFor:limit resuming:nil makeRoom:YES]) {
     *error = KeyconVideoMakeError(KeyconVideoErrorNoSpace);
     return nil;
   }
@@ -1130,8 +1164,10 @@ RCT_EXPORT_METHOD(prepareRemote:(NSString *)remoteUrl
     prepare(kept);
     return;
   }
-  long long whole = (long long)size, had = MIN(whole, [KeyconSmartVideo partBytesForURL:remote]);
-  if (![KeyconSmartVideo hasSpaceFor:whole + [KeyconSmartVideo pasteLimitBytes] + 400 * kMB having:had]) {
+  // Um vídeo antigo, sem pressa, não tira do disco o que outro já baixou: se não cabe, é pulado
+  if (![KeyconSmartVideo hasSpaceFor:(long long)size + [KeyconSmartVideo pasteLimitBytes] + 400 * kMB
+                            resuming:remote
+                            makeRoom:urgent]) {
     answer(nil, nil, KeyconVideoMakeError(KeyconVideoErrorNoSpace));
     return;
   }

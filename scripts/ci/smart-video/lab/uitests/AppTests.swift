@@ -5,6 +5,7 @@ import XCTest
 final class AppTests: XCTestCase {
     private let host = XCUIApplication()
     private let keycon = XCUIApplication(bundleIdentifier: "com.keycon.app")
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     private var pastes = 0
 
@@ -83,6 +84,12 @@ final class AppTests: XCTestCase {
                 // Pelo meio do botão: pelo elemento, o menu às vezes responde que não está visível
                 if paste.waitForExistence(timeout: 2) {
                     paste.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    // Se o toque do robô cai com o menu ainda entrando, o iPhone pergunta antes de colar
+                    let alert = springboard.alerts.firstMatch
+                    if alert.waitForExistence(timeout: 2) {
+                        say("ALERTA|\(alert.label)")
+                        alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
+                    }
                     return true
                 }
             }
@@ -143,14 +150,15 @@ final class AppTests: XCTestCase {
     }
 
     private func useProduct() -> Bool {
-        let folder = item("folder-pasta1"), use = item("use-product-p1")
-        if !use.exists {
+        // O cartão é uma peça só para o iPhone: o "Usar" fica dentro dele, na ponta direita
+        let folder = item("folder-pasta1"), card = item("product-p1")
+        if !card.exists {
             if !folder.exists { item("system-btn-products").tap() }
             guard folder.waitForExistence(timeout: 30) else { say("produto|SEM A PASTA"); return false }
             folder.tap()
         }
-        guard use.waitForExistence(timeout: 30) else { say("produto|SEM O PRODUTO"); return false }
-        use.tap()
+        guard card.waitForExistence(timeout: 30) else { say("produto|SEM O PRODUTO"); return false }
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.89, dy: 0.65)).tap()
         return true
     }
 

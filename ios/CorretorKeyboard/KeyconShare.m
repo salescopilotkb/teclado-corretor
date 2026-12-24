@@ -105,6 +105,7 @@ static NSURL *_Nullable KeyconDownload(NSURL *url, BOOL *full)
   __block NSURL *file = nil;
   __block BOOL noSpace = NO;
   dispatch_semaphore_t done = dispatch_semaphore_create(0);
+  [KeyconSmartVideo countShareDownload:1];
   [[NSURLSession.sharedSession downloadTaskWithURL:url
                                  completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
     NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 200;
@@ -117,6 +118,7 @@ static NSURL *_Nullable KeyconDownload(NSURL *url, BOOL *full)
     dispatch_semaphore_signal(done);
   }] resume];
   dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+  [KeyconSmartVideo countShareDownload:-1];
   *full = noSpace;
   return file;
 }
