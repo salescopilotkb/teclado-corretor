@@ -43,8 +43,13 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 /// O download parou por falta de internet (ou por nós): o que já baixou ainda serve para continuar.
 + (BOOL)connectionFell:(nullable NSError *)error NS_SWIFT_NAME(connectionFell(_:));
 
-/// Apaga os pedaços de downloads que ninguém vai mais continuar, parados há mais de `age` segundos.
-+ (void)dropPartsOlderThan:(NSTimeInterval)age NS_SWIFT_NAME(dropParts(olderThan:));
+/// Para um download de vez (cancelado, ou sem espaço): o pedaço já baixado sai do disco.
++ (void)discard:(NSURLSessionDownloadTask *)download;
+/// O mesmo para um download que já parou e ninguém vai continuar.
++ (void)dropPart:(nullable NSData *)part;
+/// O mesmo para o que sobrou de um processo que o iPhone fechou no meio. Só antes do primeiro
+/// download: um pedaço que vai ser retomado também está parado há muito tempo.
++ (void)dropLooseParts;
 
 /**
  * Deixa o vídeo pronto para colar: se já serve (formato e tamanho), guarda como está;

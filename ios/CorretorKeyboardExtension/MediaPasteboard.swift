@@ -175,7 +175,7 @@ enum MediaPasteboard {
         /// Para um download. `keep`: o que já baixou fica no disco, para continuar depois.
         private func halt(_ task: URLSessionDownloadTask, url: URL, keep: Bool, then done: (() -> Void)? = nil) {
             guard keep else {
-                task.cancel()
+                KeyconSmartVideo.discard(task)
                 return
             }
             task.cancel(byProducingResumeData: { part in
@@ -296,10 +296,8 @@ enum MediaPasteboard {
         func sweep() {
             if Job.swept { return }
             Job.swept = true
-            DispatchQueue.global(qos: .utility).async {
-                self.dropOthers(olderThan: 24 * 60 * 60)
-                KeyconSmartVideo.dropParts(olderThan: 24 * 60 * 60)
-            }
+            KeyconSmartVideo.dropLooseParts()
+            DispatchQueue.global(qos: .utility).async { self.dropOthers(olderThan: 24 * 60 * 60) }
         }
 
         /// Cabe no iPhone, com folga (e com a versão otimizada, se for vídeo)? Com pouco espaço, a
@@ -677,11 +675,17 @@ enum MediaPasteboard {
                 if part != nil, fresh == nil, !KeyconSmartVideo.connectionFell(error), !item.job.isStopped {
                     // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
                     // temporários): recomeça do zero, com o link de agora
+                    KeyconSmartVideo.dropPart(part)
                     download(item, tries: tries, completion: completion)
                     return
                 }
-                // Parado por nós: quem parou já guardou a parte dele (ou a pessoa desistiu)
-                if reason?.code != NSURLErrorCancelled { KeyconSmartVideo.keepPart(fresh ?? part, for: item.url) }
+                if why == .noSpace {
+                    // O que já baixou só atrapalharia a próxima tentativa
+                    KeyconSmartVideo.dropPart(fresh)
+                } else if reason?.code != NSURLErrorCancelled {
+                    // Parado por nós (cancelled): quem parou já guardou a parte dele, ou a pessoa desistiu
+                    KeyconSmartVideo.keepPart(fresh ?? part, for: item.url)
+                }
                 completion(.failure(why))
                 return
             }
@@ -715,7 +719,7 @@ enum MediaPasteboard {
                     watch.stopped = .noSpace
                 }
                 if watch.stopped != nil {
-                    task.cancel()
+                    KeyconSmartVideo.discard(task)
                     return
                 }
             }
