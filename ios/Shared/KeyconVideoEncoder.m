@@ -196,8 +196,29 @@ static double KSVFps(AVAssetTrack *track) {
  *   range: só grava o que está neste trecho (kCMTimeRangeInvalid = tudo).
  * Devolve a fila da faixa.
  */
+#ifdef KSV_MEDE
+// Só no experimento: quantos quadros existem ao mesmo tempo
+static _Atomic int KSVVivos, KSVMaxVivos;
+int KSVMaisQuadros(void) { return KSVMaxVivos; }
+@interface KSVSinal : NSObject
+@end
+@implementation KSVSinal
+- (void)dealloc { KSVVivos--; }
+@end
+static void KSVConta(CMSampleBufferRef sample) {
+  CVImageBufferRef image = CMSampleBufferGetImageBuffer(sample);
+  if (!image) return;
+  int now = ++KSVVivos;
+  if (now > KSVMaxVivos) KSVMaxVivos = now;
+  CVBufferSetAttachment(image, CFSTR("ksv-sinal"), (__bridge CFTypeRef)[KSVSinal new], kCVAttachmentMode_ShouldNotPropagate);
+}
+#else
+#define KSVConta(sample)
+#endif
+
 static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWriterInput *input, AVAssetReaderOutput *output,
-                                CMTimeRange range, dispatch_semaphore_t ended, const char *label, void (^_Nullable onTime)(CMTime)) {
+                                CMTimeRange range, BOOL (^_Nullable keep)(CMTime), dispatch_semaphore_t ended, const char *label,
+                                void (^_Nullable onTime)(CMTime)) {
   dispatch_queue_t queue = dispatch_queue_create(label, DISPATCH_QUEUE_SERIAL);
   __block BOOL done = NO;
   [input requestMediaDataWhenReadyOnQueue:queue usingBlock:^{
@@ -208,7 +229,8 @@ static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWrite
           if (sample) {
             CMTime time = CMSampleBufferGetPresentationTimeStamp(sample);
             BOOL inside = !CMTIMERANGE_IS_VALID(range) || CMTIMERANGE_IS_EMPTY(range) || CMTimeRangeContainsTime(range, time);
-            BOOL ok = !inside || [input appendSampleBuffer:sample];
+            KSVConta(sample);
+            BOOL ok = !inside || (keep && !keep(time)) || [input appendSampleBuffer:sample];
             CFRelease(sample);
             if (!ok) job.stopped = YES;
             else if (onTime) onTime(time);
@@ -346,11 +368,12 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
                           to:(NSURL *)output
                         plan:(KeyconVideoPlan)plan
                     duration:(double)duration
+                        lean:(BOOL)lean
                          run:(KeyconVideoRun *)run
                      onFrame:(nullable KeyconVideoFrame)onFrame {
   NSError *error = nil;
   @try {
-    error = [self convert:input to:output plan:plan duration:duration run:run onFrame:onFrame];
+    error = [self convert:input to:output plan:plan duration:duration lean:lean run:run onFrame:onFrame];
   } @catch (NSException *e) {
     // Um vídeo que o iPhone não aceita converter
     NSLog(@"[KeyconVideo] %@", e);
@@ -358,6 +381,14 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
   }
   if (error) KeyconVideoRemove(output);
   return error;
+}
+
+static NSDictionary *KSVCommonColors(void) {
+  return @{
+    AVVideoColorPrimariesKey : AVVideoColorPrimaries_ITU_R_709_2,
+    AVVideoTransferFunctionKey : AVVideoTransferFunction_ITU_R_709_2,
+    AVVideoYCbCrMatrixKey : AVVideoYCbCrMatrix_ITU_R_709_2,
+  };
 }
 
 /// Imagem: gira (vídeo em pé), reduz e troca o HDR pelas cores comuns.
@@ -392,10 +423,29 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
   return out;
 }
 
+/**
+ * Imagem para o teclado, que tem pouca memória: o iPhone já entrega os quadros pequenos e nas cores
+ * comuns, e a rotação vai marcada no arquivo, como a câmera faz. Assim não passa por aqui nenhum
+ * quadro no tamanho do original (um em 4K ocupa 12 MB; um em 480p, 0,6 MB).
+ */
++ (AVAssetReaderTrackOutput *)smallVideoOutputFor:(AVAssetTrack *)track size:(CGSize)size {
+  AVAssetReaderTrackOutput *out = [AVAssetReaderTrackOutput
+      assetReaderTrackOutputWithTrack:track
+                       outputSettings:@{
+                         (id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+                         (id)kCVPixelBufferWidthKey : @(size.width),
+                         (id)kCVPixelBufferHeightKey : @(size.height),
+                         AVVideoColorPropertiesKey : KSVCommonColors(),
+                       }];
+  out.alwaysCopiesSampleData = NO;
+  return out;
+}
+
 + (nullable NSError *)convert:(NSURL *)input
                            to:(NSURL *)output
                          plan:(KeyconVideoPlan)plan
                      duration:(double)duration
+                         lean:(BOOL)lean
                           run:(KeyconVideoRun *)run
                       onFrame:(nullable KeyconVideoFrame)onFrame {
   AVURLAsset *asset = [AVURLAsset URLAssetWithURL:input options:@{AVURLAssetPreferPreciseDurationAndTimingKey : @YES}];
@@ -403,7 +453,12 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
   AVAssetReader *reader = videoTrack ? [AVAssetReader assetReaderWithAsset:asset error:nil] : nil;
   if (!reader) return KeyconVideoMakeError(KeyconVideoErrorUnreadable);
 
-  AVAssetReaderOutput *videoOut = [self videoOutputFor:videoTrack asset:asset plan:plan];
+  // O tamanho gravado: num vídeo em pé filmado deitado, os lados do arquivo são os da câmera
+  CGAffineTransform turn = videoTrack.preferredTransform;
+  turn.tx = turn.ty = 0;
+  CGSize coded = CGSizeMake(plan.width, plan.height);
+  if (lean && fabs(turn.b) > fabs(turn.a)) coded = CGSizeMake(plan.height, plan.width);
+  AVAssetReaderOutput *videoOut = lean ? [self smallVideoOutputFor:videoTrack size:coded] : [self videoOutputFor:videoTrack asset:asset plan:plan];
   if (![reader canAddOutput:videoOut]) return KeyconVideoMakeError(KeyconVideoErrorFailed);
   [reader addOutput:videoOut];
 
@@ -441,13 +496,9 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
       assetWriterInputWithMediaType:AVMediaTypeVideo
                      outputSettings:@{
                        AVVideoCodecKey : AVVideoCodecTypeH264,
-                       AVVideoWidthKey : @(plan.width),
-                       AVVideoHeightKey : @(plan.height),
-                       AVVideoColorPropertiesKey : @{
-                         AVVideoColorPrimariesKey : AVVideoColorPrimaries_ITU_R_709_2,
-                         AVVideoTransferFunctionKey : AVVideoTransferFunction_ITU_R_709_2,
-                         AVVideoYCbCrMatrixKey : AVVideoYCbCrMatrix_ITU_R_709_2,
-                       },
+                       AVVideoWidthKey : @((NSInteger)coded.width),
+                       AVVideoHeightKey : @((NSInteger)coded.height),
+                       AVVideoColorPropertiesKey : KSVCommonColors(),
                        AVVideoCompressionPropertiesKey : @{
                          AVVideoAverageBitRateKey : @((NSInteger)plan.videoBps),
                          AVVideoProfileLevelKey : AVVideoProfileLevelH264HighAutoLevel,
@@ -456,6 +507,12 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
                        },
                      }];
   videoIn.expectsMediaDataInRealTime = NO;
+  if (lean) {
+    CGRect shown = CGRectApplyAffineTransform((CGRect){CGPointZero, coded}, turn);
+    turn.tx = -shown.origin.x;
+    turn.ty = -shown.origin.y;
+    videoIn.transform = turn;
+  }
   if (![writer canAddInput:videoIn]) return KeyconVideoMakeError(KeyconVideoErrorFailed);
   [writer addInput:videoIn];
   AVAssetWriterInput *audioIn = nil;
@@ -484,7 +541,15 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
   KSVJob *job = [KSVJob new];
   dispatch_semaphore_t ended = dispatch_semaphore_create(0);
   // Onde a imagem começa depois ou acaba antes do som, a composição entrega quadros pretos: ficam de fora
-  dispatch_queue_t videoQueue = KSVPump(job, writer, videoIn, videoOut, videoTrack.timeRange, ended, "com.keycon.video.imagem", ^(CMTime time) {
+  // A composição já entrega no ritmo certo; o leitor simples entrega todos: de 60 por segundo, vai um sim e um não
+  __block double due = -DBL_MAX;
+  BOOL (^everyOther)(CMTime) = ^BOOL(CMTime time) {
+    double now = CMTimeGetSeconds(time), gap = 1 / plan.fps;
+    if (now + gap * 0.1 < due) return NO;
+    due = (due < now - gap ? now : due) + gap;
+    return YES;
+  };
+  dispatch_queue_t videoQueue = KSVPump(job, writer, videoIn, videoOut, videoTrack.timeRange, lean ? everyOther : nil, ended, "com.keycon.video.imagem", ^(CMTime time) {
     double fraction = duration > 0 ? MIN(1.0, MAX(0.0, CMTimeGetSeconds(time) / duration)) : 0;
     NSError *stop = run.stopError ?: (onFrame ? onFrame(fraction) : nil);
     if (stop) {
@@ -492,7 +557,7 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
       job.stopped = YES;
     }
   });
-  dispatch_queue_t audioQueue = audioIn ? KSVPump(job, writer, audioIn, audioOut, kCMTimeRangeInvalid, ended, "com.keycon.video.som", nil) : nil;
+  dispatch_queue_t audioQueue = audioIn ? KSVPump(job, writer, audioIn, audioOut, kCMTimeRangeInvalid, nil, ended, "com.keycon.video.som", nil) : nil;
 
   // Se o gravador falha, o iPhone para de pedir amostras e a faixa não avisa que acabou:
   // confere de tempo em tempo
@@ -519,6 +584,42 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
   }];
   dispatch_semaphore_wait(finished, DISPATCH_TIME_FOREVER);
   return writer.status == AVAssetWriterStatusCompleted ? nil : KSVErrorFrom(nil, writer.error);
+}
+
++ (nullable NSError *)exportFile:(NSURL *)input
+                              to:(NSURL *)output
+                          preset:(NSString *)preset
+                           limit:(long long)limit
+                             run:(KeyconVideoRun *)run
+                         onFrame:(nullable KeyconVideoFrame)onFrame {
+  NSError *error = nil;
+  @try {
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:input options:nil];
+    AVAssetExportSession *export = [AVAssetExportSession exportSessionWithAsset:asset presetName:preset];
+    if (![export.supportedFileTypes containsObject:AVFileTypeMPEG4]) return KeyconVideoMakeError(KeyconVideoErrorFailed);
+    KeyconVideoRemove(output);
+    export.outputURL = output;
+    export.outputFileType = AVFileTypeMPEG4;
+    export.shouldOptimizeForNetworkUse = YES;
+    if (limit > 0) export.fileLengthLimit = limit;
+    dispatch_semaphore_t finished = dispatch_semaphore_create(0);
+    [export exportAsynchronouslyWithCompletionHandler:^{
+      dispatch_semaphore_signal(finished);
+    }];
+    NSError *stop = nil;
+    while (dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC))) != 0) {
+      if (stop) continue;
+      stop = run.stopError ?: (onFrame ? onFrame(export.progress) : nil);
+      if (stop) [export cancelExport];
+    }
+    if (stop) error = stop;
+    else if (export.status != AVAssetExportSessionStatusCompleted) error = KSVErrorFrom(nil, export.error);
+  } @catch (NSException *e) {
+    NSLog(@"[KeyconVideo] %@", e);
+    error = KeyconVideoMakeError(KeyconVideoErrorFailed);
+  }
+  if (error) KeyconVideoRemove(output);
+  return error;
 }
 
 + (BOOL)repack:(NSURL *)mov to:(NSURL *)output {

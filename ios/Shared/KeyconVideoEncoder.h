@@ -68,8 +68,16 @@ typedef NSError *_Nullable (^KeyconVideoFrame)(double fraction);
                           to:(NSURL *)output
                         plan:(KeyconVideoPlan)plan
                     duration:(double)duration
+                        lean:(BOOL)lean
                          run:(KeyconVideoRun *)run
                      onFrame:(nullable KeyconVideoFrame)onFrame;
+
++ (nullable NSError *)exportFile:(NSURL *)input
+                              to:(NSURL *)output
+                          preset:(NSString *)preset
+                           limit:(long long)limit
+                             run:(KeyconVideoRun *)run
+                         onFrame:(nullable KeyconVideoFrame)onFrame;
 
 /// MOV que já serve: troca a embalagem para MP4 (o que mais apps colam), sem recomprimir.
 + (BOOL)repack:(NSURL *)mov to:(NSURL *)output;
