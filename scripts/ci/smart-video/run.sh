@@ -9,7 +9,7 @@ W="$(mktemp -d)"; mkdir -p "$W/in" "$W/out" "$W/log"
 since() { printf '%4ds  %s\n' $SECONDS "$*"; }
 
 . "$HERE/ffmpeg.sh"; ffmpeg_pronto "$W/ffmpeg" || exit 1
-clang -fobjc-arc -O1 -Wall -Wno-deprecated-declarations -I "$HERE/stubs" -I "$HERE/stubs-mac" -I "$ROOT/ios/Shared" \
+clang -fobjc-arc -O1 -Wall -Wno-deprecated-declarations -I "$HERE/stubs" -I "$HERE/stubs-mac" -include "$HERE/stubs-mac/pasta.h" -I "$ROOT/ios/Shared" \
   "$HERE/main.m" "$ROOT/ios/Shared/KeyconSmartVideo.m" "$ROOT/ios/Shared/KeyconVideoEncoder.m" -o "$W/teste" \
   -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -framework CoreGraphics || exit 1
 since "compilado"
@@ -24,15 +24,19 @@ cd "$W/in"
 # tem placa de vídeo. Nomes com "serve" devem ir como estão; "quebrado" deve ser recusado; o resto, otimizado
 ff -f lavfi -i "$(src 1280x720 30 8 5)" -f lavfi -i "$(tone 8)" $FAST -b:v 3M -maxrate 4M -bufsize 4M -c:a aac 01-serve.mp4 &
 ff -f lavfi -i "$(src 1920x1080 15 8 60)" -f lavfi -i "$(tone 8)" $FAST $(rate 34M) -c:a aac 02-33mb.mp4 &
-ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 3M -maxrate 4M -bufsize 4M -c:a libmp3lame 03-audio-mp3.mp4 &
+# Som de câmera (PCM): converte. MP3 dentro do MP4 o iPhone não lê: o pequeno vai como está, e o
+# grande tem de ser recusado, porque sairia mudo
+ff -f lavfi -i "$(src 1280x720 15 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 3M -maxrate 4M -bufsize 4M -c:a pcm_s16le 03-som-pcm.mov &
+ff -f lavfi -i "$(src 1280x720 15 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 3M -maxrate 4M -bufsize 4M -c:a libmp3lame 12-mp3-serve.mp4 &
+ff -f lavfi -i "$(src 1280x720 15 6 80)" -f lavfi -i "$(tone 6)" $FAST $(rate 42M) -c:a libmp3lame 13-mp3-quebrado.mp4 &
 ff -f lavfi -i "$(src 1920x1080 15 8 80)" $FAST $(rate 62M) 04-sem-som-60mb.mp4 &
 # iPhone 16: duas faixas do mesmo som, a segunda desligada (Áudio Espacial). A primeira é silêncio e
 # a segunda, um apito: se o apito aparecer no resultado, as duas foram juntadas
 ff -f lavfi -i "$(src 1280x720 15 6 80)" -f lavfi -i "anullsrc=r=48000:cl=stereo:d=6" -f lavfi -i "$(tone 6)" -map 0:v -map 1:a -map 2:a \
   $FAST $(rate 42M) -c:a aac -disposition:a:0 default -disposition:a:1 0 09-dois-sons.mov &
 # Som 3 s mais longo que a imagem, e imagem que começa 0,5 s depois do som: sem quadros pretos
-ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 8)" $FAST -b:v 3M -c:a libmp3lame 10-som-maior.mp4 &
-ff -itsoffset 0.5 -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" -map 0:v -map 1:a $FAST -b:v 3M -c:a libmp3lame 11-imagem-depois.mp4 &
+ff -f lavfi -i "$(src 1280x720 15 5 5)" -f lavfi -i "$(tone 8)" $FAST -b:v 3M -c:a pcm_s16le 10-som-maior.mov &
+ff -itsoffset 0.5 -f lavfi -i "$(src 1280x720 15 5 5)" -f lavfi -i "$(tone 5)" -map 0:v -map 1:a $FAST -b:v 3M -c:a pcm_s16le 11-imagem-depois.mov &
 # Só para os casos: MOV que já serve
 ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 2M -c:a aac "$W/serve.mov" &
 # Em pé (gravado deitado, com a marca de rotação) e HDR (HLG de 10 bits), como a câmera do iPhone
@@ -41,10 +45,10 @@ ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 2M -c
   -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -tag:v hvc1 -c:a aac "$W/h.mov"
   ff -display_rotation 90 -i "$W/h.mov" -c copy -tag:v hvc1 05-em-pe-hdr.mov ) &
 # Os longos: um trecho repetido, sem gerar tudo de novo (3 min; 1 min e 1 GB)
-( ff -f lavfi -i "$(src 1280x720 30 20 20)" -f lavfi -i "$(tone 20)" $FAST $(rate 6M) -c:a aac "$W/a.mp4"
+( ff -f lavfi -i "$(src 854x480 10 20 70)" -f lavfi -i "$(tone 20)" $FAST $(rate 6M) -c:a aac "$W/a.mp4"
   ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-3min.mp4 ) &
 ( ff -f lavfi -i "$(src 1920x1080 10 10 100)" -f lavfi -i "$(tone 10)" $FAST $(rate 146M) -c:a aac "$W/b.mp4"
-  ff -stream_loop 6 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) &
+  ff -stream_loop 5 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) &
 head -c 3000000 /dev/urandom > 08-quebrado.mp4
 wait
 since "vídeos criados"; ls -l "$W/in" | awk 'NR > 1 { printf "      %-22s %7.1f MB\n", $9, $5 / 1048576 }'
@@ -64,10 +68,10 @@ part() { # nome, argumentos do teste
 }
 mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/longo" "$W/giga" "$W/l64" "$W/o64"
 ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* "$W/teclado/"; ln 06* "$W/longo/"; ln 07* "$W/giga/"
-ln 04* "$W/l64/04-serve-64.mp4"; ln 07* "$W/l64/"
+ln 04* "$W/l64/04-serve-64.mp4"; ln 06* "$W/l64/"
 part 1-casos casos "$W/in/06-3min.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" &
 part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
-# 3 min em 12 MB: o mesmo aperto de 6 min em 24 MB
+# 3 min em 12 MB: o mesmo aperto de 6 min em 24 MB. No de 64 MB, um de 62 vai como está
 part 3-app-12MB-3min videos "$W/longo" "$W/out" 12 app &
 part 4-app-24MB-1GB videos "$W/giga" "$W/out" 24 app &
 part 5-teclado-24MB videos "$W/teclado" "$W/o-teclado" 24 teclado &
@@ -87,13 +91,13 @@ echo "${loud:-?} dB"
 awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
 
 echo "== Quadros pretos no começo e no fim (não pode ter)"
-for f in "$W"/out/1*; do
+for f in "$W"/out/1[01]*; do
   black="$(ffmpeg -hide_banner -i "$f" -an -vf blackframe=90:40 -f null - 2>&1 | grep -c 'pblack:')"
   frames="$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames,start_time,duration -of csv=p=0 "$f")"
   echo "$(basename "$f") | $black pretos | início, duração e quadros: $frames"
   [ "$black" = 0 ] || { echo "    FALHOU: quadros pretos"; FAIL=1; }
 done
-[ "$(ls "$W"/out/1* 2>/dev/null | wc -l)" -eq 2 ] || { echo "    FALHOU: faltou um dos vídeos"; FAIL=1; }
+[ "$(ls "$W"/out/1[01]* 2>/dev/null | wc -l)" -eq 2 ] || { echo "    FALHOU: faltou um dos vídeos"; FAIL=1; }
 
 echo "== Por fora (ffprobe): índice no começo do arquivo e a imagem na posição certa"
 for f in "$W"/out/0[2-79]*; do
