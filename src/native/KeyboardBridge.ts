@@ -112,7 +112,7 @@ export interface ClipInfo {
 
 /**
  * iPhone: o arquivo foi copiado e a pessoa cola no campo (o iOS não deixa o teclado colocar
- * imagem). copied-large = passou do tamanho seguro: o "Colar" pode não aparecer na conversa.
+ * imagem). copied-large = passou do tamanho que o teclado procura mandar: demora mais para aparecer.
  */
 export type CopiedResult = 'copied' | 'copied-large';
 
@@ -126,10 +126,9 @@ export const isCopied = (result: CommitImageResult | ShareResult): result is Cop
 
 /**
  * iPhone: o teclado foi fechado no meio de um envio. again = preparava um vídeo, e é só tocar
- * nele de novo (já está baixado); memory = pesado demais para o teclado, só o app prepara;
- * stopped = ainda baixava ou copiava; null = não foi.
+ * nele de novo (já está baixado); stopped = ainda baixava ou copiava; null = não foi.
  */
-export type UnfinishedVideo = 'again' | 'memory' | 'stopped' | null;
+export type UnfinishedVideo = 'again' | 'stopped' | null;
 
 /** Texto antes do cursor e tipo do campo (códigos do EditorInfo.inputType do Android). */
 export interface InputContext {
