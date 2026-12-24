@@ -67,8 +67,8 @@ export const dismissVideoPrep = (): void => publish(null);
 
 // ── O que já foi tentado (fica gravado: vale entre uma abertura e outra) ───
 
-/** O endereço sem a assinatura, que muda quando o link é renovado. */
-const videoKey = (url: string) => url.split('?')[0];
+/** O endereço sem a assinatura, que muda quando o link é renovado (a mesma regra do keyForURL nativo). */
+const videoKey = (url: string) => (/\?.*(X-Amz-|token=)/.test(url) ? url.split('?')[0] : url);
 
 function triedVideos(): Record<string, TriedVideo> {
   const recent = Object.entries(Repo.getTriedVideos()).filter(([, tried]) => Date.now() - tried.at < HISTORY_MS);
@@ -163,7 +163,11 @@ export function startVideoWarmup(): () => void {
     try {
       while (inFront()) {
         const next = (await withStates(videosInKeyboard())).find(v => v.state === 'wanted');
-        if (!next) break;
+        if (!next) {
+          // O que esperava já ficou pronto pelo teclado, ou saiu do Locker
+          if (prep?.state === 'waiting') publish(null);
+          break;
+        }
         release = keepAwake();
         const { title } = next.video;
         publish({ title, state: 'preparing', phase: 'download', progress: 0 });
@@ -175,6 +179,8 @@ export function startVideoWarmup(): () => void {
         }, 1000);
         const result = await prepare(next.video, true).finally(() => clearInterval(poll));
         release();
+        // Saiu da conta no meio: o nome do vídeo não aparece para a próxima
+        if (stopped) break;
         if (result.state === 'paused' || result.state === 'offline') {
           publish({ title, state: 'waiting', phase: 'download', progress: 0 });
           if (retry) clearTimeout(retry);

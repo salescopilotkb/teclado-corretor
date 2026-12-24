@@ -92,6 +92,8 @@ interface MediaProgress {
 }
 /** Uma foto baixa num instante: a barra só aparece quando demora mais que isto. */
 const PROGRESS_AFTER_MS = 700;
+/** Sem andamento nenhum (a internet não responde): a barra aparece assim mesmo, para dar para cancelar. */
+const SILENT_AFTER_MS = 3000;
 
 /** iPhone: a pessoa tocou em Cancelar no envio. */
 const wasCancelled = (error: unknown) => (error as { code?: string } | null)?.code === 'E_CANCELLED';
@@ -638,17 +640,24 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   const withProgress = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     const start = Date.now();
     let shown = false;
-    const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
-      if (phase === 'download' && Date.now() - start < PROGRESS_AFTER_MS) return;
+    let now: MediaProgress = { phase: 'download', pct: 0 };
+    const show = () => {
       // Troca o "Baixando..." pela barra; os avisos que vierem depois ficam
       if (!shown) setToast(null);
       shown = true;
-      setMediaProgress({ phase, pct: Math.round(progress * 100) });
+      setMediaProgress(now);
+    };
+    const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
+      now = { phase, pct: Math.round(progress * 100) };
+      if (phase === 'download' && Date.now() - start < PROGRESS_AFTER_MS) return;
+      show();
     });
+    const silent = Platform.OS === 'ios' ? setTimeout(() => !shown && show(), SILENT_AFTER_MS) : undefined;
     try {
       return await work();
     } finally {
       stop();
+      clearTimeout(silent);
       setMediaProgress(null);
     }
   }, []);
