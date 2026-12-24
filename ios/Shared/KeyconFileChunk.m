@@ -6,6 +6,7 @@
 //   size(uri)                  → tamanho do arquivo
 //   chunk(uri, offset, length) → "file://..." com só aquele trecho (no cache)
 //   remove(path)               → apaga o trecho depois de enviado
+//   sweep(keep)                → apaga as sobras antigas (cópias que ninguém usa mais)
 //
 // Este arquivo entra nos dois alvos (ios/project.yml: pasta Shared).
 #import <Foundation/Foundation.h>
@@ -13,6 +14,73 @@
 #import <React/RCTBridgeModule.h>
 
 static NSString *const kChunksDir = @"upload-chunks";
+
+// MARK: sobras
+/// Cópias inteiras de vídeos e arquivos: o original está no Locker ou no iPhone.
+static const NSTimeInterval kCopyAge = 24 * 60 * 60;
+/// Fotos, vídeos e áudios soltos: podem ter sido feitos no próprio app, então esperam mais.
+static const NSTimeInterval kLooseAge = 7 * 24 * 60 * 60;
+
+/// Há quanto tempo está aqui: vale a data mais nova, porque a cópia guarda a data do arquivo
+/// original (um vídeo de outubro escolhido agora parece antigo). Sem data nenhuma = agora.
+static NSTimeInterval KeyconIdleTime(NSURL *item)
+{
+  NSArray<NSURLResourceKey> *keys = @[ NSURLContentModificationDateKey, NSURLCreationDateKey,
+                                       NSURLAddedToDirectoryDateKey, NSURLAttributeModificationDateKey ];
+  NSDate *newest = nil;
+  for (NSDate *date in [item resourceValuesForKeys:keys error:nil].allValues) {
+    if (!newest || [date compare:newest] == NSOrderedDescending) newest = date;
+  }
+  return newest ? -newest.timeIntervalSinceNow : 0;
+}
+
+/**
+ * Tira de `folder` o que está parado há mais de `age` e cujo nome segue `pattern`. O que tem outro
+ * nome (pastas do iPhone, vídeos prontos do teclado) fica. `keep`: nomes que ainda vão ser usados.
+ */
+static long long KeyconSweep(NSURL *folder, NSString *pattern, NSTimeInterval age, NSSet<NSString *> *keep)
+{
+  NSFileManager *fm = NSFileManager.defaultManager;
+  long long freed = 0;
+  for (NSURL *item in [fm contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:0 error:nil]) {
+    NSString *name = item.lastPathComponent;
+    if ([keep containsObject:name]) continue;
+    NSRange match = [name rangeOfString:pattern options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
+    if (match.location != 0 || match.length != name.length) continue;
+    NSTimeInterval idle = KeyconIdleTime(item);
+    long long size = [[fm attributesOfItemAtPath:item.path error:nil] fileSize];
+    BOOL needed = NO;
+    NSNumber *isFolder = nil;
+    [item getResourceValue:&isFolder forKey:NSURLIsDirectoryKey error:nil];
+    if (isFolder.boolValue) {
+      for (NSURL *file in [fm enumeratorAtURL:item includingPropertiesForKeys:nil options:0 errorHandler:nil]) {
+        idle = MIN(idle, KeyconIdleTime(file));
+        size += [[fm attributesOfItemAtPath:file.path error:nil] fileSize];
+        if ([keep containsObject:file.lastPathComponent]) needed = YES;
+      }
+    }
+    if (!needed && idle > age && [fm removeItemAtURL:item error:nil]) freed += size;
+  }
+  return freed;
+}
+
+/// As sobras que o app deixa ao enviar, escolher e gravar arquivos. Devolve quantos bytes saíram.
+static long long KeyconSweepLeftovers(NSURL *temp, NSURL *caches, NSSet<NSString *> *keep)
+{
+  NSString *uuid = @"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}";
+  NSString *loose = [NSString stringWithFormat:@"([0-9]+__)?%@\\.[a-z0-9]+", uuid];
+  long long freed = 0;
+  // Uma pasta por envio (até a 1.0.132 elas nunca saíam) e uma por arquivo escolhido em "Arquivos"
+  freed += KeyconSweep(temp, uuid, kCopyAge, keep);
+  freed += KeyconSweep([temp URLByAppendingPathComponent:@"keycon-share"], uuid, kCopyAge, keep);
+  freed += KeyconSweep(caches, uuid, kCopyAge, keep);
+  freed += KeyconSweep([caches URLByAppendingPathComponent:kChunksDir], [uuid stringByAppendingString:@"\\.part"], kCopyAge, keep);
+  // Galeria, câmera e gravador
+  freed += KeyconSweep(temp, loose, kLooseAge, keep);
+  freed += KeyconSweep([temp URLByAppendingPathComponent:@"recordings"], @"audio-[0-9]+\\.m4a", kLooseAge, keep);
+  return freed;
+}
+// MARK: fim das sobras
 
 @interface KeyconFileChunk : NSObject <RCTBridgeModule>
 @end
@@ -128,6 +196,23 @@ RCT_EXPORT_METHOD(remove:(NSString *)path
     [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
   }
   resolve(@YES);
+}
+
+/// `keep`: endereços de arquivos que o JS ainda vai usar. Resolve com os bytes que saíram.
+RCT_EXPORT_METHOD(sweep:(NSArray<NSString *> *)keep
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+{
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+    NSMutableSet<NSString *> *names = [NSMutableSet set];
+    for (NSString *uri in keep) {
+      NSString *name = [KeyconFileChunk fileURLFor:uri].lastPathComponent;
+      if (name.length) [names addObject:name];
+    }
+    NSURL *temp = [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
+    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    resolve(@(KeyconSweepLeftovers(temp, caches, names)));
+  });
 }
 
 // A foto em JPEG, no máximo 2048 px, já em pé (o HEIC do iPhone nem todo Android mostra)

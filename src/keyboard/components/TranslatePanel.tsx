@@ -275,7 +275,10 @@ export function TranslatePanel({ onClose }: { onClose: () => void }) {
     if (next === prev) return;
     writingChat.current = true;
     try {
-      const { before } = await KeyboardBridge.getInputContext().catch(() => ({ before: '' }));
+      const context = await KeyboardBridge.getInputContext().catch(() => null);
+      // Teclado escondido: não dá para conferir o campo; o texto que já está lá continua sendo o do painel
+      if (!context) return;
+      const { before } = context;
       if (prev && !before.endsWith(prev.slice(-CHECK_TAIL))) {
         // A pessoa mexeu no campo (ou enviou): não apaga nada dela, só acrescenta
         inserted.current = '';

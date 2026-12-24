@@ -22,6 +22,13 @@ final class KeyboardViewController: UIInputViewController {
     static weak var shared: KeyboardViewController?
 
     /**
+     * O teclado está na tela, com o campo de texto dele. Ao sair, o iPhone solta o campo por conta
+     * própria. As duas quedas relatadas (20 e 21/12/2026) foram consultas ao texto com ele escondido.
+     * O JS continua rodando com o teclado escondido, então quem barra é o KeyboardBridge.onField.
+     */
+    private(set) var hasField = false
+
+    /**
      * ABRIR APPS PELO TECLADO (WhatsApp na conversa do cliente, o app KEYCON na tela certa).
      * A regra 4.4.1 da Apple diz que teclado não abre outros apps; decidimos abrir mesmo
      * assim (2026-12-02). Se a Apple recusar, troque para `false` e envie de novo: os botões
@@ -173,6 +180,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        hasField = true
         MediaPasteboard.isOnScreen = true
         // Teclado novo (teste): as teclas esperam o JS reler o campo novo
         KeyconKeysView.current?.keyboardWillAppear()
@@ -191,9 +199,14 @@ final class KeyboardViewController: UIInputViewController {
      */
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        hasField = true
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
         if !(view.gestureRecognizers ?? []).contains(where: { $0 is TouchWatcher }) {
-            view.addGestureRecognizer(TouchWatcher { [weak self] in self?.boostRefreshRate() })
+            view.addGestureRecognizer(TouchWatcher { [weak self] in
+                // Tocou numa tecla: está na tela, mesmo que o iPhone não tenha avisado que voltou
+                self?.hasField = true
+                self?.boostRefreshRate()
+            })
         }
         if !(view.gestureRecognizers ?? []).contains(where: { $0 is OutsideTouchWatcher }) {
             view.addGestureRecognizer(OutsideTouchWatcher())
@@ -250,10 +263,26 @@ final class KeyboardViewController: UIInputViewController {
         customHeight = 0
         if heightMode != .normal { setHeightMode(.normal) } else { heightConstraint?.constant = keyboardHeight }
         KeyconKeysView.current?.keyboardWillDisappear()
+        leaveField()
         // replaced: o iPhone já abriu outro no lugar deste, e o teclado continua na tela
         let replaced = KeyboardViewController.shared !== self
         if !replaced { MediaPasteboard.isOnScreen = false }
         KeyboardBridge.emit("onKeyboardHide", body: ["replaced": replaced])
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        leaveField()
+    }
+
+    /// Saiu da tela: para tudo o que ainda ia ler ou mexer no campo (ver hasField).
+    private func leaveField() {
+        hasField = false
+        pendingFieldChange?.cancel()
+        pendingFieldChange = nil
+        let dragDone = onDragReady
+        forgetField()
+        dragDone?()
     }
 
     // MARK: - (B) Interação com o campo de texto — textDocumentProxy
@@ -306,7 +335,7 @@ final class KeyboardViewController: UIInputViewController {
         return {
             // No teclado que está na tela: ela pode ter fechado e aberto no meio. E só se nada mudou desde
             // que a ficha entrou: o que a pessoa escreveu depois é dela
-            guard let onScreen = Self.shared, Self.lastOwnEdit == Self.captionEdit, onScreen.isBeforeCursor(text) else { return }
+            guard let onScreen = Self.shared, onScreen.hasField, Self.lastOwnEdit == Self.captionEdit, onScreen.isBeforeCursor(text) else { return }
             onScreen.replaceTextBeforeCursor(text.count, "")
         }
     }
@@ -649,6 +678,7 @@ final class KeyboardViewController: UIInputViewController {
      * vêm logo depois de uma letra nossa esperam a pessoa parar de digitar.
      */
     private func fieldChanged() {
+        guard hasField else { return }
         pendingFieldChange?.cancel()
         let own = CACurrentMediaTime() - Self.lastOwnEdit < 0.25
         let work = DispatchWorkItem { [weak self] in

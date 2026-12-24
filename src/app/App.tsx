@@ -38,7 +38,8 @@ import { GlassTestScreen } from './screens/GlassTestScreen';
 import { LiquidTabBar } from './components/LiquidTabBar';
 import { ProfilePhoto } from './components/ProfilePhoto';
 import { StatusBanner } from './components/StatusBanner';
-import { flushPendingAvatar } from '../profile/avatar';
+import { flushPendingAvatar, pendingAvatarUri } from '../profile/avatar';
+import { FileChunk } from '../native/FileChunk';
 import { t } from '../i18n';
 import { applyProfileLanguages } from '../i18n/profile';
 import { useLanguage } from '../i18n/useLanguage';
@@ -299,6 +300,16 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       stopWatch();
     };
   }, [isAuthenticated]);
+
+  // iPhone: cópias de vídeos e arquivos que ficaram de outras vezes saem do disco. Um pouco
+  // depois de abrir, para não disputar com a primeira tela
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const avatar = pendingAvatarUri();
+      FileChunk?.sweep?.(avatar ? [avatar] : []).catch(() => {});
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const stopSync = startAuthSync();

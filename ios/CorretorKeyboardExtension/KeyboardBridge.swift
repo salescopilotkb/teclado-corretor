@@ -57,44 +57,59 @@ final class KeyboardBridge: RCTEventEmitter {
         if Thread.isMainThread { run() } else { DispatchQueue.main.async(execute: run) }
     }
 
+    /// Como onMain, para o que lê ou escreve no campo de texto: só com o teclado na tela
+    /// (ver KeyboardViewController.hasField). Escondido, o JS recebe o mesmo erro do Android.
+    private func onField(_ resolve: @escaping RCTPromiseResolveBlock,
+                         _ reject: @escaping RCTPromiseRejectBlock,
+                         _ block: @escaping (KeyboardViewController) -> Any?) {
+        let run = {
+            guard let vc = KeyboardViewController.shared, vc.hasField else {
+                reject("E_IME_INACTIVE", "O teclado KEYCON não está ativo.", nil)
+                return
+            }
+            resolve(block(vc))
+        }
+        if Thread.isMainThread { run() } else { DispatchQueue.main.async(execute: run) }
+    }
+
     @objc func insertText(_ text: String,
                           resolver resolve: @escaping RCTPromiseResolveBlock,
                           rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.insert(text); return true }
+        onField(resolve, reject) { $0.insert(text); return true }
     }
 
     @objc func deleteBackward(_ resolve: @escaping RCTPromiseResolveBlock,
                               rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.deleteBackward(); return true }
+        onField(resolve, reject) { $0.deleteBackward(); return true }
     }
 
     @objc func sendEnter(_ resolve: @escaping RCTPromiseResolveBlock,
                          rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.sendEnter(); return true }
+        onField(resolve, reject) { $0.sendEnter(); return true }
     }
 
     @objc func getInputContext(_ resolve: @escaping RCTPromiseResolveBlock,
                                rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.inputContext() }
+        onField(resolve, reject) { $0.inputContext() }
     }
 
     @objc func replaceTextBeforeCursor(_ count: NSNumber,
                                        text: String,
                                        resolver resolve: @escaping RCTPromiseResolveBlock,
                                        rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.replaceTextBeforeCursor(count.intValue, text); return true }
+        onField(resolve, reject) { $0.replaceTextBeforeCursor(count.intValue, text); return true }
     }
 
     @objc func moveCursor(_ offset: NSNumber,
                           resolver resolve: @escaping RCTPromiseResolveBlock,
                           rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.moveCursor(offset.intValue); return true }
+        onField(resolve, reject) { $0.moveCursor(offset.intValue); return true }
     }
 
     @objc func moveCursorLines(_ lines: NSNumber,
                                resolver resolve: @escaping RCTPromiseResolveBlock,
                                rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.moveCursorLines(lines.intValue); return true }
+        onField(resolve, reject) { $0.moveCursorLines(lines.intValue); return true }
     }
 
     @objc func setExpanded(_ expanded: Bool,
@@ -230,6 +245,11 @@ final class KeyboardBridge: RCTEventEmitter {
             }
             guard vc.hasFullAccess else {
                 reject("E_FULL_ACCESS", MediaPasteboard.Failure.noFullAccess.errorDescription, nil)
+                return
+            }
+            // Fechou antes de o texto da ficha entrar: não há campo para ele
+            if caption?.isEmpty == false, !vc.hasField {
+                reject("E_IME_INACTIVE", "O teclado KEYCON não está ativo.", nil)
                 return
             }
             // Ficha do produto: o texto entra já, com o teclado certamente aberto nesta conversa. A foto
@@ -387,7 +407,7 @@ final class KeyboardBridge: RCTEventEmitter {
     /// Botão Colar do teclado: põe no campo o texto copiado (o iPhone pode perguntar "Permitir colar?").
     @objc func pasteClipboard(_ resolve: @escaping RCTPromiseResolveBlock,
                               rejecter reject: @escaping RCTPromiseRejectBlock) {
-        onMain(resolve, reject) { $0.pasteText() }
+        onField(resolve, reject) { $0.pasteText() }
     }
 
     @objc func switchKeyboard(_ resolve: @escaping RCTPromiseResolveBlock,

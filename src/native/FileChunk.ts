@@ -11,6 +11,8 @@ interface FileChunkNative {
   remove(path: string): Promise<boolean>;
   /** iPhone: a foto (HEIC, WebP...) em JPEG, no máximo 2048 px. */
   toJpeg?(uri: string): Promise<string>;
+  /** iPhone: apaga as cópias antigas que o app deixou (menos as de `keep`). Devolve os bytes. */
+  sweep?(keep: string[]): Promise<number>;
 }
 
 export const FileChunk: FileChunkNative | null = NativeModules.KeyconFileChunk ?? null;

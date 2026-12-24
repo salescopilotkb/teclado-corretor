@@ -54,6 +54,17 @@ export function setPendingAvatar(media: LocalMedia | null) {
   else storage.set(PENDING_KEY, JSON.stringify({ uri: media.uri, name: media.name, mimeType: media.mimeType, size: media.size }));
 }
 
+/** Endereço da foto que ainda espera o primeiro login (a limpeza de arquivos não a apaga). */
+export function pendingAvatarUri(): string | null {
+  const raw = storage.getString(PENDING_KEY);
+  if (!raw) return null;
+  try {
+    return (JSON.parse(raw) as LocalMedia).uri ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Primeiro login depois de criar a conta: sobe a foto escolhida (null = nada a subir). */
 export async function flushPendingAvatar(): Promise<SellerProfile | null> {
   const raw = storage.getString(PENDING_KEY);
