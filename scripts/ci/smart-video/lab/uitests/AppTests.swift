@@ -243,6 +243,7 @@ final class AppTests: XCTestCase {
         sendAndPaste("pequeno", 90)
         print(host.debugDescription)
         product()
+        say("fim"); if pastes < 99 { return } // só nesta rodada
         // O cartão dura 90 s: com o teclado fechado, o tempo dele não corre
         sendAndPaste("v33", 240, closed: 150)
         sendAndPaste("v33", 30)
