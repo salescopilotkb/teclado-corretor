@@ -3,7 +3,7 @@
 # (baixar, converter, copiar) e um app que recebe o "Colar", usados como uma pessoa usaria.
 # Mostra até que tamanho o iPhone copia, quanta memória o teclado gasta em cada modo de cópia e o
 # que acontece se ele fechar no meio. O simulador não tem WhatsApp nem o limite de memória do
-# iPhone: isso só num aparelho.
+# iPhone: LAB_CASES=falhas finge a falta de memória e a conversão recusada (keyboard/Falhas.m).
 # Uso (num Mac, com Xcode e XcodeGen): bash scripts/ci/smart-video/lab/run.sh
 # No GitHub, num ramo só de teste: troque o preGenCommand do ios/project.yml por
 #   LAB_OUT="$GITHUB_WORKSPACE/build-ios.log" bash ../scripts/ci/smart-video/lab/run.sh; exit 1
@@ -13,10 +13,11 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # LAB_APP=1 (ver app.sh): em vez do teclado do laboratório, o app e o teclado do KEYCON
 KEYBOARD=com.keycon.lab.keyboard; TEST=LabTests/testEnvio; PROCESS=LabKeyboard
-[ "${LAB_APP:-}" ] && { KEYBOARD=com.keycon.app.keyboard; TEST=AppTests; PROCESS=CorretorKeyboardExtension; }
+# LAB_TESTE: só um dos testes de AppTests
+[ "${LAB_APP:-}" ] && { KEYBOARD=com.keycon.app.keyboard; TEST="AppTests${LAB_TESTE:+/$LAB_TESTE}"; PROCESS=CorretorKeyboardExtension; }
 # LAB_CASES=controle: poucos casos, para saber de quem é a culpa quando o "Colar" falha, e o app
 # Mensagens da Apple no lugar do WhatsApp. LAB_IOS=26.0: a versão do iPhone (senão, a mais nova)
-[ "${LAB_CASES:-}" ] && TEST=LabTests
+[ "${LAB_CASES:-}" = controle ] && TEST=LabTests
 W="$(mktemp -d)"; OUT="${LAB_OUT:-$W/resultado}"; mkdir -p "$W/www" "$OUT"
 since() { printf '%4ds  %s\n' $SECONDS "$*"; }
 # limite <segundos> comando...: encerra o que passar do tempo
@@ -50,7 +51,7 @@ PY
     ff -f lavfi -i "testsrc2=size=$1:rate=$2:duration=$3,noise=alls=$4:allf=t" -f lavfi -i "sine=frequency=440:duration=$3:sample_rate=48000" \
       -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v $5 -minrate $5 -maxrate $5 -bufsize $5 -x264-params nal-hrd=cbr:force-cfr=1 -c:a aac "$6"
   }
-  [ "${LAB_CASES:-}" ] && { since "arquivos prontos"; return; }
+  [ "${LAB_CASES:-}" = controle ] && { since "arquivos prontos"; return; }
   cheio 1920x1080 15 8 30 34M 02-33mb.mp4 &
   ( cheio 1280x720 15 20 10 6M "$W/a.mp4"; ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-longo.mp4 ) &
   if [ "${LAB_APP:-}" ]; then ( cheio 1920x1080 10 10 12 146M "$W/b.mp4"; ff -stream_loop 6 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) & fi
@@ -128,6 +129,9 @@ cheio() {
 }
 cheio & DISCO=$!
 
+# O iPhone mata o teclado do KEYCON no meio (AppTests), como quando a memória acaba
+( while true; do sleep 0.5; [ -e "$GRUPO/lab-mata.json" ] && { rm -f "$GRUPO/lab-mata.json"; pkill -9 -f "$PROCESS.appex"; }; done ) & MATA=$!
+
 # Uma foto da tela a cada 10 s, para ver depois
 ( n=0; while true; do sleep 10; n=$((n + 1)); xcrun simctl io "$UDID" screenshot "$OUT/tela-$(printf %03d $n).png" >/dev/null 2>&1; done ) & SHOTS=$!
 testa() {
@@ -146,7 +150,7 @@ elif [ -z "${LAB_APP:-}" ] && [ $SECONDS -lt 1500 ] && ! grep -q "LAB|fim" "$OUT
   echo "O simulador travou no começo: tenta de novo"
   cp "$OUT/teste.log" "$OUT/teste-1.log"; testa
 fi
-kill $SHOTS $WEB $DISCO 2>/dev/null; wait $SHOTS $WEB $DISCO 2>/dev/null
+kill $SHOTS $WEB $DISCO $MATA 2>/dev/null; wait $SHOTS $WEB $DISCO $MATA 2>/dev/null
 # Tudo sobre o processo do teclado, para saber por que ele fechou (o sistema registra o motivo)
 xcrun simctl spawn "$UDID" log show --last 25m --style compact --info \
   --predicate 'process == "'$PROCESS'" OR eventMessage CONTAINS "'$KEYBOARD'" OR eventMessage CONTAINS "'$PROCESS'"' 2>/dev/null | cut -c1-400 | tail -8000 > "$OUT/teclado.log"

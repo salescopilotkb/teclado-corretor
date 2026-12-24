@@ -38,7 +38,6 @@ import { GlassTestScreen } from './screens/GlassTestScreen';
 import { LiquidTabBar } from './components/LiquidTabBar';
 import { ProfilePhoto } from './components/ProfilePhoto';
 import { StatusBanner } from './components/StatusBanner';
-import { VideoPrepBanner } from './components/VideoPrepBanner';
 import { flushPendingAvatar } from '../profile/avatar';
 import { t } from '../i18n';
 import { applyProfileLanguages } from '../i18n/profile';
@@ -511,7 +510,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       </View>
 
       {fetchingShare && <StatusBanner testID="share-fetching" text={t('Baixando o arquivo para enviar...')} />}
-      <VideoPrepBanner />
 
       {/* Área da Tela Ativa: vai até o fim da tela; a barra de baixo flutua por cima
           e o que rola por trás dela aparece deformado no vidro */}
