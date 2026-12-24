@@ -260,6 +260,20 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   for (NSString *name in [self piecesOf:part]) KeyconVideoRemove([[self temp] URLByAppendingPathComponent:name]);
 }
 
++ (void)dropDownloadForURL:(NSURL *)remote {
+  [self dropPart:[self takePartForURL:remote]];
+  KeyconVideoRemove([self keptSourceForURL:remote]);
+}
+
+/** Quanto um download interrompido deste arquivo já deixou no disco. */
++ (long long)partBytesForURL:(NSURL *)remote {
+  long long total = 0;
+  for (NSString *name in [self piecesOf:[NSData dataWithContentsOfURL:[self partFile:remote]]]) {
+    total += KeyconVideoFileSize([[self temp] URLByAppendingPathComponent:name]);
+  }
+  return total;
+}
+
 + (NSSet<NSString *> *)piecesOf:(nullable NSData *)part {
   NSMutableSet<NSString *> *names = [NSMutableSet set];
   NSDictionary *info = part ? [NSPropertyListSerialization propertyListWithData:part options:NSPropertyListImmutable format:nil error:nil] : nil;
@@ -1067,10 +1081,11 @@ RCT_EXPORT_METHOD(prepareRemote:(NSString *)remoteUrl
     return;
   }
   if (urgent) [KeyconSmartVideo yieldToUrgent];
+  KeyconVideoReady answer = [KeyconSmartVideo answer:resolve reject:reject];
   // Ficou pronto há pouco (o envio dele terminou agora): não baixa à toa
   NSURL *ready = [KeyconSmartVideo finishedFileForKey:[KeyconSmartVideo keyForURL:remote] lowMemory:NO];
   if (ready) {
-    [KeyconSmartVideo answer:resolve reject:reject](ready, [KeyconVideoEncoder analyze:ready], nil);
+    answer(ready, [KeyconVideoEncoder analyze:ready], nil);
     return;
   }
   gConverted = 0;
@@ -1083,25 +1098,30 @@ RCT_EXPORT_METHOD(prepareRemote:(NSString *)remoteUrl
                          progress:^(double fraction) {
                            gConverted = fraction;
                          }
-                       completion:[KeyconSmartVideo answer:resolve reject:reject]];
+                       completion:answer];
   };
   NSURL *kept = [KeyconSmartVideo keptSourceForURL:remote];
   if (kept) {
     prepare(kept);
     return;
   }
-  if (![KeyconSmartVideo hasSpaceFor:(long long)size + [KeyconSmartVideo pasteLimitBytes] + 400 * kMB]) {
-    NSError *error = KeyconVideoMakeError(KeyconVideoErrorNoSpace);
-    reject(@"E_SPACE", error.localizedDescription, error);
+  // O pedaço que um download interrompido já deixou no disco não conta de novo
+  long long missing = MAX(0, (long long)size - [KeyconSmartVideo partBytesForURL:remote]);
+  if (![KeyconSmartVideo hasSpaceFor:missing + [KeyconSmartVideo pasteLimitBytes] + 400 * kMB]) {
+    // Num iPhone cheio, esse pedaço só atrapalha
+    [KeyconSmartVideo dropPart:[KeyconSmartVideo takePartForURL:remote]];
+    answer(nil, nil, KeyconVideoMakeError(KeyconVideoErrorNoSpace));
     return;
   }
-  [KeyconSmartVideo download:remote anyNetwork:urgent completion:^(NSURL *file, NSInteger status) {
+  [KeyconSmartVideo download:remote anyNetwork:urgent completion:^(NSURL *file, NSInteger status, BOOL full) {
     if (file && clears != gClears) {
       // A pessoa apagou os vídeos prontos (ou saiu da conta) enquanto este baixava
       KeyconVideoRemove(file);
       resolve(@{@"interrupted" : @YES});
     } else if (file) {
       prepare(file);
+    } else if (full) {
+      answer(nil, nil, KeyconVideoMakeError(KeyconVideoErrorNoSpace));
     } else if (status >= 400) {
       // O link venceu ou o arquivo saiu da nuvem: não é a internet, segue para o próximo
       reject(@"E_HTTP", @"Não foi possível baixar o arquivo. Confira a internet.", nil);
@@ -1126,10 +1146,13 @@ RCT_EXPORT_METHOD(getProgress:(RCTPromiseResolveBlock)resolve
   });
 }
 
-/** Baixa para o disco, continuando de onde parou. Sem arquivo: `status` = a resposta do servidor (0 = a internet caiu). */
+/**
+ * Baixa para o disco, continuando de onde parou. Sem arquivo: `full` = o iPhone ficou sem espaço;
+ * `status` = a resposta do servidor (0 = a internet caiu).
+ */
 + (void)download:(NSURL *)remote
       anyNetwork:(BOOL)anyNetwork
-      completion:(void (^)(NSURL *_Nullable file, NSInteger status))completion {
+      completion:(void (^)(NSURL *_Nullable file, NSInteger status, BOOL full))completion {
   NSData *part = [self takePartForURL:remote];
   static NSURLSession *wifi, *any;
   static dispatch_once_t once;
@@ -1160,21 +1183,22 @@ RCT_EXPORT_METHOD(getProgress:(RCTPromiseResolveBlock)resolve
     NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)response).statusCode : 0;
     if (error || !location || status < 200 || status > 299) {
       NSData *fresh = error.userInfo[NSURLSessionDownloadTaskResumeData];
-      if (part && !fresh && ![self connectionFell:error]) {
+      BOOL full = KeyconVideoDiskIsFull(error);
+      if (part && !fresh && !full && ![self connectionFell:error]) {
         // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
         // temporários): recomeça do zero, com o link de agora
         [self dropPart:part];
         [self download:remote anyNetwork:anyNetwork completion:completion];
         return;
       }
-      if (error.code == NSURLErrorCannotWriteToFile) {
-        // Falta espaço: o que já baixou só atrapalharia
-        [self dropPart:fresh];
+      if (full) {
+        // O que já baixou só atrapalharia
+        [self dropPart:fresh ?: part];
       } else if (error.code != NSURLErrorCancelled) {
         // Parado por nós (Cancelled): quem parou já guardou a parte dele, ou desistiu
         [self keepPart:fresh ?: part forURL:remote];
       }
-      completion(nil, error ? 0 : status);
+      completion(nil, error ? 0 : status, full);
       return;
     }
     // O AVFoundation reconhece o vídeo pela extensão; "qt  " no começo = MOV
@@ -1185,7 +1209,7 @@ RCT_EXPORT_METHOD(getProgress:(RCTPromiseResolveBlock)resolve
     BOOL mp4 = head.length == 12 && memcmp(bytes + 4, "ftyp", 4) == 0 && memcmp(bytes + 8, "qt  ", 4) != 0;
     NSURL *kept = [[[self scratchFile] URLByDeletingPathExtension] URLByAppendingPathExtension:(mp4 ? @"mp4" : @"mov")];
     BOOL moved = [[NSFileManager defaultManager] moveItemAtURL:location toURL:kept error:nil];
-    completion(moved ? kept : nil, 0);
+    completion(moved ? kept : nil, 0, NO);
   };
   NSURLSession *session = anyNetwork ? any : wifi;
   NSURLSessionDownloadTask *task = part ? [session downloadTaskWithResumeData:part completionHandler:finished]

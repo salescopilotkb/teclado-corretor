@@ -47,6 +47,8 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 + (void)discard:(NSURLSessionDownloadTask *)download;
 /// O mesmo para um download que já parou e ninguém vai continuar.
 + (void)dropPart:(nullable NSData *)part;
+/// O mesmo para tudo o que já baixou deste arquivo e esperava outra tentativa.
++ (void)dropDownloadForURL:(NSURL *)remote NS_SWIFT_NAME(dropDownload(for:));
 /// O mesmo para o que sobrou de um processo que o iPhone fechou no meio. Só antes do primeiro
 /// download: um pedaço que vai ser retomado também está parado há muito tempo.
 + (void)dropLooseParts;
