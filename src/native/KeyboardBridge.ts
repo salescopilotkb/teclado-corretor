@@ -125,10 +125,11 @@ export type ShareResult = 'direct' | 'chooser' | CopiedResult;
 export const isCopied = (result: CommitImageResult | ShareResult): result is CopiedResult => result === 'copied' || result === 'copied-large';
 
 /**
- * iPhone: o teclado foi fechado enquanto preparava um vídeo. again = é só tocar nele de novo
- * (já está baixado); memory = pesado demais para o teclado, só o app prepara; null = não foi.
+ * iPhone: o teclado foi fechado no meio de um envio. again = preparava um vídeo, e é só tocar
+ * nele de novo (já está baixado); memory = pesado demais para o teclado, só o app prepara;
+ * stopped = ainda baixava ou copiava; null = não foi.
  */
-export type UnfinishedVideo = 'again' | 'memory' | null;
+export type UnfinishedVideo = 'again' | 'memory' | 'stopped' | null;
 
 /** Texto antes do cursor e tipo do campo (códigos do EditorInfo.inputType do Android). */
 export interface InputContext {
@@ -443,7 +444,7 @@ export const KeyboardBridge = {
   },
   /** iPhone: para o envio em andamento (baixar e preparar o vídeo); ele termina com o código E_CANCELLED. */
   cancelMedia: (): Promise<boolean> => (isIosKeyboard && Native?.cancelMedia ? Native.cancelMedia() : Promise.resolve(false)),
-  /** iPhone: o teclado foi fechado no meio de um vídeo, há pouco? (responde uma vez só) */
+  /** iPhone: o teclado foi fechado no meio de um envio, há pouco? (responde uma vez só) */
   takeUnfinishedVideo: (): Promise<UnfinishedVideo> =>
     isIosKeyboard && Native?.takeUnfinishedVideo ? Native.takeUnfinishedVideo() : Promise.resolve(null),
   /** iPhone: andamento do envio (baixar e preparar o vídeo), de 0 a 1. */

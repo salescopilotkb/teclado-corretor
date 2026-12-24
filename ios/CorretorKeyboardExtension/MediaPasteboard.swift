@@ -315,6 +315,7 @@ enum MediaPasteboard {
         private var bytes: [Int: (received: Int64, expected: Int64)] = [:]
         private var optimized: [Int: Double] = [:]
         private var last = (phase: "", fraction: -1.0)
+        private var lastBytes = Date.distantPast
 
         init(count: Int, report: Progress?) {
             self.report = report
@@ -322,7 +323,17 @@ enum MediaPasteboard {
         }
 
         func downloaded(_ index: Int, _ received: Int64, of expected: Int64) {
-            update { bytes[index] = (received: received, expected: expected) }
+            update {
+                lastBytes = Date()
+                bytes[index] = (received: received, expected: expected)
+            }
+        }
+
+        /// Algum arquivo deste envio recebeu dados no último minuto
+        var isMoving: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return -lastBytes.timeIntervalSinceNow < 60
         }
 
         func optimizing(_ index: Int, _ fraction: Double) {
@@ -366,6 +377,20 @@ enum MediaPasteboard {
     /// O envio em andamento (na fila principal).
     private static var current: Job?
 
+    /// Existe enquanto há um envio. Sobrou no disco = o iPhone fechou o teclado no meio dele.
+    private static var sendingFile: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("keycon-sending")
+    }
+
+    /// O iPhone fechou o teclado no meio de um envio, na última hora? (responde uma vez só)
+    static func takeStopped() -> Bool {
+        guard current == nil else { return false }
+        let date = (try? sendingFile.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        try? FileManager.default.removeItem(at: sendingFile)
+        guard let date = date else { return false }
+        return -date.timeIntervalSinceNow < 60 * 60
+    }
+
     /// Botão Cancelar: para os downloads e a preparação do vídeo.
     static func cancel() {
         current?.stop(byPerson: true, keep: false)
@@ -394,6 +419,7 @@ enum MediaPasteboard {
 
         let job = Job()
         current = job
+        try? Data().write(to: sendingFile)
         job.sweep()
         job.stayAwake()
         let meter = Meter(count: parsed.count, report: progress)
@@ -450,7 +476,10 @@ enum MediaPasteboard {
                 return
             }
         }
-        if current === job { current = nil }
+        if current === job {
+            current = nil
+            try? FileManager.default.removeItem(at: sendingFile)
+        }
         if case .success = result { job.cleanUp(copied: true) } else { job.cleanUp(copied: false) }
         job.letSleep()
         completion(result)
@@ -612,7 +641,7 @@ enum MediaPasteboard {
             guard error == nil, (200..<300).contains(status), let location = location else {
                 let reason = error as NSError?
                 let fresh = reason?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-                let why = failure(reason, tries: tries, started: part != nil || fresh != nil)
+                let why = failure(reason, tries: tries, started: part != nil || fresh != nil || item.meter.isMoving)
                 if part != nil, fresh == nil, why != .dropped, !item.job.isStopped {
                     // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
                     // temporários): recomeça do zero, com o link de agora
@@ -664,7 +693,8 @@ enum MediaPasteboard {
         item.job.add(task, url: item.url)
     }
 
-    /// `started`: uma parte do arquivo já tinha chegado.
+    /// `started`: uma parte do arquivo já tinha chegado, ou os outros do envio estão chegando (este
+    /// esperava na fila do iPhone).
     private static func failure(_ reason: NSError?, tries: Int, started: Bool) -> Failure {
         let code = reason?.code ?? 0
         if code == NSURLErrorCannotWriteToFile { return .noSpace }
