@@ -13,6 +13,8 @@ interface Props {
   meta?: string;
   /** Ícone funcional à esquerda, no tile cinza-claro do manual. */
   icon?: IconName;
+  /** No lugar do ícone (ex.: o microfone que arrasta o áudio). */
+  leading?: ReactNode;
   /** Foto do produto em miniatura (substitui o ícone quando presente). */
   imageUri?: string;
   onPress: () => void;
@@ -29,12 +31,14 @@ interface Props {
 /**
  * Card de lista do KEYCON: superfície branca/grafite, sem bordas, raio de 12.
  */
-export const ItemCard = memo(({ testID, title, subtitle, meta, icon, imageUri, onPress, onLongPress, delayLongPress, onPressOut, trailing, footer }: Props) => {
+export const ItemCard = memo(({ testID, title, subtitle, meta, icon, leading, imageUri, onPress, onLongPress, delayLongPress, onPressOut, trailing, footer }: Props) => {
   const colors = useColors();
   const styles = useStyles();
   const row = (
     <>
-      {imageUri ? (
+      {leading ? (
+        leading
+      ) : imageUri ? (
         <FitImage uri={imageUri} style={styles.thumbImage} />
       ) : icon ? (
         <IconTile name={icon} size={36} />

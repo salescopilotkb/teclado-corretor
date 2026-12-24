@@ -747,6 +747,7 @@ export const ES: Record<string, string> = {
   "Cadastre aqui ou direto no teclado (botão CRM), durante a conversa.": "Regístralos aquí o directo en el teclado (botón CRM), durante la conversación.",
   "Copie a mensagem do cliente e toque em Mais › IA no teclado: o KEYCON sugere a resposta.": "Copia el mensaje del cliente y toca Más › IA en el teclado: KEYCON sugiere la respuesta.",
   "Usar": "Usar",
+  "Usar: encaminha • Segure o Usar e arraste para a conversa": "Usar: reenvía • Mantén Usar y arrástralo a la conversación",
   "Usar: envia o áudio • Segure o Usar: envia só o link": "Usar: envía el audio • Mantén Usar: envía solo el enlace",
   "+ Nova etiqueta": "+ Nueva etiqueta",
   "Nova etiqueta": "Nueva etiqueta",

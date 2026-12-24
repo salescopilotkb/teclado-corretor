@@ -15,6 +15,7 @@ import { t } from '../../i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { cancelRecording, canRecord, startRecording, stopRecording } from '../../native/AudioRecorder';
+import { AudioDrag, canDragAudio, keepHold } from './AudioDrag';
 import { AudioPlayButton } from './AudioPlayButton';
 import { AudioTimeline } from './AudioTimeline';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
@@ -28,7 +29,7 @@ import type { AudioShortcut, LinkShortcut, MediaKind, SellerProfile, ShortcutsDa
 import { applyTemplate } from '../../utils/formatters';
 import { UploadStatus, useUploader } from '../../app/components/MediaUpload';
 import { makeStyles, radius, spacing, useColors } from '../theme';
-import { Icon } from './Icon';
+import { Icon, IconTile } from './Icon';
 import type { IconName } from './Icon';
 import { ItemCard } from './ItemCard';
 import { ReorderFlatList } from './Reorder';
@@ -144,11 +145,13 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
                   trailing={
                     <View style={styles.audioActions}>
                       <AudioPlayButton uri={item.audioUrl} duration={item.duration} compact testID={`play-search-audio-${item.id}`} />
-                      <UseButton
-                        testID={`use-search-audio-${item.id}`}
-                        onPress={close(() => sendAudio(item))}
-                        onLongPress={close(() => onInsert(audioLink(item)))}
-                      />
+                      <AudioDrag url={item.audioUrl} name={item.title}>
+                        <UseButton
+                          testID={`use-search-audio-${item.id}`}
+                          onPress={close(() => sendAudio(item))}
+                          onLongPress={canDragAudio() ? keepHold : close(() => onInsert(audioLink(item)))}
+                        />
+                      </AudioDrag>
                     </View>
                   }
                   footer={<AudioTimeline uri={item.audioUrl} duration={item.duration} />}
@@ -252,13 +255,26 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
           keyboardShouldPersistTaps="always"
           ListEmptyComponent={<Text style={styles.empty}>{t('Nenhum áudio ainda. Toque em + para gravar ou escolher um áudio do celular.')}</Text>}
           ListHeaderComponent={
-            shortcuts.audios.length > 0 ? <Text style={styles.hint}>{t('Usar: envia o áudio • Segure o Usar: envia só o link')}</Text> : null
+            shortcuts.audios.length > 0 ? (
+              <Text style={styles.hint}>
+                {canDragAudio() ? t('Usar: encaminha • Segure o Usar e arraste para a conversa') : t('Usar: envia o áudio • Segure o Usar: envia só o link')}
+              </Text>
+            ) : null
           }
           renderRow={(item, lift) => (
             <ItemCard
               {...lift}
               testID={`shortcut-audio-${item.id}`}
               icon="audio"
+              leading={
+                canDragAudio() ? (
+                  <AudioDrag url={item.audioUrl} name={item.title}>
+                    <Pressable onPress={() => edit(item.id)} onLongPress={keepHold} hitSlop={8}>
+                      <IconTile name="audio" size={36} />
+                    </Pressable>
+                  </AudioDrag>
+                ) : undefined
+              }
               title={item.title}
               subtitle={item.transcript ? `"${item.transcript}"` : undefined}
               meta={item.duration || undefined}
@@ -267,7 +283,13 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
                 // Ouvir (saber qual áudio é) e Usar (enviar na conversa)
                 <View style={styles.audioActions}>
                   <AudioPlayButton uri={item.audioUrl} duration={item.duration} compact testID={`play-audio-${item.id}`} />
-                  <UseButton testID={`use-audio-${item.id}`} onPress={() => sendAudio(item)} onLongPress={() => onInsert(audioLink(item))} />
+                  <AudioDrag url={item.audioUrl} name={item.title}>
+                    <UseButton
+                      testID={`use-audio-${item.id}`}
+                      onPress={() => sendAudio(item)}
+                      onLongPress={canDragAudio() ? keepHold : () => onInsert(audioLink(item))}
+                    />
+                  </AudioDrag>
                 </View>
               }
               footer={<AudioTimeline uri={item.audioUrl} duration={item.duration} testID={`timeline-audio-${item.id}`} />}

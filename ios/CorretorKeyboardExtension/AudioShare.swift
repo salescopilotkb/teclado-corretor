@@ -61,7 +61,7 @@ enum AudioShare {
             let name = index < names.count ? names[index] : ""
             let task = URLSession.shared.downloadTask(with: url) { location, response, error in
                 // O arquivo some quando este bloco termina: guarda antes de trocar de fila
-                let result = Result { try keep(location, response, error, url: url, name: name) }
+                let result = Result { try keep(location, response, error, url: url, name: name, in: root) }
                 DispatchQueue.main.async {
                     guard !job.finished else { return }
                     switch result {
@@ -94,7 +94,7 @@ enum AudioShare {
     }
 
     /// Guarda o áudio com o nome do atalho e a extensão do formato (o WhatsApp olha o tipo).
-    private static func keep(_ location: URL?, _ response: URLResponse?, _ error: Error?, url: URL, name: String) throws -> URL {
+    static func keep(_ location: URL?, _ response: URLResponse?, _ error: Error?, url: URL, name: String, in root: URL) throws -> URL {
         if let error = error as NSError? {
             throw error.code == NSFileWriteOutOfSpaceError || error.code == Int(ENOSPC) ? MediaPasteboard.Failure.noSpace : .download
         }

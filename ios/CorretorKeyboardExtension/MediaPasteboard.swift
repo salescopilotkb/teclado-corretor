@@ -73,7 +73,7 @@ enum MediaPasteboard {
 
     /// O áudio M4A, com o nome que o iPhone dá ao arquivo .m4a. O outro nome (public.mpeg-4-audio) conta
     /// também como vídeo: mesmo com os dois, o app Mensagens mandava "AUDIO.mp4 · Vídeo".
-    private static let m4a = UTType("com.apple.m4a-audio") ?? .mpeg4Audio
+    static let m4a = UTType("com.apple.m4a-audio") ?? .mpeg4Audio
 
     /// Andamento: "download" ou "optimize", de 0 a 1.
     typealias Progress = (_ phase: String, _ fraction: Double) -> Void
