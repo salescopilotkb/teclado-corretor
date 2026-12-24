@@ -23,7 +23,7 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 /// O vídeo já baixado, de uma preparação que não terminou, daqui ou do app (nil = precisa baixar).
 + (nullable NSURL *)keptSourceForURL:(NSURL *)remote NS_SWIFT_NAME(keptSource(for:));
 
-/// Falta espaço no iPhone: os vídeos baixados que esperam outra tentativa saem do disco.
+/// Falta espaço no iPhone: os vídeos que esperam outra tentativa, baixados ou pela metade, saem do disco.
 + (void)dropKeptSources;
 
 /// O teclado já tentou este vídeo e não teve memória nem na menor qualidade: só o app prepara
@@ -52,6 +52,9 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 /// O mesmo para o que sobrou de um processo que o iPhone fechou no meio. Só antes do primeiro
 /// download: um pedaço que vai ser retomado também está parado há muito tempo.
 + (void)dropLooseParts;
+/// O mesmo quando o disco enche no meio: o iPhone deixa o pedaço lá, sem dizer qual é. Sai todo
+/// pedaço que ninguém espera; só com os downloads do envio já parados.
++ (void)dropStrandedParts;
 
 /**
  * Deixa o vídeo pronto para colar: se já serve (formato e tamanho), guarda como está;

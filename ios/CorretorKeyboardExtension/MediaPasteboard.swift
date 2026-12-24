@@ -219,6 +219,7 @@ enum MediaPasteboard {
             for download in running { halt(download.task, url: download.url, keep: keeping) }
             if keeping { KeyconSmartVideo.interruptAll() } else { KeyconSmartVideo.cancelAll() }
             dropIfGivenUp()
+            if !keeping { KeyconSmartVideo.dropStrandedParts() }
             waits.forEach { $0() }
         }
 
