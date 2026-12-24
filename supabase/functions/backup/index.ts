@@ -83,7 +83,8 @@ Deno.serve(async req => {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return json({ error: 'bad_request' }, 400);
     const text = JSON.stringify(data);
     if (new TextEncoder().encode(text).length > MAX_BYTES) return json({ error: 'too_large', max: MAX_BYTES }, 413);
-    const etag = typeof body.etag === 'string' && body.etag ? body.etag : null;
+    // Sem o "W/" (o R2 marca assim a cópia que entregou compactada, e recusa essa marca no If-Match)
+    const etag = typeof body.etag === 'string' && body.etag ? body.etag.replace(/^W\//, '') : null;
     // Só grava se a cópia ainda for a que o app leu (nenhum outro aparelho gravou no meio)
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (etag) headers['If-Match'] = etag;

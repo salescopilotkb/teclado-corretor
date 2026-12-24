@@ -403,7 +403,10 @@ async function doSync(): Promise<void> {
     const collections: CloudSnapshot['collections'] = {};
     for (const name of NAMES) collections[name] = merged[name].cloud;
     const snapshot: CloudSnapshot = { v: VERSION, savedAt: Date.now(), collections };
-    const put = await callBackup<{ etag: string | null }>({ action: 'put', data: snapshot, etag: got.data.etag });
+    // O R2 compacta a cópia ao entregar e marca a etiqueta como fraca (W/"..."), que ele mesmo não
+    // aceita de volta ao gravar: toda subida depois da primeira virava "conflito" e se perdia
+    const etag = got.data.etag?.replace(/^W\//, '') ?? null;
+    const put = await callBackup<{ etag: string | null }>({ action: 'put', data: snapshot, etag });
     if (put.ok) {
       // Conta empresa: os produtos mudaram, os funcionários buscam (src/company/companySync.ts)
       const theirs = remote?.collections.folders;
