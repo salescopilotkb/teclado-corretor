@@ -1909,6 +1909,8 @@ export const EN: Record<string, string> = {
   "Abrir o KEYCON": "Open KEYCON",
   "O vídeo não ficou pronto": "The video isn't ready",
   "O iPhone fechou o teclado no meio. Toque no vídeo de novo: ele já está baixado.": "Your iPhone closed the keyboard before it finished. Tap the video again: it's already downloaded.",
+  "O envio não terminou": "Your file isn't ready yet",
+  "O iPhone fechou o teclado no meio. Toque no arquivo de novo: ele continua de onde parou.": "Your iPhone closed the keyboard before it finished. Tap the file again: it picks up where it left off.",
   "Toque e segure no campo da mensagem e escolha Colar. O arquivo é grande: se o Colar não aparecer, toque em Enviar pelo KEYCON.": "Tap and hold the message field and choose Paste. This file is large: if Paste doesn't appear, tap Send through KEYCON.",
   "Arquivo {n} de {total}: {reason}": "File {n} of {total}: {reason}",
   "{title} está pronto. Volte à conversa e toque nele no teclado.": "{title} is ready. Go back to the chat and tap it on the keyboard.",

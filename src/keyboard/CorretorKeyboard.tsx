@@ -585,7 +585,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     [showCard],
   );
 
-  // O iPhone fechou o teclado no meio de uma preparação de vídeo (faltou memória): diz o que fazer
+  // O iPhone fechou o teclado no meio de um envio (faltou memória, ou a pessoa saiu do app): diz o que fazer
   useEffect(() => {
     KeyboardBridge.takeUnfinishedVideo()
       .then(left => {
@@ -597,6 +597,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showCard({
             title: t('O vídeo não ficou pronto'),
             body: t('O iPhone fechou o teclado no meio. Toque no vídeo de novo: ele já está baixado.'),
+            notice: true,
+          });
+        } else if (left === 'stopped') {
+          showCard({
+            title: t('O envio não terminou'),
+            body: t('O iPhone fechou o teclado no meio. Toque no arquivo de novo: ele continua de onde parou.'),
             notice: true,
           });
         }
