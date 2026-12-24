@@ -81,7 +81,7 @@ interface PasteHint {
   body: string;
   /** Só um aviso (com este desenho), não há o que colar: sem a seta e sem o "Não avisar novamente". */
   notice?: IconName;
-  /** A saída pelo app KEYCON (o "Colar" não apareceu, ou o vídeo é pesado demais para o teclado). */
+  /** A saída pelo app KEYCON: só no áudio, que vários apps de conversa não aceitam colado. */
   action?: { label: string; request: AppLinkRequest };
 }
 
@@ -97,9 +97,6 @@ const SILENT_AFTER_MS = 3000;
 
 /** iPhone: a pessoa tocou em Cancelar no envio. */
 const wasCancelled = (error: unknown) => (error as { code?: string } | null)?.code === 'E_CANCELLED';
-/** iPhone: o teclado não tem memória para preparar este vídeo; só o app KEYCON prepara. */
-const isTooHeavy = (error: unknown) => (error as { code?: string } | null)?.code === 'E_MEMORY';
-
 /** iPhone: falhou depois de o envio começar (e não por falta do Acesso Total, por exemplo). */
 const isLateFailure = (error: unknown) => (error as { code?: string } | null)?.code === 'E_COPY';
 
@@ -582,52 +579,36 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
   /**
    * Arquivo copiado (iPhone): o teclado não pode pôr foto, áudio nem vídeo na conversa, então
-   * a pessoa cola no campo, sem sair de lá. O cartão mostra como e oferece a saída pelo app
-   * KEYCON para quando o "Colar" não aparece (o app da conversa não aceita o tipo): ele só
-   * abre se a PESSOA tocar no botão, nunca sozinho.
-   *   original: "como arquivo", os bytes como estão no Locker.
+   * a pessoa cola no campo, sem sair de lá. O cartão mostra como. Foto, vídeo e documento NUNCA
+   * mandam a pessoa ao app KEYCON, de qualquer tamanho.
+   *   audio: os endereços do áudio. Só ele oferece a saída pelo app, porque vários apps de
+   *   conversa não aceitam áudio colado; e o app só abre se a PESSOA tocar no botão.
    */
   const showPasteHint = useCallback(
-    (result: CopiedResult, title: string, body: string, urls: string[], original?: boolean) => {
-      const large = result === 'copied-large';
-      // "Não avisar novamente": só um aviso rápido de que copiou
-      if (Repo.isPasteHintOff() && !large) {
+    (result: CopiedResult, title: string, body: string, audio?: string[]) => {
+      // "Não avisar novamente": só um aviso rápido de que copiou. O arquivo grande continua com o
+      // cartão: ele demora a aparecer na conversa, e sem saber disso a pessoa acha que falhou
+      if (Repo.isPasteHintOff() && (result !== 'copied-large' || audio)) {
         showToast(title, 2000);
         return;
       }
       showCard({
         title,
         body:
-          large && canOpenInApp
-            ? t('Toque e segure no campo da mensagem e escolha Colar. O arquivo é grande: se o Colar não aparecer, toque em Enviar pelo KEYCON.')
+          result === 'copied-large' && !audio
+            ? t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar. O arquivo é grande: pode levar alguns segundos para aparecer.')
             : body,
-        action: { label: t('Não apareceu Colar? Enviar pelo KEYCON'), request: { action: { type: 'share', urls, original } } },
+        action: audio && { label: t('Não apareceu Colar? Enviar pelo KEYCON'), request: { action: { type: 'share', urls: audio } } },
       });
     },
     [showCard, showToast],
-  );
-
-  /** O vídeo que o teclado não tem memória para preparar (iPhone): explica e oferece o app. */
-  const showTooHeavy = useCallback(
-    (body: string) =>
-      showCard({
-        title: t('Abra o KEYCON para preparar este vídeo'),
-        body,
-        notice: 'video',
-        action: { label: t('Abrir o KEYCON'), request: { tab: 'files' } },
-      }),
-    [showCard],
   );
 
   // O iPhone fechou o teclado no meio de um envio (faltou memória, ou a pessoa saiu do app): diz o que fazer
   useEffect(() => {
     KeyboardBridge.takeUnfinishedVideo()
       .then(left => {
-        if (left === 'memory') {
-          showTooHeavy(
-            t('Este vídeo é pesado demais para o teclado preparar. Abra o app KEYCON e deixe aberto até ele avisar que o vídeo está pronto.'),
-          );
-        } else if (left === 'again') {
+        if (left === 'again') {
           showCard({
             title: t('O vídeo não ficou pronto'),
             body: t('O iPhone fechou o teclado no meio. Toque no vídeo de novo: ele já está baixado.'),
@@ -642,16 +623,12 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         }
       })
       .catch(() => {});
-  }, [showCard, showTooHeavy]);
+  }, [showCard]);
 
   /** Não deu para enviar: o motivo (nunca um link no lugar do arquivo). */
   const showFailure = useCallback(
-    (error: unknown, total = 1) => {
-      const text = failureText(error, total);
-      if (isTooHeavy(error)) showTooHeavy(text);
-      else showToast(text, wasCancelled(error) ? undefined : 4500);
-    },
-    [showToast, showTooHeavy],
+    (error: unknown, total = 1) => showToast(failureText(error, total), wasCancelled(error) ? undefined : 4500),
+    [showToast],
   );
 
   const togglePasteHintOff = useCallback(() => {
@@ -721,7 +698,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           return;
         }
         if (isCopied(result)) {
-          showPasteHint(result, t('Foto copiada: agora cole na conversa'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'), [url]);
+          showPasteHint(result, t('Foto copiada: agora cole na conversa'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'));
           return;
         }
         // Android, app que não recebe foto pelo teclado: vai o ARQUIVO pelo compartilhamento
@@ -761,7 +738,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             // Muitos apps de conversa não aceitam colar áudio: o cartão já oferece o app
             showPasteHint(
               result,
-              t('Áudio copiado: agora cole na conversa'),
+              urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Áudio copiado: agora cole na conversa'),
               t('Toque e segure no campo da mensagem e escolha Colar. Se o Colar não aparecer, este app não aceita áudio colado: toque em Enviar pelo KEYCON.'),
               urls,
             );
@@ -774,7 +751,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
                   ? t('Vídeo copiado: agora cole na conversa')
                   : t('Arquivo copiado: agora cole na conversa'),
               t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-              urls,
             );
           }
         } else showToast(t('Escolha a conversa para enviar'), 2500);
@@ -806,8 +782,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             result,
             urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Arquivo copiado: agora cole na conversa'),
             t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-            urls,
-            true,
           );
         } else showToast(t('Vai como arquivo, na qualidade original'), 2500);
       } catch (e) {
@@ -846,20 +820,15 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       try {
         const result = await withProgress(() => KeyboardBridge.shareWithCaption(urls, caption));
         if (isCopied(result)) {
-          // iPhone: o texto entrou no toque; a foto vai copiada e falta colar (pelo app também
-          // vai só a foto). O cartão não fala do texto: a pessoa pode já ter mandado
-          showPasteHint(
-            result,
-            t('Agora cole a foto do produto'),
-            t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-            urls,
-          );
+          // iPhone: o texto entrou no toque; a foto vai copiada e falta colar. O cartão não fala
+          // do texto: a pessoa pode já ter mandado
+          showPasteHint(result, t('Agora cole a foto do produto'), t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'));
         } else if (DEMO_MODE) {
           // Versão web: a conversa de teste já recebeu a foto com o texto
           showToast(t('Foto e texto enviados na conversa'), 2000);
         } else showToast(t('Escolha a conversa: a foto vai com o texto, numa mensagem só'), 3500);
       } catch (e) {
-        if (wasCancelled(e) || isTooHeavy(e)) {
+        if (wasCancelled(e)) {
           showFailure(e, urls.length);
           return;
         }
