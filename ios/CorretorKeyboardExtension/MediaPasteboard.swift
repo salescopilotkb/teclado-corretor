@@ -45,6 +45,9 @@ enum MediaPasteboard {
     /// Quantas vezes tenta de novo a cópia que o iPhone recusou (1, 2, 4 e 8 s depois, sem contar
     /// o tempo com o teclado suspenso).
     private static let maxCopyTries = 4
+    /// Quantos baixam ao mesmo tempo: o mesmo que o iPhone deixa por servidor. Para quem espera na
+    /// fila dele também corre o minuto sem resposta, e numa internet lenta os últimos falhavam.
+    private static let maxDownloads = 4
 
     /// Andamento: "download" ou "optimize", de 0 a 1.
     typealias Progress = (_ phase: String, _ fraction: Double) -> Void
@@ -104,6 +107,23 @@ enum MediaPasteboard {
         let original: Bool
         let job: Job
         let meter: Meter
+        let turn: Turn
+    }
+
+    /// A vez de um arquivo baixar. Acaba com o download (ou a falha) dele, e o próximo começa.
+    private final class Turn {
+        private let lock = NSLock()
+        private var next: (() -> Void)?
+
+        init(next: @escaping () -> Void) { self.next = next }
+
+        func end() {
+            lock.lock()
+            let start = next
+            next = nil
+            lock.unlock()
+            start?()
+        }
     }
 
     /// Um envio: os downloads dele (para parar) e a pasta dos arquivos baixados.
@@ -112,6 +132,7 @@ enum MediaPasteboard {
         private let lock = NSLock()
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
+        private var asleep = false
         private var byPerson = false
         private var keeping = true
         private var waiting: [UUID: () -> Void] = [:]
@@ -134,11 +155,23 @@ enum MediaPasteboard {
         var isCancelled: Bool { locked { byPerson } }
 
         func add(_ task: URLSessionDownloadTask, url: URL) {
-            let late: Bool = locked {
+            let late: (stop: Bool, keep: Bool) = locked {
                 downloads.append((task: task, url: url))
-                return stopped
+                return (stop: stopped || asleep, keep: keeping)
             }
-            if late { task.cancel() }
+            if late.stop { halt(task, url: url, keep: late.keep) }
+        }
+
+        /// Para um download. `keep`: o que já baixou fica no disco, para continuar depois.
+        private func halt(_ task: URLSessionDownloadTask, url: URL, keep: Bool, then done: (() -> Void)? = nil) {
+            guard keep else {
+                task.cancel()
+                return
+            }
+            task.cancel(byProducingResumeData: { part in
+                KeyconSmartVideo.keepPart(part, for: url)
+                done?()
+            })
         }
 
         /// `keep`: outro arquivo falhou, e o que já baixou destes fica para a próxima tentativa
@@ -156,13 +189,7 @@ enum MediaPasteboard {
                 waiting = [:]
                 return self.keeping
             }
-            for download in running {
-                if keeping {
-                    download.task.cancel(byProducingResumeData: { KeyconSmartVideo.keepPart($0, for: download.url) })
-                } else {
-                    download.task.cancel()
-                }
-            }
+            for download in running { halt(download.task, url: download.url, keep: keeping) }
             if keeping { KeyconSmartVideo.interruptAll() } else { KeyconSmartVideo.cancelAll() }
             waits.forEach { $0() }
         }
@@ -171,16 +198,14 @@ enum MediaPasteboard {
         /// volta mesmo se ele fechar o teclado nesse meio-tempo.
         private func pause() {
             let running: [(task: URLSessionDownloadTask, url: URL)] = locked {
+                asleep = true
                 defer { downloads = [] }
                 return downloads
             }
             let saved = DispatchGroup()
             for download in running {
                 saved.enter()
-                download.task.cancel(byProducingResumeData: { part in
-                    KeyconSmartVideo.keepPart(part, for: download.url)
-                    saved.leave()
-                })
+                halt(download.task, url: download.url, keep: true) { saved.leave() }
             }
             _ = saved.wait(timeout: .now() + 2)
         }
@@ -208,6 +233,7 @@ enum MediaPasteboard {
         func stayAwake() {
             let mine = DispatchSemaphore(value: 0)
             let busy: Bool = locked {
+                asleep = false
                 if hold != nil { return true }
                 hold = mine
                 return false
@@ -376,9 +402,15 @@ enum MediaPasteboard {
         let lock = NSLock()
         let group = DispatchGroup()
 
-        for (index, url) in parsed.enumerated() {
-            group.enter()
-            obtain(Item(index: index, url: url, original: original, job: job, meter: meter)) { result in
+        var next = 0
+        func startNext() {
+            lock.lock()
+            let index = next
+            next += 1
+            lock.unlock()
+            guard index < parsed.count else { return }
+            let turn = Turn(next: startNext)
+            obtain(Item(index: index, url: parsed[index], original: original, job: job, meter: meter, turn: turn)) { result in
                 var first = false
                 lock.lock()
                 switch result {
@@ -391,9 +423,12 @@ enum MediaPasteboard {
                 meter.done(index)
                 // Um falhou: o envio não vai sair, então os outros param
                 if first { job.stop(keep: !isFull(result)) }
+                turn.end()
                 group.leave()
             }
         }
+        parsed.forEach { _ in group.enter() }
+        for _ in 0..<min(maxDownloads, parsed.count) { startNext() }
 
         group.notify(queue: .main) { finish(job, entries.compactMap { $0 }, failure: failure, completion: completion) }
     }
@@ -515,16 +550,17 @@ enum MediaPasteboard {
      * frente), espera o teclado voltar e continua de onde parou, sem a pessoa tocar de novo.
      */
     private static func obtain(_ item: Item, tries: Int = 0, completion: @escaping (Result<Entry, Error>) -> Void) {
+        // O envio parou enquanto este esperava a vez
+        guard !item.job.isStopped else {
+            completion(.failure(Failure.cancelled))
+            return
+        }
         let done: (Result<Entry, Error>) -> Void = { result in
             guard case .failure(let error) = result, isPause(error), tries < maxTries, !item.job.isStopped else {
                 completion(result)
                 return
             }
             item.job.wait(min(8, pow(2, Double(tries)))) {
-                guard !item.job.isStopped else {
-                    completion(result)
-                    return
-                }
                 item.job.stayAwake()
                 obtain(item, tries: tries + 1, completion: completion)
             }
@@ -594,6 +630,7 @@ enum MediaPasteboard {
                 completion(.failure(Failure.download))
                 return
             }
+            item.turn.end()
             entry(from: kept, response: response, item, completion: completion)
         }
         let task: URLSessionDownloadTask
@@ -623,8 +660,8 @@ enum MediaPasteboard {
             }
             item.meter.downloaded(item.index, task.countOfBytesReceived, of: expected)
         }
-        item.job.add(task, url: item.url)
         task.resume()
+        item.job.add(task, url: item.url)
     }
 
     /// `started`: uma parte do arquivo já tinha chegado.

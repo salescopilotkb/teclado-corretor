@@ -260,6 +260,7 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
   memoria = sobra;
   check(!ready && KeyconVideoIsError(err, KeyconVideoErrorCancelled), err.localizedDescription);
   check([KeyconSmartVideo blockedErrorForURL:waited] == nil && sources() == 0, @"ficou como pesado demais, ou o vídeo baixado ficou no disco");
+  check([stateOf(waited) isEqual:@"missing"], @"o app baixaria de novo um envio cancelado");
 
   printf("Falta memória em 720p, mas ela volta: sai em 480p na mesma vez, e o app refaz melhor depois\n");
   NSURL *twice = [NSURL URLWithString:@"https://r2.teste/casos/duas-vezes.mp4?X=1"];
@@ -286,6 +287,7 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
   }, nil, &err, &t);
   check(!ready && KeyconVideoIsError(err, KeyconVideoErrorInterrupted), @"não parou na segunda tentativa");
   check([KeyconSmartVideo sideThatFailed:leftKey] == 720, @"esqueceu que em 720p faltou memória");
+  check([stateOf(left) isEqual:@"wanted"], @"o app não prepara o que ficou no meio");
 
   printf("Teclado já sem memória nenhuma: nem começa\n");
   NSURL *none = [NSURL URLWithString:@"https://r2.teste/casos/sem-memoria.mp4?X=1"];
