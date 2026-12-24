@@ -925,10 +925,13 @@ RCT_EXPORT_METHOD(states:(NSArray<NSString *> *)remoteUrls
     NSURL *remote = [NSURL URLWithString:url];
     NSString *key = remote ? [KeyconSmartVideo keyForURL:remote] : @"";
     NSDictionary *record = remote ? [KeyconSmartVideo recordForKey:key] : nil;
+    NSInteger failed = remote ? [KeyconSmartVideo sideThatFailed:key] : 0;
     NSString *state = record ? @"reduced" : @"missing";
     if (record && ![record[@"reduced"] boolValue]) state = @"ready";
     else if ([KeyconSmartVideo isRunning:key]) state = @"busy";
-    else if (remote && [KeyconSmartVideo sideThatFailed:key] > 0) state = @"wanted";
+    // Em 720p não deu, mas em 480p pode dar: só é um pedido se o vídeo baixado ainda espera
+    // (quem cancelou não quer mais, e o app não gasta os dados do celular com ele)
+    else if (failed > 0 && (failed <= 480 || [KeyconSmartVideo keptSourceForKey:key])) state = @"wanted";
     [states addObject:state];
   }
   resolve(states);
