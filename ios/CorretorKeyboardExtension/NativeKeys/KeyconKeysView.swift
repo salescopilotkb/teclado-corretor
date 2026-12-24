@@ -201,8 +201,6 @@ final class KeyconKeysView: UIView {
         var lastX: CGFloat
         var lastY: CGFloat
         var lastAt: CFTimeInterval = 0
-        var restX: CGFloat = 0
-        var restY: CGFloat = 0
         init(_ p: CGPoint) {
             startX = p.x
             startY = p.y
@@ -674,7 +672,7 @@ final class KeyconKeysView: UIView {
             }
             if let c = a.cursor, c.active {
                 setTrackpad(false)
-                emit(["t": "cursor", "phase": "end"], delegated: true)
+                endCursor()
             }
             if case .delete = a.key.action { stopDelete() }
         }
@@ -864,13 +862,17 @@ final class KeyconKeysView: UIView {
         c.lastX = p.x
         c.lastY = p.y
         c.lastAt = now
-        c.restX += mx * gain / cursorConfig.step
-        let chars = Int(c.restX.rounded(.towardZero))
-        c.restX -= CGFloat(chars)
-        c.restY += my * gain / cursorConfig.lineStep
-        let lines = Int(c.restY.rounded(.towardZero))
-        c.restY -= CGFloat(lines)
-        if chars != 0 || lines != 0 { vc.dragCursor(chars: chars, lines: lines) }
+        // O mesmo ganho nos dois sentidos: a diagonal do dedo é a diagonal do cursor
+        vc.dragCursor(dx: mx * gain, dy: my * gain)
+    }
+
+    /// Soltou o espaço: as letras voltam quando o cursor já está no lugar.
+    private func endCursor() {
+        let finish = { [weak self] in
+            self?.setTrackpad(false)
+            self?.emit(["t": "cursor", "phase": "end"], delegated: true)
+        }
+        if let vc = controller { vc.endCursorDrag(finish) } else { finish() }
     }
 
     private func touchUp(_ t: UITouch) {
@@ -880,8 +882,7 @@ final class KeyconKeysView: UIView {
         touchOrder.removeAll { $0 == id }
         hidePressed(a)
         if let c = a.cursor, c.active {
-            setTrackpad(false)
-            emit(["t": "cursor", "phase": "end"], delegated: true)
+            endCursor()
         }
         if case .delete = a.key.action { stopDelete() }
         finish(a, at: t.timestamp)
@@ -909,7 +910,7 @@ final class KeyconKeysView: UIView {
         for a in touchesMap.values {
             a.timer?.cancel()
             hidePressed(a)
-            if let c = a.cursor, c.active { emit(["t": "cursor", "phase": "end"], delegated: true) }
+            if let c = a.cursor, c.active { endCursor() }
         }
         touchesMap = [:]
         touchOrder = []

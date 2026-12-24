@@ -176,6 +176,7 @@ final class KeyboardViewController: UIInputViewController {
         MediaPasteboard.isOnScreen = true
         // Teclado novo (teste): as teclas esperam o JS reler o campo novo
         KeyconKeysView.current?.keyboardWillAppear()
+        forgetField()
         KeyboardBridge.emit("onKeyboardShow", body: [
             "targetPackage": NSNull(), // iOS não expõe o app hospedeiro
             "restarting": false
@@ -265,10 +266,12 @@ final class KeyboardViewController: UIInputViewController {
 
     func insert(_ text: String) {
         Self.lastOwnEdit = CACurrentMediaTime()
+        noteInsert(text)
         textDocumentProxy.insertText(text)
     }
     func deleteBackward() {
         Self.lastOwnEdit = CACurrentMediaTime()
+        field.deleteBackward()
         textDocumentProxy.deleteBackward()
     }
     func sendEnter() { insert("\n") }
@@ -350,25 +353,109 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: - Cursor levado pelo dedo (espaço segurado, teclas nativas)
 
-    /// O texto em volta do cursor, lido uma vez: o iPhone demora a mostrar o cursor novo, e
-    /// reler a cada passo fazia as contas com o lugar antigo.
-    private var drag = CursorDrag()
+    /// O texto do campo, guardado conforme a pessoa digita (ver FieldText).
+    private var field = FieldText()
+    private var drag: CursorDrag?
+    /// O dedo está levando o cursor (o JS só relê o campo no fim).
+    private(set) var isDraggingCursor = false
+    /// O que o dedo andou enquanto o texto ainda era lido.
+    private var pendingDrag = CGPoint.zero
+    private var onFieldRead: (() -> Void)?
+    private var onDragReady: (() -> Void)?
+    private var readSerial = 0
 
-    func beginCursorDrag() { drag = CursorDrag() }
+    private var contextBefore: String { textDocumentProxy.documentContextBeforeInput ?? "" }
+    private var contextAfter: String { textDocumentProxy.documentContextAfterInput ?? "" }
 
-    /// Anda `chars` para os lados e `lines` para cima/baixo, mantendo a coluna.
-    func dragCursor(chars: Int, lines: Int) {
-        let now = CACurrentMediaTime()
-        // Primeira vez, depois de uma parada ou na borda do que o iPhone mostrou: lê o campo
-        if drag.stale || now - drag.movedAt > 0.2 {
-            drag.load(before: textDocumentProxy.documentContextBeforeInput ?? "",
-                      after: textDocumentProxy.documentContextAfterInput ?? "",
-                      width: max(180, view.bounds.width - 160))
+    /// Antes de escrever: campo vazio (mensagem enviada, conversa nova) começa do zero.
+    private func noteInsert(_ text: String) {
+        if !textDocumentProxy.hasText { field.reset(whole: true) }
+        field.insert(text)
+    }
+
+    func beginCursorDrag() {
+        isDraggingCursor = true
+        pendingDrag = .zero
+        drag = nil
+        if !textDocumentProxy.hasText {
+            field.reset(whole: true)
+        } else if !field.locate(before: contextBefore, after: contextAfter) {
+            field.reset(before: contextBefore, after: contextAfter)
         }
-        let offset = drag.move(chars: chars, lines: lines)
+        let home = field.pos
+        readRest(steps: 60) { [weak self] added in
+            guard let self = self, self.isDraggingCursor else { return }
+            // Volta para onde a pessoa estava (o texto lido acima empurrou a posição)
+            self.sendCursor(to: home + added)
+            // Largura do texto na caixa de mensagem do WhatsApp (a tela menos os botões dos lados)
+            self.drag = CursorDrag(text: self.field.text.copy() as! NSString, pos: self.field.pos,
+                                   width: max(180, self.view.bounds.width - 150))
+            let d = self.pendingDrag
+            if d != .zero { self.dragCursor(dx: d.x, dy: d.y) }
+            if let done = self.onDragReady {
+                self.onDragReady = nil
+                self.endCursorDrag(done)
+            }
+        }
+    }
+
+    /// Soltou. Se o texto ainda está sendo lido, espera acabar e o cursor voltar para o lugar.
+    func endCursorDrag(_ done: @escaping () -> Void) {
+        guard isDraggingCursor, drag == nil else {
+            isDraggingCursor = false
+            drag = nil
+            return done()
+        }
+        onDragReady = done
+    }
+
+    /// Campo novo: o que estava guardado não vale mais.
+    private func forgetField() {
+        isDraggingCursor = false
+        drag = nil
+        onFieldRead = nil
+        onDragReady = nil
+        readSerial += 1
+        field.reset()
+    }
+
+    /// Lê o que o iPhone não mostrou, uma frase por vez (uns 10 ms cada). Digitado agora: nada a ler.
+    private func readRest(steps: Int, added: Int = 0, done: @escaping (Int) -> Void) {
+        guard steps > 0, !(field.topKnown && field.bottomKnown) else { return done(added) }
+        let up = !field.topKnown
+        let before = contextBefore, after = contextAfter
+        readSerial += 1
+        let serial = readSerial
+        let next: () -> Void = { [weak self] in
+            guard let self = self, self.readSerial == serial else { return }
+            self.readSerial += 1
+            self.onFieldRead = nil
+            let b = self.contextBefore, a = self.contextAfter
+            let length = self.field.text.length
+            self.field.extend(up: up, before: b, after: a, moved: b != before || a != after)
+            self.readRest(steps: steps - 1, added: added + (up ? self.field.text.length - length : 0), done: done)
+        }
+        onFieldRead = next
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: field.stepBeyond(up: up))
+        // O iPhone avisa quando andou (textDidChange); se não avisar, segue assim mesmo
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: next)
+    }
+
+    private func sendCursor(to p: Int) {
+        let offset = p - field.pos
         guard offset != 0 else { return }
-        drag.movedAt = now
+        field.moved(to: p)
         textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+    }
+
+    /// O dedo andou `dx`, `dy` pontos: o cursor vai para a letra mais perto do ponteiro.
+    func dragCursor(dx: CGFloat, dy: CGFloat) {
+        guard drag != nil else {
+            pendingDrag.x += dx
+            pendingDrag.y += dy
+            return
+        }
+        sendCursor(to: drag!.move(dx: dx, dy: dy))
     }
 
     func switchKeyboard() { advanceToNextInputMode() }
@@ -474,18 +561,27 @@ final class KeyboardViewController: UIInputViewController {
     /// Troca os `count` caracteres antes do cursor por `text` (sugestões).
     func replaceTextBeforeCursor(_ count: Int, _ text: String) {
         Self.lastOwnEdit = CACurrentMediaTime()
-        for _ in 0..<max(0, count) { textDocumentProxy.deleteBackward() }
+        for _ in 0..<max(0, count) {
+            field.deleteBackward()
+            textDocumentProxy.deleteBackward()
+        }
+        noteInsert(text)
         textDocumentProxy.insertText(text)
     }
 
     // O app mudou o texto ou o cursor: o JS confere o contexto da digitação
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
+        if isDraggingCursor {
+            onFieldRead?()
+            return
+        }
         fieldChanged()
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
         super.selectionDidChange(textInput)
+        if isDraggingCursor { return }
         fieldChanged()
     }
 
