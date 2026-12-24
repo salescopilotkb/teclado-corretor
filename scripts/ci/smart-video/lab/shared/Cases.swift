@@ -38,6 +38,7 @@ enum Lab {
 
     /// Só o que a Apple oferece, sem o código do KEYCON. O arquivo já está no App Group (run.sh)
     static func rawCopy(_ name: String, _ mode: String) -> String {
+        if mode.contains(":") { return audioCopy(name, mode) }
         let types = ["jpg": "public.jpeg", "m4a": "com.apple.m4a-audio", "mp4": "public.mpeg-4"]
         let url = file(name), type = types[url.pathExtension] ?? "public.data", board = UIPasteboard.general
         if mode == "data" {
@@ -53,9 +54,37 @@ enum Lab {
         return board.numberOfItems == 1 ? "ok" : "não copiou"
     }
 
+    /// Experimento: "itens:tipo,tipo" (setItems), "dados:..." (provedor, na ordem) ou "arquivo:..." (provedor por arquivo)
+    static func audioCopy(_ name: String, _ mode: String) -> String {
+        let how = mode.components(separatedBy: ":")[0], types = mode.components(separatedBy: ":")[1].components(separatedBy: ",")
+        let url = file(name), data = (try? Data(contentsOf: url)) ?? Data(), board = UIPasteboard.general
+        if how == "itens" {
+            var item: [String: Any] = [:]
+            for type in types { item[type] = data }
+            board.setItems([item], options: [.localOnly: true])
+        } else {
+            let provider = NSItemProvider()
+            for type in types {
+                if how == "dados" {
+                    provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { done in
+                        done(data, nil)
+                        return nil
+                    }
+                } else {
+                    provider.registerFileRepresentation(forTypeIdentifier: type, fileOptions: [], visibility: .all) { done in
+                        done(url, false, nil)
+                        return nil
+                    }
+                }
+            }
+            board.setItemProviders([provider], localOnly: true, expirationDate: nil)
+        }
+        return board.numberOfItems == 1 ? "ok \(board.types.joined(separator: ","))" : "não copiou"
+    }
+
     /// LAB_CASES=controle: quando o "Colar" falha, de quem é a culpa? Do nosso código, de copiar de
     /// dentro de um teclado, ou do próprio simulador?
-    static let cases = ProcessInfo.processInfo.environment["LAB_CASES"] == "controle" ? control : all
+    static let cases = ProcessInfo.processInfo.environment["LAB_CASES"] == "controle" ? Array(control.prefix(1)) : all
 
     private static let control: [LabCase] = {
         var list = [LabCase(id: "texto", action: "text", timeout: 90)]

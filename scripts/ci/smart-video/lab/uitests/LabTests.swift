@@ -74,11 +74,13 @@ final class LabTests: XCTestCase {
             return
         }
         photo("mensagens-0")
-        for (kind, file, mode) in [("foto", "foto.jpg", "auto"), ("video", "5.mp4", "data"), ("video-arquivo", "5.mp4", "file"), ("audio", "som.m4a", "auto")] {
+        let m4a = "com.apple.m4a-audio", mpeg4 = "public.mpeg-4-audio"
+        for (kind, file, mode) in [("1-m4a", "som.m4a", "itens:\(m4a)"), ("2-dois", "som.m4a", "itens:\(m4a),\(mpeg4)"), ("3-ordem", "som.m4a", "dados:\(m4a),\(mpeg4)"),
+                                   ("4-ordem-inversa", "som.m4a", "dados:\(mpeg4),\(m4a)"), ("5-arquivo", "som.m4a", "arquivo:\(m4a),\(mpeg4)"), ("6-keycon", "som.m4a", "auto")] {
             let id = "mensagens-\(kind)"
             field.tap()
             sleep(2)
-            let command: [String: Any] = ["id": id, "action": "copy", "files": [file], "limitMB": 2000, "mode": mode, "refuse": false]
+            let command: [String: Any] = ["id": id, "action": mode.contains(":") ? "raw" : "copy", "files": [file], "limitMB": 2000, "mode": mode, "refuse": false]
             try? JSONSerialization.data(withJSONObject: command).write(to: group.appendingPathComponent("lab-command.json"), options: .atomic)
             var message = "SEM RESPOSTA DO TECLADO"
             for _ in 0..<60 {
@@ -90,7 +92,7 @@ final class LabTests: XCTestCase {
                 sleep(1)
             }
             say("\(id)|copiado: \(message)")
-            guard message == "ok" else { photo(id); continue }
+            guard message.hasPrefix("ok") else { photo(id); continue }
             field.press(forDuration: 1.1)
             let item = chat.menuItems["Paste"].firstMatch
             guard item.waitForExistence(timeout: 5) else { say("\(id)|SEM O COLAR"); photo(id); continue }
