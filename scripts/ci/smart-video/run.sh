@@ -19,6 +19,7 @@ src() { echo "testsrc2=size=$1:rate=$2:duration=$3,noise=alls=${4:-30}:allf=t"; 
 tone() { echo "sine=frequency=440:duration=$1:sample_rate=48000"; }
 rate() { echo "-b:v $1 -minrate $1 -maxrate $1 -bufsize $1"; }
 FAST="-c:v libx264 -preset ultrafast -pix_fmt yuv420p"
+mkdir "$W/longos" "$W/o-longos" "$W/o-longos-teclado" "$W/o-giga"
 cd "$W/in"
 # Poucos quadros por segundo: o que pesa na conversão são os quadros, não os MB, e o Mac da CI não
 # tem placa de vídeo. Nomes com "serve" devem ir como estão; "quebrado" deve ser recusado; o resto, otimizado
@@ -50,6 +51,9 @@ ff -f lavfi -i "$(src 1080x1920 15 8 30)" -f lavfi -i "$(tone 8)" $FAST $(rate 3
 # resto do bitrate é enchimento: com ruído no lugar dele, nenhum codificador chegaria ao limite
 CHEIO="-x264-params nal-hrd=cbr:force-cfr=1"
 ( ff -f lavfi -i "$(src 854x480 10 20 12)" -f lavfi -i "$(tone 20)" $FAST $(rate 6M) $CHEIO -c:a aac "$W/a.mp4"
+  # 8 min em 5 MB: o mesmo aperto de uns 38 min em 24 MB. E 12 min, que não cabem nem na menor qualidade
+  ff -stream_loop 23 -i "$W/a.mp4" -c copy "$W/longos/17-extremo.mp4"
+  ff -stream_loop 35 -i "$W/a.mp4" -c copy "$W/longos/18-quebrado-longo.mp4"
   ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-3min.mp4 ) &
 ( ff -f lavfi -i "$(src 1920x1080 10 10 12)" -f lavfi -i "$(tone 10)" $FAST $(rate 146M) $CHEIO -c:a aac "$W/b.mp4"
   ff -stream_loop 5 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) &
@@ -75,17 +79,18 @@ part() { # nome, argumentos do teste
   fi
   wait $pid 2>/dev/null; echo $? > "$log.fim"
 }
-mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/o-sozinho" "$W/o-som" "$W/longo" "$W/giga" "$W/l64" "$W/o64"
+mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/o-sozinho" "$W/o-som" "$W/longo" "$W/giga"
 ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* 08* 09* 10* 13* 15* "$W/teclado/"; ln 06* "$W/longo/"; ln 07* "$W/giga/"
-ln 04* "$W/l64/04-serve-64.mp4"; ln 06* "$W/l64/"
-part 1-casos casos "$W/in/06-3min.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" &
+part 1-casos casos "$W/in/06-3min.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" "$W/in/03-som-pcm.mov" &
 part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
-# 3 min em 12 MB: o mesmo aperto de 6 min em 24 MB. No de 64 MB, um de 62 vai como está
+# 3 min em 12 MB: o mesmo aperto de 6 min em 24 MB
 part 3-app-12MB-3min videos "$W/longo" "$W/out" 12 app &
 part 4-app-24MB-1GB videos "$W/giga" "$W/out" 24 app &
 part 5-teclado-24MB videos "$W/teclado" "$W/o-teclado" 24 teclado &
 part 6-teclado-sozinho-24MB videos "$W/teclado" "$W/o-sozinho" 24 sozinho &
-part 7-app-64MB videos "$W/l64" "$W/o64" 64 app &
+part 7-app-5MB-longos videos "$W/longos" "$W/o-longos" 5 app &
+part 9-teclado-5MB-longos videos "$W/longos" "$W/o-longos-teclado" 5 teclado &
+part 0-teclado-24MB-1GB videos "$W/giga" "$W/o-giga" 24 teclado &
 part 8-teclado-5MB videos "$W/som" "$W/o-som" 5 teclado &
 wait
 FAIL=0

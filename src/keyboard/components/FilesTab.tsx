@@ -105,6 +105,10 @@ type Screen =
   | { name: 'move'; kind: 'file' | 'folder'; id: string }
   | { name: 'name'; kind: 'new-folder' | 'rename-folder' | 'rename-file'; id?: string };
 
+/** iPhone: do teclado não sai vídeo acima de 24 MB; o maior vai só na versão reduzida, por "Enviar vídeo". */
+const IOS_VIDEO_BYTES = 24 * 1024 * 1024;
+const tooBigAsFile = (file: SavedFile) => KeyboardBridge.isIosKeyboard && (!file.size || file.size > IOS_VIDEO_BYTES);
+
 export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, onExpandedChange, onCollapse, onChanged }: Props) {
   /** Pasta aberta (null = início). */
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -386,7 +390,7 @@ export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, 
           onSend={() => send(file)}
           onSendLink={() => onInsert(fileLink(file))}
           onSendAsFile={
-            onShareFiles && (file.type === 'image' || file.type === 'video')
+            onShareFiles && (file.type === 'image' || (file.type === 'video' && !tooBigAsFile(file)))
               ? () => onShareFiles([file.url], [file.title])
               : undefined
           }

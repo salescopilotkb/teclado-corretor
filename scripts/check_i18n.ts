@@ -56,6 +56,7 @@ const EXTRA_KEYS = [
   'Não foi possível preparar o vídeo. Tente de novo.',
   'Falta espaço no iPhone para preparar o vídeo.',
   'A preparação do vídeo foi interrompida. Tente de novo.',
+  'Este vídeo é longo demais para enviar pelo teclado. Escolha um mais curto.',
   'Envio cancelado.',
   'O microfone está bloqueado para o KEYCON. Libere em Ajustes › KEYCON › Microfone.',
   // Tradução do teclado: campo do painel e erros que chegam do Android

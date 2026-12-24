@@ -6,8 +6,9 @@
 //     troca a embalagem para MP4, sem recomprimir);
 //   • não serve: ganha uma SEGUNDA versão, MP4 H.264 + AAC, com a maior resolução
 //     (de 1080p a 360p) e o maior bitrate que cabem no limite para a duração dele;
-//   • o iPhone não deixa o teclado fazer essa versão: vai o original, por arquivo. A
-//     pessoa nunca precisa abrir o app para mandar um vídeo.
+//   • nunca vai nada acima do limite (decisão do dono, 24/12/2026: no máximo 24 MB, mesmo que o
+//     do Locker tenha 1 GB). Se o iPhone não deixou reduzir agora, o vídeo baixado fica guardado
+//     e o próximo toque tenta de novo. A pessoa nunca precisa abrir o app para mandar um vídeo.
 // O original (no aparelho e no Locker) nunca é alterado. A conversão: KeyconVideoEncoder.m.
 //
 // As versões prontas ficam no App Group (Library/Caches/smart-video): o app prepara antes
@@ -37,15 +38,15 @@ static NSString *const kLimitKey = @"smartVideo.limitMB";
 static NSString *const kModeKey = @"smartVideo.copyMode";
 
 static const long long kMB = 1024 * 1024;
-/// Limite de partida, até os testes em iPhone: o mesmo teto (25 MB) que o teclado já usava, com folga.
+/// O máximo que sai do teclado. O ajuste só diminui.
 static const NSInteger kDefaultLimitMB = 24;
 static const NSInteger kMinLimitMB = 5;
-static const NSInteger kMaxLimitMB = 2000;
+static const NSInteger kMaxLimitMB = kDefaultLimitMB;
 /// Espaço das versões prontas no iPhone (as menos usadas saem primeiro).
 static const long long kCacheBudget = 1024LL * 1024 * 1024;
 /// Espaço dos vídeos baixados que esperam outra tentativa (os mais antigos saem primeiro).
 static const long long kSourceBudget = 2LL * 1024 * 1024 * 1024;
-static const int kMaxAttempts = 3;
+static const int kMaxAttempts = 4;
 
 /// Uma forma de fazer a versão menor de um vídeo.
 typedef struct {
@@ -58,8 +59,9 @@ typedef struct {
   BOOL lean, service;
 } KSVWay;
 
-/// O app tem memória de sobra: só diminui se a resolução maior falhar.
-static const KSVWay kAppWays[] = {{"1080p", 1080}, {"720p", 720}, {"480p", 480}};
+/// O app tem memória de sobra: só diminui se a resolução maior falhar. A última é para um vídeo muito longo:
+/// a conversão enxuta, a do teclado, é a que respeita um bitrate tão baixo.
+static const KSVWay kAppWays[] = {{"1080p", 1080}, {"720p", 720}, {"480p", 480}, {"240p", 240, 0, YES}};
 /// O teclado tem pouca, e passar dela o fecha no meio da conversa: primeiro quem converte é o iPhone,
 /// fora dele; se não der, ele mesmo. A última é para quando o teclado fechou no meio da primeira, que
 /// não tem culpa. O que falhou fica anotado no disco pela ordem da tabela (`markOf:`).
@@ -817,7 +819,8 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 #pragma mark - Preparação
 
 /**
- * Converte de uma forma, conferindo o tamanho REAL e refazendo se passou do limite. nil = não deu.
+ * Converte de uma forma, conferindo o tamanho REAL e refazendo se passou do limite. nil = não deu, ou
+ * não coube: nunca devolve um vídeo acima do limite.
  */
 + (nullable NSURL *)shrink:(NSURL *)input
                     source:(NSDictionary *)source
@@ -847,7 +850,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
       if (!failure) result = [KeyconVideoEncoder analyze:output];
     }
     if (!failure && ![KeyconVideoEncoder isIntact:result source:source]) failure = KeyconVideoMakeError(KeyconVideoErrorFailed);
-    NSInteger side = MIN(plan.width, plan.height), below = side > 720 ? 720 : side > 480 ? 480 : 360;
+    NSInteger side = MIN(plan.width, plan.height), below = side > 720 ? 720 : side > 480 ? 480 : side > 360 ? 360 : 240;
     if (failure) {
       KeyconVideoRemove(output);
       *error = failure;
@@ -856,9 +859,6 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
         maxShort = below;
         continue;
       }
-      // Já tem uma, que só passou um pouco do limite: fica com ela. Se esta só foi interrompida, não: a
-      // próxima vez ainda pode caber
-      if (best && !run.stopError && !KeyconVideoIsError(failure, KeyconVideoErrorInterrupted)) break;
       KeyconVideoRemove(best);
       return nil;
     }
@@ -866,8 +866,9 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     best = output;
     *info = result;
     long long size = [result[@"size"] longLongValue];
-    // Coube, ou já está na menor qualidade aceitável (vídeo muito longo)
-    if (size <= limit || (way.service ? side <= 360 : plan.videoBps <= [KeyconVideoEncoder minVideoBps])) break;
+    if (size <= limit) return best;
+    // Não coube nem na menor qualidade desta forma
+    if (way.service ? side <= 360 : side <= 240 && plan.videoBps <= [KeyconVideoEncoder minVideoBps]) break;
     if (way.service) {
       maxShort = below;
       continue;
@@ -875,10 +876,12 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     // Pede menos, na proporção do que passou. Saiu muito mais do que o pedido = tem detalhe demais
     // para esta resolução (mar, folhas, chuva): numa menor, a mesma imagem cabe sem virar blocos
     double asked = (plan.videoBps + plan.audioBps) / 8 * MAX(1.0, [source[@"duration"] doubleValue]);
-    if (size > asked * 1.5 && side > 360) maxShort = below;
+    if ((size > asked * 1.5 || attempt > 1) && side > 240) maxShort = below;
     ceiling = plan.videoBps * 0.95 * (double)limit / (double)size;
   }
-  return best;
+  KeyconVideoRemove(best);
+  *error = KeyconVideoMakeError(KeyconVideoErrorFailed);
+  return nil;
 }
 
 /** A versão que cabe no limite, pela primeira forma que der certo. nil = nenhuma, ou o envio parou no meio. */
@@ -904,6 +907,13 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     else [left addIndex:i];
   }
   if (skipped.count) entry[@"skipped"] = [skipped componentsJoinedByString:@"; "];
+  // Um vídeo acima do limite não pode ir como está. Se não sobrou nenhuma forma, tenta de novo a que
+  // menos pesa para o teclado: o iPhone converte, fora dele, na resolução menor
+  BOOL oversize = [source[@"size"] longLongValue] > limit;
+  if (!left.count && oversize) {
+    tried = 0;
+    [left addIndex:count - 1];
+  }
   // Se não sobrou nenhuma, vai o original, que não pede espaço nenhum
   if (left.count && ![self hasSpaceFor:limit resuming:nil makeRoom:YES]) {
     *error = KeyconVideoMakeError(KeyconVideoErrorNoSpace);
@@ -1001,7 +1011,9 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     [failures addObject:stats];
   }
   // Gravar de novo renovaria as 24 h: um vídeo mandado todo dia nunca mais seria reduzido
-  if (lowMemory && tried < count) [self mark:key tried:count];
+  // Acima do limite não há original para mandar: o próximo toque tenta tudo de novo
+  if (lowMemory && oversize) [self mark:key tried:0];
+  else if (lowMemory && tried < count) [self mark:key tried:count];
   entry[@"failures"] = failures;
   *error = KeyconVideoMakeError(KeyconVideoErrorFailed);
   return nil;
@@ -1037,6 +1049,11 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   // Com um som que o iPhone não lê, só vai como está: a versão otimizada sairia muda
   BOOL converts = readable && ![source[@"hiddenAudio"] boolValue];
   if (!serves && !converts) *error = KeyconVideoMakeError(KeyconVideoErrorUnreadable);
+  // Longo demais para o limite: nem gasta bateria tentando
+  if (!serves && converts && ![KeyconVideoEncoder canFit:source target:limit]) {
+    converts = NO;
+    *error = KeyconVideoMakeError(KeyconVideoErrorTooLong);
+  }
   // Já serve: vai como está, sem perder qualidade
   if (serves) ready = [self storeAsIs:file key:key source:source consume:consume info:info];
   if (!ready && converts) {
@@ -1057,9 +1074,9 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     // O outro terminou primeiro e levou o arquivo baixado: não é defeito do vídeo
     else if (![[NSFileManager defaultManager] fileExistsAtPath:file.path]) *error = KeyconVideoMakeError(KeyconVideoErrorInterrupted);
   }
-  // O iPhone não deixou o teclado fazer a versão menor: vai o original, por arquivo. Só fica de fora o
-  // vídeo que o iPhone não toca, que nenhum app cola
-  BOOL original = !ready && lowMemory && readable && !run.stopError &&
+  // O iPhone não deixou o teclado converter um vídeo que já cabe no limite (só o formato não era o ideal):
+  // vai o original. Acima do limite, nunca. Também fica de fora o que o iPhone não toca, que nenhum app cola
+  BOOL original = !ready && lowMemory && readable && !run.stopError && [source[@"size"] longLongValue] <= limit &&
       (KeyconVideoIsError(*error, KeyconVideoErrorFailed) || KeyconVideoIsError(*error, KeyconVideoErrorUnreadable));
   if (original) {
     ready = file;
@@ -1132,8 +1149,10 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
         KeyconVideoRemove([self lastMomentFile]);
         KeyconVideoRemove([self awayFile]);
       }
-      // O vídeo baixado fica quando é ele que vai ser colado, ou para a próxima tentativa (interrompido)
-      BOOL needed = [ready isEqual:source] || KeyconVideoIsError(error, KeyconVideoErrorInterrupted);
+      // O vídeo baixado fica quando é ele que vai ser colado, ou para a próxima tentativa (interrompido, ou
+      // o teclado não conseguiu agora): baixar 1 GB de novo levaria minutos
+      BOOL needed = [ready isEqual:source] || KeyconVideoIsError(error, KeyconVideoErrorInterrupted) ||
+          (lowMemory && KeyconVideoIsError(error, KeyconVideoErrorFailed));
       if (consume && !needed) KeyconVideoRemove(source);
       [self finish:run key:key];
       completion(ready, ready ? info : nil, ready ? nil : error ?: KeyconVideoMakeError(KeyconVideoErrorFailed));

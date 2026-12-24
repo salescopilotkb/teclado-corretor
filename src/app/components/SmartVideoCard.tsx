@@ -16,7 +16,8 @@ import { Repo } from '../../storage/storage';
 import { Button, Card, CardText, CardTitle } from './ui';
 import { videoReportText } from './videoReport';
 
-const LIMITS_MB = [5, 10, 15, 20, 30, 50, 64, 100];
+/** O máximo é o padrão (24 MB), que entra na lista pelo código nativo. */
+const LIMITS_MB = [5, 10, 15, 20];
 
 export function SmartVideoCard() {
   const styles = useStyles();

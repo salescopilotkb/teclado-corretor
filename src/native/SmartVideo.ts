@@ -7,8 +7,8 @@
  *   - vídeo sendo enviado: prepara ENQUANTO ele sobe, com o arquivo que já está no iPhone
  *     (`prepareWhileUploading`, aqui);
  *   - vídeos que já estavam no Locker: aos poucos (videoWarmup.ts).
- * O que não estiver pronto, o próprio teclado reduz na hora do envio; se o iPhone não deixar, vai
- * o original. Em nenhum caso a pessoa precisa abrir o app.
+ * O que não estiver pronto, o próprio teclado reduz na hora do envio. Do teclado nunca sai
+ * um vídeo acima do limite, e em nenhum caso a pessoa precisa abrir o app.
  *
  * Android e web: sem o módulo, nada acontece.
  */
@@ -28,7 +28,7 @@ export interface SmartVideoConfig {
 interface PreparedVideo {
   size: number;
   optimized: boolean;
-  /** Longo demais: passou do limite mesmo na menor qualidade aceitável. */
+  /** Sempre false: o que não cabe no limite dá erro (E_VIDEO). */
   overLimit: boolean;
 }
 
@@ -61,7 +61,7 @@ export interface VideoReportEntry extends VideoReportWay {
   failures?: VideoReportWay[];
   /** As que nem tentou: já tinham falhado com este vídeo, ou fecham o teclado neste iPhone. */
   skipped?: string;
-  /** Nenhuma deu certo no teclado: foi o original. */
+  /** Nenhuma deu certo no teclado: foi o original (só quando ele já cabe no limite). */
   original?: boolean;
   limitMB?: number;
   /** Quanto levou; em served, quantos segundos depois da cópia. */

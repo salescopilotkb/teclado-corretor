@@ -20,7 +20,10 @@
 #import <unistd.h>
 
 static NSString *const kErrorDomain = @"KeyconVideo";
-static const double kMinVideoBps = 200000;
+static const double kMinVideoBps = 40000;
+/// Abaixo disto a imagem só se sustenta pequena e com menos quadros (vídeos de mais de uns 15 min em 24 MB)
+static const double kTinyVideoBps = 160000;
+static const double kMinAudioBps = 32000;
 
 #pragma mark - Erros e arquivos
 
@@ -30,6 +33,7 @@ static NSError *KSVMakeError(KeyconVideoError code, NSError *_Nullable cause) {
   if (code == KeyconVideoErrorNoSpace) message = @"Falta espaço no iPhone para preparar o vídeo.";
   if (code == KeyconVideoErrorInterrupted) message = @"A preparação do vídeo foi interrompida. Tente de novo.";
   if (code == KeyconVideoErrorCancelled) message = @"Envio cancelado.";
+  if (code == KeyconVideoErrorTooLong) message = @"Este vídeo é longo demais para enviar pelo teclado. Escolha um mais curto.";
   NSMutableDictionary *info = [@{NSLocalizedDescriptionKey : message} mutableCopy];
   if (cause) info[NSUnderlyingErrorKey] = cause;
   return [NSError errorWithDomain:kErrorDomain code:code userInfo:info];
@@ -325,20 +329,29 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
  * A maior resolução em que cada ponto da imagem ainda recebe bits bastantes (senão ela fica
  * em blocos) e o maior bitrate que cabe no tamanho para a duração. Nunca aumenta o vídeo.
  */
+/// 6% de folga: índice do MP4 e a variação do codificador
+static double KSVTotalBps(NSDictionary *info, long long target) {
+  return target * 8.0 * 0.94 / MAX(1.0, [info[@"duration"] doubleValue]);
+}
+
++ (BOOL)canFit:(NSDictionary *)info target:(long long)target {
+  return KSVTotalBps(info, target) >= kMinVideoBps + ([info[@"hasAudio"] boolValue] ? kMinAudioBps : 0);
+}
+
 + (KeyconVideoPlan)planFor:(NSDictionary *)info target:(long long)target ceiling:(double)ceiling maxShort:(double)maxShort {
-  double duration = MAX(1.0, [info[@"duration"] doubleValue]);
-  // 6% de folga: índice do MP4 e a variação do codificador
-  double total = target * 8.0 * 0.94 / duration;
-  double audio = ![info[@"hasAudio"] boolValue] ? 0 : total >= 1200000 ? 128000 : total >= 600000 ? 96000 : 64000;
+  double total = KSVTotalBps(info, target);
+  double audio = ![info[@"hasAudio"] boolValue] ? 0 : total >= 1200000 ? 128000 : total >= 600000 ? 96000 : total >= 280000 ? 64000 : kMinAudioBps;
   double video = MAX(MIN(total - audio, ceiling), kMinVideoBps);
   double sourceFps = [info[@"fps"] doubleValue];
   double fps = sourceFps >= 1 ? MIN(30.0, round(sourceFps)) : 30.0;
+  BOOL tiny = video < kTinyVideoBps;
+  if (tiny) fps = MIN(fps, 15.0);
 
   double width = MAX(2.0, [info[@"width"] doubleValue]);
   double height = MAX(2.0, [info[@"height"] doubleValue]);
   double shortSide = MIN(width, height);
   double ratio = MAX(width, height) / shortSide;
-  double chosen = MIN(MIN(360.0, maxShort), shortSide);
+  double chosen = MIN(MIN(tiny ? 240.0 : 360.0, maxShort), shortSide);
   const double tiers[] = {1080.0, 720.0, 480.0};
   for (int i = 0; i < 3; i++) {
     double side = MIN(tiers[i], shortSide);
@@ -473,6 +486,8 @@ static NSDictionary *KSVCommonColors(void) {
     CMFormatDescriptionRef format = (__bridge CMFormatDescriptionRef)audioTracks.firstObject.formatDescriptions.firstObject;
     const AudioStreamBasicDescription *stream = format ? CMAudioFormatDescriptionGetStreamBasicDescription(format) : NULL;
     if (audioTracks.count == 1 && stream && stream->mChannelsPerFrame == 1) channels = 1;
+    // Com tão poucos bits, um canal só soa melhor (e em dois o iPhone nem aceita)
+    if (plan.audioBps < 64000) channels = 1;
     audioOut = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:audioTracks
                                                                        audioSettings:@{
                                                                          AVFormatIDKey : @(kAudioFormatLinearPCM),
@@ -506,7 +521,8 @@ static NSDictionary *KSVCommonColors(void) {
                          AVVideoAverageBitRateKey : @((NSInteger)plan.videoBps),
                          AVVideoProfileLevelKey : AVVideoProfileLevelH264HighAutoLevel,
                          AVVideoExpectedSourceFrameRateKey : @((NSInteger)plan.fps),
-                         AVVideoMaxKeyFrameIntervalDurationKey : @2,
+                         // Num vídeo muito longo, uma imagem inteira a cada 2 s gastaria quase tudo o que ele tem
+                         AVVideoMaxKeyFrameIntervalDurationKey : plan.videoBps < kTinyVideoBps ? @10 : @2,
                        },
                      }];
   videoIn.expectsMediaDataInRealTime = NO;
@@ -619,8 +635,8 @@ static NSDictionary *KSVCommonColors(void) {
       : side > 360             ? AVAssetExportPreset960x540
                                : AVAssetExportPreset640x480;
   // O iPhone baixa a qualidade da imagem até ela caber no tamanho pedido. O som não entra na conta dele, e
-  // ele pode passar um pouco: desconta os dois. Num vídeo muito longo a imagem não prestaria: melhor passar
-  // do limite. E num curto não gasta mais do que o app da conversa vai mostrar (`planFor`)
+  // ele pode passar um pouco: desconta os dois. Se não couber, quem converte é o próprio teclado (ou o app).
+  // E num curto não gasta mais do que o app da conversa vai mostrar (`planFor`)
   double seconds = CMTimeGetSeconds(asset.duration);
   if (!isfinite(seconds)) seconds = 0;
   AVAssetTrack *sound = KSVAudioTracks(asset).firstObject;

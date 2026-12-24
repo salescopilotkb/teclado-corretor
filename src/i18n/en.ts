@@ -1904,6 +1904,7 @@ export const EN: Record<string, string> = {
   "O iPhone não conseguiu ler este vídeo.": "The iPhone couldn't read this video.",
   "Não foi possível preparar o vídeo. Tente de novo.": "Couldn't prepare the video. Try again.",
   "Falta espaço no iPhone para preparar o vídeo.": "There isn't enough space on the iPhone to prepare the video.",
+  "Este vídeo é longo demais para enviar pelo teclado. Escolha um mais curto.": "This video is too long to send from the keyboard. Choose a shorter one.",
   "Envio cancelado.": "Sending canceled.",
   "A preparação do vídeo foi interrompida. Tente de novo.": "Video preparation was interrupted. Try again.",
   "O vídeo não ficou pronto": "The video isn't ready",

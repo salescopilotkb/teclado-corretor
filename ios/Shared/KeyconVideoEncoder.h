@@ -12,6 +12,8 @@ typedef NS_ENUM(NSInteger, KeyconVideoError) {
   KeyconVideoErrorInterrupted,
   KeyconVideoErrorMemory,
   KeyconVideoErrorCancelled,
+  /// Nem na menor qualidade cabe no limite
+  KeyconVideoErrorTooLong,
 };
 
 /// Erro com a mensagem para a pessoa (em português; o JS traduz).
@@ -56,7 +58,11 @@ typedef NSError *_Nullable (^KeyconVideoFrame)(double fraction);
 /// O arquivo gerado está inteiro? (abre, tem imagem, tem o som e a duração do original)
 + (BOOL)isIntact:(NSDictionary *)result source:(NSDictionary *)source;
 
-/// Abaixo deste bitrate a imagem não presta: um vídeo longo demais fica maior que o limite.
+/// Dá para caber em `target` bytes, nem que seja na menor qualidade? Só não dá num vídeo longo demais
+/// (uns 40 minutos em 24 MB).
++ (BOOL)canFit:(NSDictionary *)info target:(long long)target;
+
+/// O menor bitrate da imagem.
 + (double)minVideoBps;
 
 /// Resolução e bitrate que cabem em `target` bytes. `ceiling`: o máximo para a imagem numa nova

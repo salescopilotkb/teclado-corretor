@@ -16,8 +16,8 @@ import os
  * nome .jpg). Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
  *
  * Vídeos (KeyconSmartVideo): o que já está pronto no App Group nem é baixado; o que
- * não serve ou passa do limite ganha uma versão menor, feita aqui mesmo. Se o iPhone
- * não deixar, vai o original, por arquivo. O app KEYCON nunca é aberto nem oferecido
+ * não serve ou passa do limite ganha uma versão menor, feita aqui mesmo. Nada acima do
+ * limite (24 MB) sai do teclado. O app KEYCON nunca é aberto nem oferecido
  * por causa de um vídeo.
  *
  * Tela apagada ou outro app na frente: o iPhone para o download e a conversão. O que já
@@ -872,7 +872,9 @@ enum MediaPasteboard {
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
         // Um áudio MPEG-4 pode contar também como vídeo para a Apple
-        if type.conforms(to: .movie), !type.conforms(to: .audio), !item.original {
+        // Mesmo no "como arquivo", um vídeo acima do limite ganha a versão menor: nada maior sai do teclado
+        if type.conforms(to: .movie), !type.conforms(to: .audio),
+           !item.original || Int64(size) > KeyconSmartVideo.pasteLimitBytes() {
             prepareVideo(named, item, completion: completion)
             return
         }
@@ -883,16 +885,15 @@ enum MediaPasteboard {
         completion(.success(.file(named, type: type.identifier, bytes: size)))
     }
 
-    /// Vídeo baixado: vai como está se já serve; senão, ganha a versão menor (ou volta o original, se
-    /// o iPhone não deixou nenhuma forma de reduzir dar certo).
+    /// Vídeo baixado: vai como está se já serve; senão, ganha a versão menor. Acima do limite
+    /// não vai nunca: se não deu para reduzir agora, a pessoa vê o motivo e toca de novo.
     private static func prepareVideo(_ file: URL, _ item: Item, completion: @escaping (Result<Entry, Error>) -> Void) {
         item.meter.optimizing(item.index, 0)
         KeyconSmartVideo.prepare(file: file, remote: item.url, consume: true, lowMemory: true,
                                  progress: { item.meter.optimizing(item.index, $0) }) { ready, _, error in
             if let ready = ready {
-                // Sem versão menor volta o original: acima do máximo ele não cola em lugar nenhum
                 let entry = videoEntry(ready, item.job)
-                completion(Int64(entry.bytes) <= maxFileBytes ? .success(entry) : .failure(Failure.tooBig))
+                completion(Int64(entry.bytes) <= KeyconSmartVideo.pasteLimitBytes() ? .success(entry) : .failure(Failure.tooBig))
             } else {
                 completion(.failure(error ?? Failure.unsupported))
             }
