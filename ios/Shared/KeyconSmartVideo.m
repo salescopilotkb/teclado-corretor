@@ -257,25 +257,35 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 }
 
 + (void)dropPart:(nullable NSData *)part {
-  NSDictionary *info = part ? [NSPropertyListSerialization propertyListWithData:part options:NSPropertyListImmutable format:nil error:nil] : nil;
-  if (![info isKindOfClass:[NSDictionary class]] || ![info[@"$objects"] isKindOfClass:[NSArray class]]) return;
-  for (NSString *name in info[@"$objects"]) {
-    if ([name isKindOfClass:[NSString class]] && [name hasPrefix:kPartPrefix]) {
-      KeyconVideoRemove([[self temp] URLByAppendingPathComponent:name.lastPathComponent]);
-    }
-  }
+  for (NSString *name in [self piecesOf:part]) KeyconVideoRemove([[self temp] URLByAppendingPathComponent:name]);
 }
 
-/** Num download em andamento o pedaço recebe dados o tempo todo: sem nenhum para continuar, o parado é sobra. */
++ (NSSet<NSString *> *)piecesOf:(nullable NSData *)part {
+  NSMutableSet<NSString *> *names = [NSMutableSet set];
+  NSDictionary *info = part ? [NSPropertyListSerialization propertyListWithData:part options:NSPropertyListImmutable format:nil error:nil] : nil;
+  if (![info isKindOfClass:[NSDictionary class]] || ![info[@"$objects"] isKindOfClass:[NSArray class]]) return names;
+  for (NSString *name in info[@"$objects"]) {
+    if ([name isKindOfClass:[NSString class]] && [name hasPrefix:kPartPrefix]) [names addObject:name.lastPathComponent];
+  }
+  return names;
+}
+
+/** Tira os pedaços que nenhum download espera. Num em andamento chegam dados o tempo todo: o parado é sobra. */
 + (void)dropLooseParts {
   NSFileManager *fm = [NSFileManager defaultManager];
-  NSURL *waiting = [[self temp] URLByAppendingPathComponent:@"smart-video-part"];
-  NSTimeInterval age = [fm contentsOfDirectoryAtPath:waiting.path error:nil].count ? 24 * 60 * 60 : 2 * 60;
+  NSURL *folder = [[self temp] URLByAppendingPathComponent:@"smart-video-part"];
+  NSMutableSet<NSString *> *waiting = [NSMutableSet set];
+  for (NSString *name in [fm contentsOfDirectoryAtPath:folder.path error:nil]) {
+    NSSet<NSString *> *pieces = [self piecesOf:[NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:name]]];
+    // Sem saber qual é o pedaço deste, não apaga nenhum
+    if (!pieces.count) return;
+    [waiting unionSet:pieces];
+  }
   for (NSString *name in [fm contentsOfDirectoryAtPath:[self temp].path error:nil]) {
-    if (![name hasPrefix:kPartPrefix]) continue;
+    if (![name hasPrefix:kPartPrefix] || [waiting containsObject:name]) continue;
     NSURL *file = [[self temp] URLByAppendingPathComponent:name];
     NSDate *date = [fm attributesOfItemAtPath:file.path error:nil].fileModificationDate;
-    if (date && -date.timeIntervalSinceNow > age) KeyconVideoRemove(file);
+    if (date && -date.timeIntervalSinceNow > 2 * 60) KeyconVideoRemove(file);
   }
 }
 
