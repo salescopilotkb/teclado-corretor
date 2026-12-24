@@ -15,6 +15,9 @@
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 #import <TargetConditionals.h>
+#import <fcntl.h>
+#import <libkern/OSByteOrder.h>
+#import <unistd.h>
 
 static NSString *const kErrorDomain = @"KeyconVideo";
 static const double kMinVideoBps = 200000;
@@ -122,6 +125,44 @@ static NSArray<AVAssetTrack *> *KSVAudioTracks(AVAsset *asset) {
   return common.count ? @[ common.firstObject ] : all;
 }
 
+/** Quantas faixas de som o arquivo diz ter (moov › trak › mdia › hdlr "soun"). Lê só os cabeçalhos. */
+static int KSVSoundBoxes(int file, off_t at, off_t end) {
+  int found = 0;
+  uint8_t head[16];
+  while (end - at >= 16 && pread(file, head, sizeof(head), at) == sizeof(head)) {
+    uint64_t size = OSReadBigInt32(head, 0);
+    off_t start = at + 8;
+    if (size == 1) {
+      size = OSReadBigInt64(head, 8);
+      start = at + 16;
+    } else if (size == 0) {
+      size = (uint64_t)(end - at);
+    }
+    if (size < (uint64_t)(start - at) || size > (uint64_t)(end - at)) break;
+    off_t next = at + (off_t)size;
+    if (!memcmp(head + 4, "moov", 4) || !memcmp(head + 4, "trak", 4) || !memcmp(head + 4, "mdia", 4)) {
+      found += KSVSoundBoxes(file, start, next);
+    } else if (!memcmp(head + 4, "hdlr", 4)) {
+      char kind[4];
+      if (pread(file, kind, sizeof(kind), start + 8) == sizeof(kind) && !memcmp(kind, "soun", 4)) found++;
+    }
+    at = next;
+  }
+  return found;
+}
+
+/**
+ * Tem um som que o iPhone não lê, como MP3 dentro do MP4? O AVFoundation finge que a faixa não
+ * existe, e a versão otimizada sairia muda sem ninguém saber.
+ */
+static BOOL KSVHasHiddenSound(NSURL *url) {
+  int file = open(url.fileSystemRepresentation, O_RDONLY);
+  if (file < 0) return NO;
+  int found = KSVSoundBoxes(file, 0, lseek(file, 0, SEEK_END));
+  close(file);
+  return found > 0;
+}
+
 /// Quadros por segundo: a gravação de tela varia, e a média ficaria baixa demais nos trechos com movimento.
 static double KSVFps(AVAssetTrack *track) {
   double shortest = CMTimeGetSeconds(track.minFrameDuration);
@@ -218,6 +259,8 @@ static dispatch_queue_t KSVPump(KSVJob *job, AVAssetWriter *writer, AVAssetWrite
   if (audio) {
     info[@"audioBitrate"] = @(audio.estimatedDataRate);
     info[@"audioCodec"] = KSVCodecOf(audio);
+  } else {
+    info[@"hiddenAudio"] = @(KSVHasHiddenSound(file));
   }
   return info;
 }

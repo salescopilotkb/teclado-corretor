@@ -295,9 +295,16 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   [self removeReady:key];
   // O M4V já conferido é um MP4 com outro nome: vai com o nome que mais apps colam
   NSString *ext = [file.pathExtension.lowercaseString isEqualToString:@"mov"] ? @"mov" : @"mp4";
-  NSURL *target = [self file:key ext:ext];
-  BOOL ok = move ? [fm moveItemAtURL:file toURL:target error:nil] : [fm copyItemAtURL:file toURL:target error:nil];
-  if (!ok) return nil;
+  NSURL *target = [self file:key ext:ext], *from = file;
+  if (!move) {
+    from = [self scratchFile];
+    if (![fm copyItemAtURL:file toURL:from error:nil]) return nil;
+  }
+  // rename troca o arquivo de uma vez: o app e o teclado podem guardar o mesmo vídeo no mesmo instante
+  if (rename(from.fileSystemRepresentation, target.fileSystemRepresentation) != 0 && ![fm moveItemAtURL:from toURL:target error:nil]) {
+    if (!move) KeyconVideoRemove(from);
+    return nil;
+  }
   [fm setAttributes:@{NSFileModificationDate : [NSDate date]} ofItemAtPath:target.path error:nil];
   NSDictionary *record = @{
     @"ext" : ext,
@@ -671,11 +678,13 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   NSDictionary *source = [KeyconVideoEncoder analyze:file];
   NSMutableDictionary *entry = [@{@"step" : lowMemory ? @"keyboard" : @"app", @"source" : source, @"limitMB" : @(limit / kMB)} mutableCopy];
   NSURL *ready = nil;
-  BOOL readable = [source[@"readable"] boolValue], serves = [KeyconVideoEncoder isReady:source limit:limit];
-  if (!readable) *error = KeyconVideoMakeError(KeyconVideoErrorUnreadable);
+  BOOL serves = [KeyconVideoEncoder isReady:source limit:limit];
+  // Com um som que o iPhone não lê, só vai como está: a versão otimizada sairia muda
+  BOOL converts = [source[@"readable"] boolValue] && ![source[@"hiddenAudio"] boolValue];
+  if (!serves && !converts) *error = KeyconVideoMakeError(KeyconVideoErrorUnreadable);
   // Já serve: vai como está, sem perder qualidade
   if (serves) ready = [self storeAsIs:file key:key source:source consume:consume info:info];
-  if (!ready && readable) {
+  if (!ready && converts) {
     NSURL *output = [self scratchFile];
     NSDictionary *made = [self optimize:file to:output source:source key:key lowMemory:lowMemory run:run progress:progress stats:entry error:error];
     if (made) {
@@ -712,7 +721,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 
 /** O vídeo que já serve. nil = o MOV não virou MP4 (ou não coube no aparelho). */
 + (nullable NSURL *)storeAsIs:(NSURL *)file key:(NSString *)key source:(NSDictionary *)source consume:(BOOL)consume info:(NSDictionary **)info {
-  if ([source[@"container"] isEqualToString:@"mov"]) {
+  if ([source[@"container"] isEqualToString:@"mov"] && ![source[@"hiddenAudio"] boolValue]) {
     NSURL *mp4 = [self scratchFile];
     if ([KeyconVideoEncoder repack:file to:mp4]) {
       NSDictionary *packed = [KeyconVideoEncoder analyze:mp4];

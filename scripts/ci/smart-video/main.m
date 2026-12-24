@@ -289,7 +289,6 @@ int main(int argc, const char **argv) {
         class_getInstanceMethod([NSFileManager class], @selector(containerURLForSecurityApplicationGroupIdentifier:)),
         class_getInstanceMethod([NSFileManager class], @selector(teste_container:)));
     method_setImplementation(class_getClassMethod([KeyconSmartVideo class], @selector(defaults)), (IMP)testeAjustes);
-    if (![NSTemporaryDirectory() hasPrefix:@(getenv("TMPDIR") ?: "")]) printf("AVISO: pasta temporária fora do TMPDIR: %s\n", NSTemporaryDirectory().UTF8String);
     NSURL *(^path)(int) = ^(int i) { return [NSURL fileURLWithPath:@(argv[i])]; };
     KeyconSmartVideo *module = [KeyconSmartVideo new];
     double limit = strcmp(argv[1], "videos") == 0 ? atof(argv[4]) : 24;
