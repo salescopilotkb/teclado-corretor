@@ -356,6 +356,7 @@ final class KeyboardViewController: UIInputViewController {
     /// O texto do campo, guardado conforme a pessoa digita (ver FieldText).
     private var field = FieldText()
     private var drag: CursorDrag?
+    private var lens: CursorLens?
     /// O dedo está levando o cursor (o JS só relê o campo no fim).
     private(set) var isDraggingCursor = false
     /// O que o dedo andou enquanto o texto ainda era lido.
@@ -387,9 +388,10 @@ final class KeyboardViewController: UIInputViewController {
             guard let self = self, self.isDraggingCursor else { return }
             // Volta para onde a pessoa estava (o texto lido acima empurrou a posição)
             self.sendCursor(to: home + added)
-            // Largura do texto na caixa de mensagem do WhatsApp (a tela menos os botões dos lados)
+            // Largura do texto na caixa do WhatsApp: a tela menos os botões e a figurinha
             self.drag = CursorDrag(text: self.field.text.copy() as! NSString, pos: self.field.pos,
-                                   width: max(180, self.view.bounds.width - 150))
+                                   width: max(180, self.view.bounds.width - 174))
+            self.openLens()
             let d = self.pendingDrag
             if d != .zero { self.dragCursor(dx: d.x, dy: d.y) }
             if let done = self.onDragReady {
@@ -404,15 +406,31 @@ final class KeyboardViewController: UIInputViewController {
         guard isDraggingCursor, drag == nil else {
             isDraggingCursor = false
             drag = nil
+            lens?.close()
+            lens = nil
             return done()
         }
         onDragReady = done
+    }
+
+    /// A mensagem no alto do teclado, no lugar da barra, com o cursor solto do teclado da Apple.
+    private func openLens() {
+        lens?.removeFromSuperview()
+        lens = nil
+        guard let drag = drag, let keys = KeyconKeysView.current, field.text.length > 0 else { return }
+        let top = keys.convert(keys.bounds, to: view).minY
+        let frame = CGRect(x: 6, y: 4, width: view.bounds.width - 12, height: max(top - 8, 92))
+        let lens = CursorLens(drag: drag, frame: frame, dark: keys.isDark)
+        view.addSubview(lens)
+        self.lens = lens
     }
 
     /// Campo novo: o que estava guardado não vale mais.
     private func forgetField() {
         isDraggingCursor = false
         drag = nil
+        lens?.removeFromSuperview()
+        lens = nil
         onFieldRead = nil
         onDragReady = nil
         readSerial += 1
@@ -426,19 +444,52 @@ final class KeyboardViewController: UIInputViewController {
         let before = contextBefore, after = contextAfter
         readSerial += 1
         let serial = readSerial
-        let next: () -> Void = { [weak self] in
-            guard let self = self, self.readSerial == serial else { return }
-            self.readSerial += 1
-            self.onFieldRead = nil
-            let b = self.contextBefore, a = self.contextAfter
-            let length = self.field.text.length
-            self.field.extend(up: up, before: b, after: a, moved: b != before || a != after)
-            self.readRest(steps: steps - 1, added: added + (up ? self.field.text.length - length : 0), done: done)
+        let started = CACurrentMediaTime()
+        var candidate: (before: String, after: String, since: CFTimeInterval)?
+
+        func finish(_ b: String, _ a: String, moved: Bool) {
+            readSerial += 1
+            onFieldRead = nil
+            let length = field.text.length
+            field.extend(up: up, before: b, after: a, moved: moved)
+            readRest(steps: steps - 1, added: added + (up ? field.text.length - length : 0), done: done)
         }
-        onFieldRead = next
+        func look() {
+            guard readSerial == serial else { return }
+            let now = CACurrentMediaTime()
+            let b = contextBefore, a = contextAfter
+            if b != before || a != after {
+                switch field.check(up: up, before: b, after: a) {
+                case .sure:
+                    return finish(b, a, moved: true)
+                case .maybe:
+                    // Sem letras para comparar: vale se continuar igual por um instante
+                    if let c = candidate, c.before == b, c.after == a {
+                        if now - c.since > 0.03 { return finish(b, a, moved: true) }
+                    } else {
+                        candidate = (b, a, now)
+                    }
+                case .wrong:
+                    candidate = nil
+                }
+            }
+            // Não andou: é a ponta do campo
+            if now - started > 0.1 { return finish(b, a, moved: false) }
+        }
+        func poll() {
+            look()
+            guard readSerial == serial else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in
+                guard self != nil else { return }
+                poll()
+            }
+        }
+        onFieldRead = look
         textDocumentProxy.adjustTextPosition(byCharacterOffset: field.stepBeyond(up: up))
-        // O iPhone avisa quando andou (textDidChange); se não avisar, segue assim mesmo
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: next)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in
+            guard self != nil else { return }
+            poll()
+        }
     }
 
     private func sendCursor(to p: Int) {
@@ -455,7 +506,11 @@ final class KeyboardViewController: UIInputViewController {
             pendingDrag.y += dy
             return
         }
-        sendCursor(to: drag!.move(dx: dx, dy: dy))
+        // Na lupa o ponteiro anda o mesmo tanto que o dedo
+        let zoom = lens?.zoom ?? 1
+        let target = drag!.move(dx: dx / zoom, dy: dy / zoom)
+        lens?.update(drag!)
+        sendCursor(to: target)
     }
 
     func switchKeyboard() { advanceToNextInputMode() }

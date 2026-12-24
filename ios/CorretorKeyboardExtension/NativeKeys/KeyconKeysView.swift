@@ -571,6 +571,13 @@ final class KeyconKeysView: UIView {
         CATransaction.commit()
     }
 
+    /// Tema escuro: as letras são claras.
+    var isDark: Bool {
+        var white: CGFloat = 0
+        style.text.getWhite(&white, alpha: nil)
+        return white > 0.5
+    }
+
     private func setTrackpad(_ on: Bool) {
         guard on != trackpad else { return }
         trackpad = on

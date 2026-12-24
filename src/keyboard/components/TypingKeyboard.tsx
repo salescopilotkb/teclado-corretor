@@ -1662,8 +1662,8 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         lineStep: CURSOR_LINE_STEP,
         slow: CURSOR_SLOW,
         fast: CURSOR_FAST,
-        // Ponteiro livre: quase 1 para 1 com o dedo, para parar na letra certa
-        maxGain: 2,
+        // Ponteiro livre: 1 para 1 com o dedo, como no teclado da Apple (só acelera no gesto rápido)
+        maxGain: 1.4,
         tickMs: CURSOR_TICK_MS,
       },
       snap: SNAP_PUNCTUATION,
