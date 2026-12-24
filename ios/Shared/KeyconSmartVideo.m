@@ -210,9 +210,12 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
  * O que dá para continuar de um download interrompido. Fica na pasta temporária, junto da
  * parte já baixada: só serve para o processo (app ou teclado) que começou o download.
  */
++ (NSURL *)partDir {
+  return [self folder:@"smart-video-part" under:[self temp] keepingFor:24 * 60 * 60];
+}
+
 + (NSURL *)partFile:(NSURL *)remote {
-  NSURL *dir = [self folder:@"smart-video-part" under:[self temp] keepingFor:24 * 60 * 60];
-  return [dir URLByAppendingPathComponent:[self keyForURL:remote]];
+  return [[self partDir] URLByAppendingPathComponent:[self keyForURL:remote]];
 }
 
 + (void)keepPart:(nullable NSData *)part forURL:(NSURL *)remote {
@@ -286,8 +289,20 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 
 /** Tira os pedaços que nenhum download espera. Num em andamento chegam dados o tempo todo: o parado é sobra. */
 + (void)dropLooseParts {
+  [self dropPartsIdleFor:2 * 60];
+}
+
++ (void)dropStrandedParts {
+  @synchronized(self) {
+    // Com outro download no app, não dá para saber qual é o dele: fica para a próxima limpeza
+    if (gDownload) return;
+  }
+  [self dropPartsIdleFor:0];
+}
+
++ (void)dropPartsIdleFor:(NSTimeInterval)seconds {
   NSFileManager *fm = [NSFileManager defaultManager];
-  NSURL *folder = [[self temp] URLByAppendingPathComponent:@"smart-video-part"];
+  NSURL *folder = [self partDir];
   NSMutableSet<NSString *> *waiting = [NSMutableSet set];
   for (NSString *name in [fm contentsOfDirectoryAtPath:folder.path error:nil]) {
     NSSet<NSString *> *pieces = [self piecesOf:[NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:name]]];
@@ -299,13 +314,16 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     if (![name hasPrefix:kPartPrefix] || [waiting containsObject:name]) continue;
     NSURL *file = [[self temp] URLByAppendingPathComponent:name];
     NSDate *date = [fm attributesOfItemAtPath:file.path error:nil].fileModificationDate;
-    if (date && -date.timeIntervalSinceNow > 2 * 60) KeyconVideoRemove(file);
+    if (date && -date.timeIntervalSinceNow >= seconds) KeyconVideoRemove(file);
   }
 }
 
-/** Cabe no iPhone, com folga? Com pouco espaço, os vídeos que esperam outra tentativa dão lugar. */
-+ (BOOL)hasSpaceFor:(long long)bytes {
-  if ([self isFree:bytes + 100 * kMB]) return YES;
+/**
+ * Cabe no iPhone, com folga? `had` = quanto disso um download interrompido já deixou no disco. Com
+ * pouco espaço, os vídeos que esperam outra tentativa (este também) dão lugar.
+ */
++ (BOOL)hasSpaceFor:(long long)bytes having:(long long)had {
+  if ([self isFree:bytes - had + 100 * kMB]) return YES;
   [self dropKeptSources];
   return [self isFree:bytes + 100 * kMB];
 }
@@ -320,6 +338,13 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 + (void)dropKeptSources {
   for (NSURL *file in [self oldestFirst:[self sourceDir]]) {
     if (![self isRunning:file.lastPathComponent.stringByDeletingPathExtension]) KeyconVideoRemove(file);
+  }
+  // Os que pararam pela metade. O que já continuou não está mais nesta pasta (ver takePartForURL)
+  NSURL *dir = [self partDir];
+  for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir.path error:nil]) {
+    NSURL *file = [dir URLByAppendingPathComponent:name];
+    [self dropPart:[NSData dataWithContentsOfURL:file]];
+    KeyconVideoRemove(file);
   }
 }
 
@@ -689,7 +714,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
                               stats:(NSMutableDictionary *)stats
                               error:(NSError **)error {
   long long limit = [self pasteLimitBytes];
-  if (![self hasSpaceFor:limit]) {
+  if (![self hasSpaceFor:limit having:0]) {
     *error = KeyconVideoMakeError(KeyconVideoErrorNoSpace);
     return nil;
   }
@@ -1105,11 +1130,8 @@ RCT_EXPORT_METHOD(prepareRemote:(NSString *)remoteUrl
     prepare(kept);
     return;
   }
-  // O pedaço que um download interrompido já deixou no disco não conta de novo
-  long long missing = MAX(0, (long long)size - [KeyconSmartVideo partBytesForURL:remote]);
-  if (![KeyconSmartVideo hasSpaceFor:missing + [KeyconSmartVideo pasteLimitBytes] + 400 * kMB]) {
-    // Num iPhone cheio, esse pedaço só atrapalha
-    [KeyconSmartVideo dropPart:[KeyconSmartVideo takePartForURL:remote]];
+  long long whole = (long long)size, had = MIN(whole, [KeyconSmartVideo partBytesForURL:remote]);
+  if (![KeyconSmartVideo hasSpaceFor:whole + [KeyconSmartVideo pasteLimitBytes] + 400 * kMB having:had]) {
     answer(nil, nil, KeyconVideoMakeError(KeyconVideoErrorNoSpace));
     return;
   }
@@ -1194,6 +1216,7 @@ RCT_EXPORT_METHOD(getProgress:(RCTPromiseResolveBlock)resolve
       if (full) {
         // O que já baixou só atrapalharia
         [self dropPart:fresh ?: part];
+        [self dropStrandedParts];
       } else if (error.code != NSURLErrorCancelled) {
         // Parado por nós (Cancelled): quem parou já guardou a parte dele, ou desistiu
         [self keepPart:fresh ?: part forURL:remote];
@@ -1242,7 +1265,7 @@ RCT_EXPORT_METHOD(clearCache:(RCTPromiseResolveBlock)resolve
   dispatch_async([KeyconSmartVideo workQueue], ^{
     KeyconVideoRemove([KeyconSmartVideo cacheDir]);
     KeyconVideoRemove([KeyconSmartVideo sourceDir]);
-    KeyconVideoRemove([[KeyconSmartVideo temp] URLByAppendingPathComponent:@"smart-video-part"]);
+    KeyconVideoRemove([KeyconSmartVideo partDir]);
     [KeyconSmartVideo dropLooseParts];
     resolve(@YES);
   });

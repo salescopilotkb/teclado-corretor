@@ -8,6 +8,7 @@
 #import <React/RCTBridgeModule.h>
 #import <UIKit/UIKit.h>
 #import "KeyconSmartVideo.h"
+#import "KeyconVideoEncoder.h"
 
 @interface KeyconShare : NSObject <RCTBridgeModule>
 @end
@@ -97,10 +98,12 @@ static NSURL *_Nullable KeyconReadyVideo(NSURL *url)
   return nil;
 }
 
-/// Baixa um arquivo para a pasta temporária, com a extensão certa (o WhatsApp olha o tipo). Espera terminar.
-static NSURL *_Nullable KeyconDownload(NSURL *url)
+/// Baixa um arquivo para a pasta temporária, com a extensão certa (o WhatsApp olha o tipo). Espera
+/// terminar. `full` = o iPhone ficou sem espaço no meio.
+static NSURL *_Nullable KeyconDownload(NSURL *url, BOOL *full)
 {
   __block NSURL *file = nil;
+  __block BOOL noSpace = NO;
   dispatch_semaphore_t done = dispatch_semaphore_create(0);
   [[NSURLSession.sharedSession downloadTaskWithURL:url
                                  completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
@@ -110,9 +113,11 @@ static NSURL *_Nullable KeyconDownload(NSURL *url)
       if ([NSFileManager.defaultManager moveItemAtURL:location toURL:target error:nil]) file = target;
       else KeyconShareFinished(@[ target.path ]);
     }
+    noSpace = KeyconVideoDiskIsFull(error);
     dispatch_semaphore_signal(done);
   }] resume];
   dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+  *full = noSpace;
   return file;
 }
 
@@ -140,11 +145,14 @@ RCT_EXPORT_METHOD(fetch:(NSArray<NSString *> *)urls
   // minuto sem resposta, e numa internet lenta os últimos falhavam
   NSOperationQueue *queue = [NSOperationQueue new];
   queue.maxConcurrentOperationCount = 4;
+  __block BOOL full = NO;
   for (NSUInteger i = 0; i < remote.count; i++) {
     [queue addOperationWithBlock:^{
-      NSURL *file = (original ? nil : KeyconReadyVideo(remote[i])) ?: KeyconDownload(remote[i]);
+      BOOL noSpace = NO;
+      NSURL *file = (original ? nil : KeyconReadyVideo(remote[i])) ?: KeyconDownload(remote[i], &noSpace);
       @synchronized(files) {
         if (file) files[i] = file;
+        if (noSpace) full = YES;
       }
     }];
   }
@@ -161,6 +169,11 @@ RCT_EXPORT_METHOD(fetch:(NSArray<NSString *> *)urls
     }
     KeyconShareFinished(paths);
     KeyconShareSweep();
+    if (full) {
+      [KeyconSmartVideo dropStrandedParts];
+      reject(@"E_SHARE", @"Falta espaço no iPhone para baixar o arquivo.", nil);
+      return;
+    }
     reject(@"E_SHARE", @"Não foi possível baixar o arquivo. Confira a internet.", nil);
   }];
 }
