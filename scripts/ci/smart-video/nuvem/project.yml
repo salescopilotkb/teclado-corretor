@@ -1,0 +1,86 @@
+# App de teste para um iPhone de verdade na nuvem (Firebase Test Lab). Ver compila.sh.
+name: Nuvem
+options:
+  deploymentTarget:
+    iOS: "15.5"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    # Como na loja: rápido e sem a biblioteca de testes solta, que a nuvem não consegue assinar
+    SWIFT_OPTIMIZATION_LEVEL: "-O"
+    GCC_OPTIMIZATION_LEVEL: s
+    ENABLE_DEBUG_DYLIB: NO
+    DEBUG_INFORMATION_FORMAT: dwarf
+    HEADER_SEARCH_PATHS:
+      - "$(SRCROOT)/../stubs"
+      - "$(SRCROOT)/../../../../ios/Shared"
+targets:
+  VideoLab:
+    type: application
+    platform: iOS
+    sources: [app, comum]
+    info:
+      path: build-info/VideoLab.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleDisplayName: Video Lab
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.labvideo.app
+    dependencies:
+      - target: VideoKeys
+  VideoKeys:
+    type: app-extension
+    platform: iOS
+    sources:
+      - teclado
+      - comum
+      - path: ../../../../ios/Shared/KeyconSmartVideo.m
+      - path: ../../../../ios/Shared/KeyconVideoEncoder.m
+      - path: ../../../../ios/CorretorKeyboardExtension/MediaPasteboard.swift
+    info:
+      path: build-info/VideoKeys.plist
+      properties:
+        CFBundleDisplayName: Video Keys
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).Teclado"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.labvideo.app.keys
+        SWIFT_OBJC_BRIDGING_HEADER: teclado/Bridging.h
+        APPLICATION_EXTENSION_API_ONLY: YES
+  VideoLabUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [robo, comum]
+    info:
+      path: build-info/VideoLabUITests.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.labvideo.app.uitests
+    dependencies:
+      - target: VideoLab
+schemes:
+  Nuvem:
+    build:
+      targets:
+        VideoLab: all
+        VideoLabUITests: [test]
+    test:
+      targets: [VideoLabUITests]

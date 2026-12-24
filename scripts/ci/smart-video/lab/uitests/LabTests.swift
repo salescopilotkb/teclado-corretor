@@ -79,7 +79,7 @@ final class LabTests: XCTestCase {
             let id = "mensagens-\(kind)"
             field.tap()
             sleep(2)
-            let command: [String: Any] = ["id": id, "action": "copy", "files": [file], "limitMB": 2000, "mode": mode, "refuse": false]
+            let command: [String: Any] = ["id": id, "action": "copy", "files": [file], "limitMB": 2000, "mode": mode]
             try? JSONSerialization.data(withJSONObject: command).write(to: group.appendingPathComponent("lab-command.json"), options: .atomic)
             var message = "SEM RESPOSTA DO TECLADO"
             for _ in 0..<60 {
