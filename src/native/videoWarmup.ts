@@ -67,8 +67,8 @@ export const dismissVideoPrep = (): void => publish(null);
 
 // ── O que já foi tentado (fica gravado: vale entre uma abertura e outra) ───
 
-/** O endereço sem a assinatura, que muda quando o link é renovado. */
-const videoKey = (url: string) => url.split('?')[0];
+/** O endereço sem a assinatura, que muda quando o link é renovado (a mesma regra do keyForURL nativo). */
+const videoKey = (url: string) => (/\?.*(X-Amz-|token=)/.test(url) ? url.split('?')[0] : url);
 
 function triedVideos(): Record<string, TriedVideo> {
   const recent = Object.entries(Repo.getTriedVideos()).filter(([, tried]) => Date.now() - tried.at < HISTORY_MS);

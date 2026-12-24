@@ -44,10 +44,12 @@ ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 2M -c
   -b:v 40M -x265-params "log-level=error:strict-cbr=1:vbv-maxrate=40000:vbv-bufsize=40000:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" \
   -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -tag:v hvc1 -c:a aac "$W/h.mov"
   ff -display_rotation 90 -i "$W/h.mov" -c copy -tag:v hvc1 05-em-pe-hdr.mov ) &
-# Os longos: um trecho repetido, sem gerar tudo de novo (3 min; 1 min e 1 GB)
-( ff -f lavfi -i "$(src 854x480 10 20 70)" -f lavfi -i "$(tone 20)" $FAST $(rate 6M) -c:a aac "$W/a.mp4"
+# Os longos: um trecho repetido, sem gerar tudo de novo (3 min; 1 min e 1 GB). A imagem é comum, e o
+# resto do bitrate é enchimento: com ruído no lugar dele, nenhum codificador chegaria ao limite
+CHEIO="-x264-params nal-hrd=cbr:force-cfr=1"
+( ff -f lavfi -i "$(src 854x480 10 20 12)" -f lavfi -i "$(tone 20)" $FAST $(rate 6M) $CHEIO -c:a aac "$W/a.mp4"
   ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-3min.mp4 ) &
-( ff -f lavfi -i "$(src 1920x1080 10 10 100)" -f lavfi -i "$(tone 10)" $FAST $(rate 146M) -c:a aac "$W/b.mp4"
+( ff -f lavfi -i "$(src 1920x1080 10 10 12)" -f lavfi -i "$(tone 10)" $FAST $(rate 146M) $CHEIO -c:a aac "$W/b.mp4"
   ff -stream_loop 5 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) &
 head -c 3000000 /dev/urandom > 08-quebrado.mp4
 wait

@@ -241,8 +241,14 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 
 #pragma mark - Cache das versões prontas
 
+/**
+ * O mesmo arquivo tem sempre a mesma chave. A assinatura do link (R2, Supabase) muda quando ele é
+ * renovado, e fica de fora; outro parâmetro pode dizer qual é o arquivo (Drive: "?id=").
+ */
 + (NSString *)keyForURL:(NSURL *)url {
-  NSString *base = [NSString stringWithFormat:@"%@%@", url.host.lowercaseString ?: @"", url.path ?: @""];
+  NSString *query = url.query ?: @"";
+  if ([query containsString:@"X-Amz-"] || [query containsString:@"token="]) query = @"";
+  NSString *base = [@[ url.host.lowercaseString ?: @"", url.path ?: @"", query.length ? @"?" : @"", query ] componentsJoinedByString:@""];
   NSData *data = [base dataUsingEncoding:NSUTF8StringEncoding];
   unsigned char hash[CC_SHA256_DIGEST_LENGTH];
   CC_SHA256(data.bytes, (CC_LONG)data.length, hash);
@@ -292,7 +298,8 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 /** Guarda a versão pronta. nil = não coube no aparelho. */
 + (nullable NSURL *)store:(NSURL *)file key:(NSString *)key info:(NSDictionary *)info move:(BOOL)move {
   NSFileManager *fm = [NSFileManager defaultManager];
-  [self removeReady:key];
+  // Sem o registro a versão não vale: ele sai antes, e só volta com o vídeo novo no lugar
+  KeyconVideoRemove([self file:key ext:@"json"]);
   // O M4V já conferido é um MP4 com outro nome: vai com o nome que mais apps colam
   NSString *ext = [file.pathExtension.lowercaseString isEqualToString:@"mov"] ? @"mov" : @"mp4";
   NSURL *target = [self file:key ext:ext], *from = file;
@@ -305,6 +312,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     if (!move) KeyconVideoRemove(from);
     return nil;
   }
+  KeyconVideoRemove([self file:key ext:[ext isEqualToString:@"mp4"] ? @"mov" : @"mp4"]);
   [fm setAttributes:@{NSFileModificationDate : [NSDate date]} ofItemAtPath:target.path error:nil];
   NSDictionary *record = @{
     @"ext" : ext,
@@ -427,14 +435,15 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 }
 
 /** Pede ao iPhone uns segundos a mais se a pessoa trocar de app no meio; quando acabam, para direito. */
-+ (void)keepAwake:(KeyconVideoRun *)run during:(dispatch_block_t)work {
++ (void)keepAwakeDuring:(dispatch_block_t)work {
 #if TARGET_OS_IPHONE
   dispatch_semaphore_t finished = dispatch_semaphore_create(0);
   __block BOOL held = NO;
   [[NSProcessInfo processInfo] performExpiringActivityWithReason:@"KEYCON: preparar o vídeo" usingBlock:^(BOOL expired) {
     // "expired" já na primeira chamada = o iPhone não deu o tempo a mais: segue sem ele
     if (expired) {
-      if (held) run.expired = YES;
+      // Todos: o próximo da fila começaria sem proteção, com o iPhone já parando tudo
+      if (held) [self interruptAll];
       return;
     }
     held = YES;
@@ -458,13 +467,16 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 #endif
 }
 
-/** A memória da tentativa anterior leva um instante para voltar: espera até 1 s. */
+/**
+ * A memória da tentativa anterior leva um instante para voltar: espera até 1 s. Se o envio parar
+ * nesse meio-tempo, segue: a tentativa seguinte para na hora, com o motivo certo.
+ */
 + (BOOL)waitForMemory:(long long)enough run:(KeyconVideoRun *)run {
-  for (int i = 0; i < 10 && !run.stopError; i++) {
-    if ([self freeMemory] >= enough) return YES;
+  for (int i = 0; i < 10; i++) {
+    if (run.stopError || [self freeMemory] >= enough) return YES;
     [NSThread sleepForTimeInterval:0.1];
   }
-  return [self freeMemory] >= enough;
+  return NO;
 }
 
 #pragma mark - Marca do teclado (<chave>.mark)
@@ -476,6 +488,13 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
 
 + (void)mark:(NSString *)key side:(NSInteger)side {
   [@(side).stringValue writeToURL:[self file:key ext:@"mark"] atomically:NO encoding:NSUTF8StringEncoding error:nil];
+}
+
+/// A tentativa parou direito: a marca dela sai. A de uma tentativa anterior (`failed`), em que o
+/// teclado fechou, volta: senão ele tentaria de novo a mesma resolução e fecharia outra vez.
++ (void)unmark:(NSString *)key before:(NSInteger)failed {
+  if (failed > 0) [self mark:key side:failed];
+  else KeyconVideoRemove([self file:key ext:@"mark"]);
 }
 
 /** A resolução em que a memória do teclado não deu, nas últimas 24 h (0 = nenhuma). */
@@ -555,10 +574,10 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     *error = KeyconVideoMakeError(KeyconVideoErrorNoSpace);
     return nil;
   }
-  NSInteger maxShort = 1080;
+  NSInteger maxShort = 1080, failed = 0;
   long long atStart = lowMemory ? [self freeMemory] : LLONG_MAX;
   if (lowMemory) {
-    NSInteger failed = [self sideThatFailed:key];
+    failed = [self sideThatFailed:key];
     if (atStart < kMemoryStop) [self mark:key side:(failed = 480)];
     if (failed > 0 && failed <= 480) {
       *error = KeyconVideoMakeError(KeyconVideoErrorMemory);
@@ -590,7 +609,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     return available < kMemoryStop ? KeyconVideoMakeError(KeyconVideoErrorMemory) : nil;
   };
 
-  double scale = 1;
+  double ceiling = DBL_MAX;
   NSDictionary *best = nil;
   for (int attempt = 1; attempt <= kMaxAttempts; attempt++) {
     if (lowMemory && attempt > 1 && ![self waitForMemory:MIN(kMemoryTight, atStart / 4 * 3) run:run]) {
@@ -600,7 +619,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
       *error = KeyconVideoMakeError(KeyconVideoErrorMemory);
       return nil;
     }
-    KeyconVideoPlan plan = [KeyconVideoEncoder planFor:source target:limit scale:scale maxShort:maxShort];
+    KeyconVideoPlan plan = [KeyconVideoEncoder planFor:source target:limit ceiling:ceiling maxShort:maxShort];
     NSInteger side = MIN(plan.width, plan.height);
     stats[@"attempts"] = @(attempt);
     reported = -1;
@@ -620,18 +639,19 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
       // Pesado demais nesta resolução: tenta uma menor antes de desistir
       if ((memory || KeyconVideoIsError(failure, KeyconVideoErrorFailed)) && side > 480 && attempt < kMaxAttempts) {
         maxShort = side > 720 ? 720 : 480;
+        best = nil;  // a versão anterior já saiu do disco
         continue;
       }
       // Sem memória nem na menor: fica a marca, e o app prepara este vídeo primeiro
       if (memory) [self mark:key side:480];
-      else if (lowMemory) KeyconVideoRemove([self file:key ext:@"mark"]);
+      else if (lowMemory) [self unmark:key before:failed];
       *error = failure;
       return nil;
     }
     NSDictionary *result = [KeyconVideoEncoder analyze:output];
     if (![KeyconVideoEncoder isIntact:result source:source]) {
       KeyconVideoRemove(output);
-      if (lowMemory) KeyconVideoRemove([self file:key ext:@"mark"]);
+      if (lowMemory) [self unmark:key before:failed];
       *error = KeyconVideoMakeError(KeyconVideoErrorFailed);
       return nil;
     }
@@ -639,14 +659,18 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     long long size = [result[@"size"] longLongValue];
     // Coube, ou já está na menor qualidade aceitável (vídeo muito longo)
     if (size <= limit || plan.videoBps <= [KeyconVideoEncoder minVideoBps]) break;
-    scale *= 0.95 * (double)limit / (double)size;
+    // Pede menos, na proporção do que passou. Saiu muito mais do que o pedido = tem detalhe demais
+    // para esta resolução (mar, folhas, chuva): numa menor, a mesma imagem cabe sem virar blocos
+    double asked = (plan.videoBps + plan.audioBps) / 8 * MAX(1.0, [source[@"duration"] doubleValue]);
+    if (size > asked * 1.5 && side > 480) maxShort = side > 720 ? 720 : 480;
+    ceiling = plan.videoBps * 0.95 * (double)limit / (double)size;
   }
   NSMutableDictionary *info = [best mutableCopy];
   info[@"optimized"] = @YES;
   info[@"limit"] = @(limit);
   info[@"overLimit"] = @([best[@"size"] longLongValue] > limit);
   // Com a pouca memória do teclado, saiu menor do que caberia no limite: o app refaz quando puder
-  KeyconVideoPlan full = [KeyconVideoEncoder planFor:source target:limit scale:1 maxShort:1080];
+  KeyconVideoPlan full = [KeyconVideoEncoder planFor:source target:limit ceiling:DBL_MAX maxShort:1080];
   NSInteger made = MIN([best[@"width"] integerValue], [best[@"height"] integerValue]);
   info[@"reduced"] = @(lowMemory && made < MIN(full.width, full.height));
   return info;
@@ -755,7 +779,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
       __block NSURL *ready = nil;
       __block NSDictionary *info = nil;
       __block NSError *error = nil;
-      [self keepAwake:run during:^{
+      [self keepAwakeDuring:^{
         // As variáveis __block não podem ir direto por referência: passam por estas
         NSDictionary *made = nil;
         NSError *why = nil;

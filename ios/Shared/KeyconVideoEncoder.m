@@ -290,12 +290,12 @@ static NSInteger KSVEven(double value) { return MAX(2, (NSInteger)lround(value /
  * A maior resolução em que cada ponto da imagem ainda recebe bits bastantes (senão ela fica
  * em blocos) e o maior bitrate que cabe no tamanho para a duração. Nunca aumenta o vídeo.
  */
-+ (KeyconVideoPlan)planFor:(NSDictionary *)info target:(long long)target scale:(double)scale maxShort:(double)maxShort {
++ (KeyconVideoPlan)planFor:(NSDictionary *)info target:(long long)target ceiling:(double)ceiling maxShort:(double)maxShort {
   double duration = MAX(1.0, [info[@"duration"] doubleValue]);
   // 6% de folga: índice do MP4 e a variação do codificador
-  double total = target * 8.0 * 0.94 * scale / duration;
+  double total = target * 8.0 * 0.94 / duration;
   double audio = ![info[@"hasAudio"] boolValue] ? 0 : total >= 1200000 ? 128000 : total >= 600000 ? 96000 : 64000;
-  double video = MAX(total - audio, kMinVideoBps);
+  double video = MAX(MIN(total - audio, ceiling), kMinVideoBps);
   double sourceFps = [info[@"fps"] doubleValue];
   double fps = sourceFps >= 1 ? MIN(30.0, round(sourceFps)) : 30.0;
 
