@@ -277,6 +277,19 @@ export const lightGlassColors: Palette = {
 };
 
 /**
+ * Teclado do iPhone com as teclas do iPhone: o fundo e as teclas têm as cores do teclado da
+ * Apple (medidas na tela), para a pessoa não sentir que trocou de teclado. O menu do KEYCON
+ * continua em cima, com o mesmo vidro e o coral.
+ */
+const iphoneDarkColors: Palette = {
+  ...darkGlassColors,
+  canvas: '#202020',
+  surface: 'rgba(255, 255, 255, 0.10)',
+  key: '#444444',
+};
+const iphoneLightColors: Palette = { ...lightGlassColors, canvas: '#E2E3E8', surface: 'rgba(255, 255, 255, 0.7)' };
+
+/**
  * Sombra leve do texto branco sobre coral (botões, tecla Enter, item
  * escolhido). O branco sozinho tem só 2,8:1 sobre o coral; a sombra grafite
  * dá o contorno que destaca as letras.
@@ -329,15 +342,19 @@ export function resolvePalette(
 export function ThemeProvider({
   preference,
   glass = false,
+  iphone = false,
   children,
 }: {
   preference: ThemePreference;
   /** Paleta de vidro (Liquid Glass): só no app. */
   glass?: boolean;
+  /** Teclado do iPhone: fundo e teclas nas cores do teclado da Apple. */
+  iphone?: boolean;
   children: React.ReactNode;
 }) {
   const systemScheme = useColorScheme();
-  const palette = resolvePalette(preference, systemScheme, glass);
+  const base = resolvePalette(preference, systemScheme, glass);
+  const palette = !iphone ? base : base.scheme === 'dark' ? iphoneDarkColors : iphoneLightColors;
   return React.createElement(ThemeContext.Provider, { value: palette }, children);
 }
 

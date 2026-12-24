@@ -1927,8 +1927,8 @@ export const EN: Record<string, string> = {
   "Pausar": "Pause",
   "Pausar o áudio": "Pause the audio",
   "Posição do áudio": "Audio position",
-  "Teclado novo (teste)": "New keyboard (test)",
-  "As letras desenhadas pelo próprio iPhone, para digitar mais rápido. O corretor e o layout são os mesmos. Desligado, volta o teclado clássico. Vale na próxima vez que o teclado abrir.": "Keys drawn by the iPhone itself, for faster typing. Autocorrect and layout stay the same. Off brings back the classic keyboard. Takes effect the next time the keyboard opens.",
+  "Teclas do iPhone": "iPhone keys",
+  "As teclas nos mesmos lugares e com a mesma resposta do teclado do iPhone. Desligado, volta o teclado clássico do KEYCON. Vale na próxima vez que o teclado abrir.": "Keys in the same places and with the same response as the iPhone keyboard. When off, the classic KEYCON keyboard comes back. Takes effect the next time the keyboard opens.",
   "Medido no teclado novo (teste).": "Measured on the new keyboard (test).",
   "Medido no teclado clássico.": "Measured on the classic keyboard.",
 };

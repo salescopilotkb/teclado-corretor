@@ -288,8 +288,8 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
         {Platform.OS === 'ios' ? (
           <SwitchRow
             testID="kbset-nativekeys"
-            title={t('Teclado novo (teste)')}
-            text={t('As letras desenhadas pelo próprio iPhone, para digitar mais rápido. O corretor e o layout são os mesmos. Desligado, volta o teclado clássico. Vale na próxima vez que o teclado abrir.')}
+            title={t('Teclas do iPhone')}
+            text={t('As teclas nos mesmos lugares e com a mesma resposta do teclado do iPhone. Desligado, volta o teclado clássico do KEYCON. Vale na próxima vez que o teclado abrir.')}
             value={nativeKeys}
             onChange={setNativeKeys}
           />

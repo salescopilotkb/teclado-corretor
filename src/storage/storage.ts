@@ -76,7 +76,7 @@ const KEYS = {
   keyboardSeenAt: 'keyboard.seenAt',
   /** Memória e resposta das teclas medidas pelo teclado do iPhone (src/keyboard/utils/keyboardPerf.ts). */
   keyboardPerf: 'keyboard.perf',
-  /** iPhone, TESTE: "Teclado novo" (teclas em UIKit). Do aparelho, desligado por padrão. */
+  /** iPhone: "Teclado novo" (teclas em UIKit). Do aparelho, ligado por padrão. */
   nativeKeysTest: 'keyboard.nativeKeysTest',
   /** iPhone: a pessoa marcou "Não avisar novamente" no cartão de colar a foto/arquivo. */
   pasteHintOff: 'keyboard.pasteHintOff',
@@ -335,8 +335,8 @@ export const Repo = {
   /** O que o teclado do iPhone mediu (null = ainda não mediu, ou Android). */
   getKeyboardPerf: (): KeyboardPerf | null => getJSON<KeyboardPerf | null>(KEYS.keyboardPerf, null),
   setKeyboardPerf: (p: KeyboardPerf) => setJSON(KEYS.keyboardPerf, p),
-  /** iPhone, TESTE: o "Teclado novo" (teclas em UIKit) está ligado neste aparelho? */
-  getNativeKeysTest: () => storage.getBoolean(KEYS.nativeKeysTest) === true,
+  /** iPhone: o "Teclado novo" (teclas em UIKit) está ligado neste aparelho? Só desliga quem pediu. */
+  getNativeKeysTest: () => storage.getBoolean(KEYS.nativeKeysTest) !== false,
   setNativeKeysTest: (on: boolean) => storage.set(KEYS.nativeKeysTest, on),
   getKeyboardSeenAt: (): number => storage.getNumber(KEYS.keyboardSeenAt) ?? 0,
 

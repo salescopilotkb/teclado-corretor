@@ -128,8 +128,8 @@ final class KeyboardViewController: UIInputViewController {
         // (as cores do canvas do tema escuro e do claro, ver src/keyboard/theme.ts)
         view.backgroundColor = UIColor { traits in
             traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0x14 / 255, green: 0x16 / 255, blue: 0x1D / 255, alpha: 1)
-                : UIColor(red: 0xEE / 255, green: 0xF0 / 255, blue: 0xF4 / 255, alpha: 1)
+                ? UIColor(red: 0x20 / 255, green: 0x20 / 255, blue: 0x20 / 255, alpha: 1)
+                : UIColor(red: 0xE2 / 255, green: 0xE3 / 255, blue: 0xE8 / 255, alpha: 1)
         }
         rootView.backgroundColor = .clear
         rootView.translatesAutoresizingMaskIntoConstraints = false
@@ -347,6 +347,30 @@ final class KeyboardViewController: UIInputViewController {
         }
         if offset != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: offset) }
     }
+
+    // MARK: - Cursor levado pelo dedo (espaço segurado, teclas nativas)
+
+    /// O texto em volta do cursor, lido uma vez: o iPhone demora a mostrar o cursor novo, e
+    /// reler a cada passo fazia as contas com o lugar antigo.
+    private var drag = CursorDrag()
+
+    func beginCursorDrag() { drag = CursorDrag() }
+
+    /// Anda `chars` para os lados e `lines` para cima/baixo, mantendo a coluna.
+    func dragCursor(chars: Int, lines: Int) {
+        let now = CACurrentMediaTime()
+        // Primeira vez, depois de uma parada ou na borda do que o iPhone mostrou: lê o campo
+        if drag.stale || now - drag.movedAt > 0.2 {
+            drag.load(before: textDocumentProxy.documentContextBeforeInput ?? "",
+                      after: textDocumentProxy.documentContextAfterInput ?? "",
+                      width: max(180, view.bounds.width - 160))
+        }
+        let offset = drag.move(chars: chars, lines: lines)
+        guard offset != 0 else { return }
+        drag.movedAt = now
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+    }
+
     func switchKeyboard() { advanceToNextInputMode() }
 
     /// Expande o teclado para quase a tela toda (ou volta ao normal).
@@ -385,13 +409,12 @@ final class KeyboardViewController: UIInputViewController {
         haptic.impactOccurred()
     }
 
-    /// Modo cursor ligado (espaço arrastado): o toque duplo de "pronto" do iPhone,
-    /// diferente da vibração das teclas e do segurar.
-    private lazy var cursorHaptic = UINotificationFeedbackGenerator()
+    /// Espaço segurado: uma batida só, firme, como a do teclado da Apple ao virar trackpad
+    /// (independe da vibração das teclas, que é uma configuração à parte).
+    private lazy var cursorHaptic = UIImpactFeedbackGenerator(style: .medium)
+    func prepareCursorHaptic() { cursorHaptic.prepare() }
     func hapticCursorMode() {
-        // Igual ao teclado da Apple: um toque firme ao virar trackpad (independe da
-        // vibração das teclas, que é uma configuração à parte)
-        cursorHaptic.notificationOccurred(.success)
+        cursorHaptic.impactOccurred(intensity: 1)
         tickHaptic.prepare()
     }
 

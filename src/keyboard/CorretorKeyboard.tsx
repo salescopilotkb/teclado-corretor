@@ -10,7 +10,7 @@ import { Animated, Dimensions, Platform, Pressable, Text, View } from 'react-nat
 import { canTranslate } from '../native/Translator';
 import { VoiceTyping } from '../native/VoiceTyping';
 import { isCopied, KeyboardBridge } from '../native/KeyboardBridge';
-import { applyKeyboardSettings } from './keyboardSettings';
+import { applyKeyboardSettings, nativeKeysOn } from './keyboardSettings';
 import { isLiteMode, refreshLiteMode, runWhenIdle } from './utils/idle';
 import { measureMemory } from './utils/keyboardPerf';
 import { useLiteMode } from './hooks/useLiteMode';
@@ -963,7 +963,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       }}>
       {/* Liquid Glass discreto: aurora suave atrás do menu, dos cards e das teclas */}
       {/* Celular fraco ou em economia de bateria: fundo liso (a aurora é desenho a mais) */}
-      {!lite && <Aurora intensity={0.55} />}
+      {/* Com as teclas do iPhone, o fundo é liso como o da Apple */}
+      {!lite && !iphoneLook() && <Aurora intensity={0.55} />}
       {/* Menu no topo, em todas as abas; a setinha antes do logotipo recolhe as abas */}
       {menu}
 
@@ -1210,11 +1211,14 @@ function SwitchConfirm({ onCancel, onConfirm }: { onCancel: () => void; onConfir
   );
 }
 
+/** iPhone com as teclas do iPhone ligadas (Configurações do teclado). */
+const iphoneLook = () => Platform.OS === 'ios' && nativeKeysOn();
+
 function KeyboardRoot() {
   const { data, loggedIn, setTheme, reload } = useKeyboardData();
   return (
     // Paleta de vidro (Liquid Glass), como no app; as teclas continuam sólidas
-    <ThemeProvider preference={data.theme} glass>
+    <ThemeProvider preference={data.theme} glass iphone={iphoneLook()}>
       <CorretorKeyboardContent data={data} loggedIn={loggedIn} onThemeChange={setTheme} onDataChanged={reload} />
     </ThemeProvider>
   );

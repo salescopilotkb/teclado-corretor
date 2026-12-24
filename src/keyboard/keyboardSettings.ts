@@ -81,9 +81,9 @@ export function tapFeedbackConfig(): { level: number; sound: boolean } {
 }
 
 /**
- * iPhone, TESTE: "Teclado novo" — as letras desenhadas e tocadas pelo próprio iPhone (UIKit,
- * ios/CorretorKeyboardExtension/NativeKeys), com o mesmo corretor e o mesmo layout. Fica no
- * aparelho (não vai para a nuvem nem sai ao trocar de conta); desligado por padrão.
+ * iPhone: "Teclado novo" — as letras desenhadas e tocadas pelo próprio iPhone (UIKit,
+ * ios/CorretorKeyboardExtension/NativeKeys), com o mesmo corretor e as teclas nos lugares do teclado do iPhone. Fica no
+ * aparelho (não vai para a nuvem nem sai ao trocar de conta); ligado por padrão.
  */
 export const nativeKeysOn = () => Repo.getNativeKeysTest();
 export const setNativeKeys = (on: boolean) => Repo.setNativeKeysTest(on);

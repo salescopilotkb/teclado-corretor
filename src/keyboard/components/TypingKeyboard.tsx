@@ -22,7 +22,7 @@ import { refreshSystemLexicon } from '../utils/systemLexiconSync';
 import { shortcutFor } from '../typing/systemLexicon';
 import type { IconName } from './Icon';
 import { Icon, iconShapes } from './Icon';
-import { KeyFace, keyFaceColors, pressedColor } from './KeyFace';
+import { KeyFace, iphoneKeyColors, pressedColor } from './KeyFace';
 import { NativeKeys, nativeKeysAvailable } from './NativeKeys';
 import type { NativeKeysConfig } from './NativeKeys';
 import { LANGUAGES, getTypingLanguage, t, onTypingLanguageChange } from '../../i18n';
@@ -182,6 +182,8 @@ const REMEASURE_MS = 1500;
 const BAR_DELAY_BURST_MS = 40;
 /** Pausa antes da busca ampla (erros de várias letras): é a conta mais pesada. */
 const FULL_SUGGEST_DELAY_MS = 140;
+/** Nas teclas nativas a letra não espera o JS: a busca ampla vem logo, para a correção estar pronta no espaço. */
+const FULL_SUGGEST_DELAY_NATIVE_MS = 45;
 /** Modo cursor: no máximo um "tique" de vibração a cada tanto (deslizar rápido não inunda a ponte). */
 const CURSOR_TICK_MS = 25;
 /** Um pedido de mover o cursor que não respondeu em tanto tempo não segura os próximos. */
@@ -257,6 +259,50 @@ function buildRows(mode: Mode, shift: ShiftState, typingLang: Lang): KeyDef[][] 
       { id: 'space', label: SPACE_LABEL[typingLang] ?? LANGUAGES.find(l => l.id === typingLang)?.label ?? '', kind: 'space', flex: 4, action: { t: 'space' } },
       { id: 'dot', label: '.', kind: 'char', flex: 1, action: { t: 'char', v: '.' } },
       { id: 'enter', label: '↵', icon: 'enter', kind: 'enter', flex: 1.5, action: { t: 'enter' } },
+    ],
+  ];
+}
+
+/** Números e símbolos na ordem do teclado do iPhone (a mão já sabe onde está cada um). */
+const IPHONE_ROWS: Record<'numeric' | 'symbols', [string[], string[]]> = {
+  numeric: [
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+    ['-', '/', ':', ';', '(', ')', '$', '&', '@', '"'],
+  ],
+  symbols: [
+    ['[', ']', '{', '}', '#', '%', '^', '*', '+', '='],
+    ['_', '\\', '|', '~', '<', '>', '€', '£', '¥', '•'],
+  ],
+};
+const IPHONE_PUNCTUATION = ['.', ',', '?', '!', "'"];
+
+/**
+ * As fileiras das teclas nativas: as mesmas teclas nos mesmos lugares do teclado do iPhone
+ * (123, emoji, barra de espaço larga e retorno; ponto e vírgula nos números).
+ */
+function buildIphoneRows(mode: Mode, typingLang: Lang): KeyDef[][] {
+  const char = (c: string, flex = 1): KeyDef => ({ id: `c:${c}`, label: c, kind: 'char', flex, action: { t: 'char', v: c } });
+  const [, , classicThird] = buildRows(mode, 'off', typingLang);
+  const remove = classicThird[classicThird.length - 1];
+  const top =
+    mode === 'alpha'
+      ? buildRows(mode, 'off', typingLang).slice(0, 3)
+      : [
+          IPHONE_ROWS[mode][0].map(c => char(c)),
+          IPHONE_ROWS[mode][1].map(c => char(c)),
+          [
+            { ...classicThird[0], label: mode === 'numeric' ? '#+=' : '123' },
+            ...IPHONE_PUNCTUATION.map(c => char(c, 1.4)),
+            remove,
+          ],
+        ];
+  return [
+    ...top,
+    [
+      { id: 'mode-main', label: mode === 'alpha' ? '123' : 'ABC', kind: 'func', flex: 1.25, action: { t: 'mode', to: mode === 'alpha' ? 'numeric' : 'alpha' } },
+      { id: 'emoji', label: '😊', icon: 'emoji', kind: 'func', flex: 1.25, action: { t: 'emoji' } },
+      { id: 'space', label: '', kind: 'space', flex: 5, action: { t: 'space' } },
+      { id: 'enter', label: '↵', icon: 'enter', kind: 'func', flex: 2.5, action: { t: 'enter' } },
     ],
   ];
 }
@@ -609,7 +655,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         if (context.currentWord() + context.wordTail() !== word) return;
         show(suggest(word, 3, prev, false, contextWords, recent));
         sendPlan();
-      }, FULL_SUGGEST_DELAY_MS);
+      }, nativeKeys ? FULL_SUGGEST_DELAY_NATIVE_MS : FULL_SUGGEST_DELAY_MS);
     } else sendPlan();
   };
 
@@ -1567,13 +1613,13 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
     return () => cancelIdle('nativeLexicon');
   }, [nativeKeys, typingLang]);
 
-  /** O desenho das teclas nativas: as mesmas fileiras, cores, fontes e ícones do clássico. */
+  /** O desenho das teclas nativas: fileiras e letra do iPhone, com as cores e os ícones do KEYCON. */
   const colors = useColors();
   const nativeConfig = useMemo((): NativeKeysConfig | null => {
     if (!nativeKeys) return null;
-    const { faces, pressed } = keyFaceColors(colors.scheme === 'dark');
+    const { faces, pressed } = iphoneKeyColors(colors.scheme === 'dark');
     const layer = (m: Mode) =>
-      buildRows(m, 'off', typingLang).map(row =>
+      buildIphoneRows(m, typingLang).map(row =>
         row.map(k => ({ id: k.id, label: k.label, icon: k.icon, kind: k.kind, flex: k.flex, action: k.action, letter: k.letter })),
       );
     return {
@@ -1584,17 +1630,18 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       style: {
         faces,
         pressed,
-        text: colors.text,
+        text: colors.scheme === 'dark' ? '#FFFFFF' : '#000000',
         textSecondary: colors.textSecondary,
         onPrimary: colors.onPrimary,
         primary: colors.primary,
-        popup: colors.key,
-        keyRadius: radius.key + 2,
+        // O balão é da cor da tecla (no escuro, um pouco mais claro, como no iPhone)
+        popup: colors.scheme === 'dark' ? '#6B6B6B' : '#FFFFFF',
+        keyRadius: radius.key,
         popupRadius: radius.sm,
         optionRadius: radius.key,
-        rowGap: compact ? 5 : ROW_GAP,
-        keyGap: KEY_GAP,
-        padH: 3,
+        rowGap: compact ? 5 : 11,
+        keyGap: 6.3,
+        padH: 6.7,
         padTop: compact ? 1 : 2,
         padBottom: compact ? 2 : 4,
         fontScale,

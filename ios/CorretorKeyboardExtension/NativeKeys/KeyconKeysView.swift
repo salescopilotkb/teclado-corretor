@@ -2,7 +2,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 /**
- * TECLADO NOVO (TESTE) DO iPHONE — Configurações do teclado › "Teclado novo (teste)".
+ * TECLAS DO iPHONE — Configurações do teclado › "Teclas do iPhone" (ligado por padrão).
  *
  * As teclas de letras desenhadas e tocadas pelo próprio iPhone (UIKit), sem esperar o
  * JavaScript: o balão, a vibração e a letra no campo saem no mesmo quadro do toque,
@@ -10,8 +10,8 @@ import UIKit.UIGestureRecognizerSubclass
  * em React Native, e o JS continua sendo o "cérebro": corretor, separação de palavras,
  * atalhos, maiúscula automática, aprender palavras (src/keyboard/components/TypingKeyboard.tsx).
  *
- * O desenho vem do JS no `config` (as mesmas fileiras, cores, tamanhos, fontes e ícones
- * do teclado clássico), então mudar o layout lá muda aqui também.
+ * O desenho vem do JS no `config` (buildIphoneRows, iphoneKeyColors): as teclas nos mesmos
+ * lugares, tamanhos e cores do teclado da Apple.
  *
  * Como os dois conversam sem nunca embaralhar o texto:
  *  - cada tecla vira um evento numerado para o JS ("onNativeKey", com `seq`);
@@ -231,7 +231,6 @@ final class KeyconKeysView: UIView {
     private var touchOrder: [ObjectIdentifier] = []
     private var deleteTimer: Timer?
     private var deleteDelay: DispatchWorkItem?
-    private var lastTickAt: CFTimeInterval = 0
 
     // MARK: - Ciclo de vida
 
@@ -412,10 +411,14 @@ final class KeyconKeysView: UIView {
 
     // MARK: - Teclas desenhadas
 
-    private func font(_ name: String, _ size: CGFloat) -> UIFont {
-        if let f = UIFont(name: name, size: size) { return f }
-        let weight: UIFont.Weight = name.hasSuffix("SemiBold") ? .semibold : name.hasSuffix("Medium") ? .medium : .regular
-        return .systemFont(ofSize: size, weight: weight)
+    /// A letra do sistema, como no teclado do iPhone.
+    private func font(_ weight: UIFont.Weight, _ size: CGFloat) -> UIFont {
+        .systemFont(ofSize: size, weight: weight)
+    }
+
+    /// Tamanho da letra na tecla: minúscula maior que maiúscula, como no iPhone.
+    private func letterSize(_ text: String) -> CGFloat {
+        round((text != text.uppercased() ? 25 : 23) * style.fontScale)
     }
 
     private func rebuildCells() {
@@ -443,6 +446,27 @@ final class KeyconKeysView: UIView {
         return shift != .off ? letter.uppercased() : letter
     }
 
+    /// Os símbolos da própria Apple nas teclas que o teclado do iPhone também tem.
+    private static let symbols = ["shift": "shift", "shiftOn": "shift.fill", "capsLock": "capslock.fill", "apagar": "delete.left",
+                                  "enter": "return", "emoji": "face.smiling"]
+
+    private func icon(_ name: String, color: UIColor) -> CALayer? {
+        let name = name == "shift" && shift == .once ? "shiftOn" : name
+        let points = round(20 * style.fontScale)
+        guard let symbol = Self.symbols[name],
+              let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: points, weight: .regular))?
+                .withTintColor(color, renderingMode: .alwaysOriginal) else {
+            return icons[name]?.layer(size: round(22 * style.fontScale), color: color)
+        }
+        // Desenhado já na cor: uma camada só com a imagem do símbolo
+        let drawn = UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(at: .zero) }
+        let layer = CALayer()
+        layer.frame = CGRect(origin: .zero, size: image.size)
+        layer.contents = drawn.cgImage
+        layer.contentsScale = drawn.scale
+        return layer
+    }
+
     private func iconName(_ key: Key) -> String? {
         if key.isShift { return shift == .lock ? "capsLock" : "shift" }
         return key.icon
@@ -468,23 +492,21 @@ final class KeyconKeysView: UIView {
             cell.setIcon(nil, key: nil)
             let globeSize = round(17 * scale)
             if cell.globeKey != "\(globeSize)" {
-                cell.setGlobe(icons["globo"]?.layer(size: globeSize, color: style.textSecondary, strokeWidth: 1.6),
+                cell.setGlobe(key.label.isEmpty ? nil : icons["globo"]?.layer(size: globeSize, color: style.textSecondary, strokeWidth: 1.6),
                               key: "\(globeSize)")
             }
             cell.label.text = key.label
-            cell.label.font = font("Inter-Regular", round(14 * scale))
+            cell.label.font = font(.regular, round(14 * scale))
             cell.label.textColor = style.textSecondary
-        } else if let name = iconName(key), let icon = icons[name] {
-            let size = round(22 * scale)
-            let iconKey = "\(name)-\(size)-\(key.kind == .enter)"
-            if cell.iconKey != iconKey {
-                cell.setIcon(icon.layer(size: size, color: key.kind == .enter ? style.onPrimary : style.text), key: iconKey)
-            }
+        } else if let name = iconName(key) {
+            let color = key.kind == .enter ? style.onPrimary : style.text
+            let iconKey = "\(name)-\(key.isShift ? shift.rawValue : "")-\(scale)-\(color.hash)"
+            if cell.iconKey != iconKey { cell.setIcon(icon(name, color: color), key: iconKey) }
             cell.label.text = nil
         } else {
             cell.setIcon(nil, key: nil)
             cell.label.text = display(key)
-            cell.label.font = key.kind == .fn ? font("Inter-SemiBold", round(14 * scale)) : font("Inter-Regular", round(20 * scale))
+            cell.label.font = key.kind == .fn ? font(.regular, round(18 * scale)) : font(.regular, letterSize(display(key)))
             cell.label.textColor = style.text
         }
         cell.label.isHidden = trackpad
@@ -492,6 +514,8 @@ final class KeyconKeysView: UIView {
         cell.globeLayer?.isHidden = trackpad
         cell.setNeedsLayout()
     }
+
+    private static let sideInset: CGFloat = 8
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -502,19 +526,22 @@ final class KeyconKeysView: UIView {
             let rowH = (b.height - style.padTop - style.padBottom - style.rowGap * (n - 1)) / n
             let rowW = b.width - style.padH * 2
             var out: [(rect: CGRect, key: Key)] = []
+            // A grade do teclado do iPhone: 10 colunas iguais; cada tecla ocupa `flex` colunas
+            let pitch = (rowW + style.keyGap) / 10
             for (i, row) in rows.enumerated() {
                 let y = style.padTop + CGFloat(i) * (rowH + style.rowGap)
-                // Fileira mais curta: centralizada, com teclas do mesmo tamanho das de cima
+                // Fileira mais curta: centralizada na mesma grade
                 let total = row.reduce(0) { $0 + $1.flex }
-                let inset = total < 10 ? (10 - total) / 2 : 0
-                let totalFlex = total + inset * 2
-                let gaps = CGFloat(row.count - 1 + (inset > 0 ? 2 : 0))
-                let unit = (rowW - style.keyGap * gaps) / totalFlex
-                var x = style.padH + (inset > 0 ? inset * unit + style.keyGap : 0)
-                for key in row {
-                    let w = unit * key.flex
-                    out.append((CGRect(x: x, y: y, width: w, height: rowH), key))
-                    x += w + style.keyGap
+                var x = style.padH + (10 - total) / 2 * pitch
+                for (n, key) in row.enumerated() {
+                    var rect = CGRect(x: x, y: y, width: key.flex * pitch - style.keyGap, height: rowH)
+                    // Shift e apagar: mais estreitas e afastadas das letras, como no iPhone
+                    if i == 2 && key.kind == .fn {
+                        rect.size.width -= Self.sideInset
+                        if n > 0 { rect.origin.x += Self.sideInset }
+                    }
+                    out.append((rect, key))
+                    x += key.flex * pitch
                 }
             }
             rects[name] = out
@@ -564,17 +591,15 @@ final class KeyconKeysView: UIView {
 
         let press = pressPool.popLast() ?? PressView()
         press.frame = a.rect
-        press.backgroundColor = style.pressed[kind] ?? style.popup
+        press.backgroundColor = style.pressed[key.kind == .space ? "space" : kind] ?? style.popup
         press.layer.cornerRadius = style.keyRadius
-        if let name = iconName(key), let icon = icons[name] {
-            let size = round(22 * scale)
-            press.setIcon(icon.layer(size: size, color: key.kind == .enter ? style.onPrimary : style.text))
+        if let name = iconName(key), let icon = icon(name, color: key.kind == .enter ? style.onPrimary : style.text) {
+            press.setIcon(icon)
             press.label.text = nil
         } else {
             press.setIcon(nil)
             press.label.text = display(key)
-            let size: CGFloat = key.kind == .space ? (scale == 1 ? 14 : 13 * scale) : 20 * scale
-            press.label.font = font("Inter-Regular", round(size))
+            press.label.font = font(.regular, key.kind == .char ? letterSize(display(key)) : round(18 * scale))
             press.label.textColor = key.kind == .space ? style.textSecondary : style.text
         }
         press.isHidden = false
@@ -584,15 +609,8 @@ final class KeyconKeysView: UIView {
         // Balão com a letra em cima da tecla (só nas de caractere)
         guard key.kind == .char else { return }
         let bubble = bubblePool.popLast() ?? BubbleView()
-        bubble.frame = CGRect(x: a.rect.minX - 6, y: a.rect.minY - a.rect.height - 6,
-                              width: a.rect.width + 12, height: a.rect.height + 4)
-        bubble.backgroundColor = style.popup
-        bubble.layer.cornerRadius = style.popupRadius
-        bubble.layer.shadowPath = UIBezierPath(roundedRect: bubble.bounds, cornerRadius: style.popupRadius).cgPath
-        bubble.label.text = display(key)
-        bubble.label.font = font("Inter-Medium", round(26 * scale))
-        bubble.label.textColor = style.text
-        bubble.label.frame = bubble.bounds
+        bubble.show(text: display(key), over: a.rect, in: bounds.width, radius: style.keyRadius,
+                    color: style.popup, textColor: style.text, font: font(.regular, round(34 * scale)))
         bubble.isHidden = false
         insertSubview(bubble, belowSubview: accentPopup)
         a.bubble = bubble
@@ -730,6 +748,8 @@ final class KeyconKeysView: UIView {
         for id in touchOrder {
             if let a = touchesMap[id] { finish(a, at: t.timestamp) }
         }
+        // Com o espaço segurado (cursor andando), outro dedo não digita
+        guard !trackpad else { return }
         let p = t.location(in: self)
         guard let hit = resolve(p) else { return }
         let a = ActiveTouch(key: hit.key, rect: hit.rect)
@@ -747,8 +767,16 @@ final class KeyconKeysView: UIView {
             a.done = true
             startDelete(a)
         case .space:
-            // Arrastar o espaço anda com o cursor (touchMoved)
+            // Como no teclado da Apple: SEGURAR vira trackpad. Escorregar o dedo num toque
+            // rápido continua sendo um espaço (antes virava cursor e o espaço sumia)
             a.cursor = CursorSession(p)
+            controller?.prepareCursorHaptic()
+            let work = DispatchWorkItem { [weak self, weak a] in
+                guard let self = self, let a = a, !a.done, let c = a.cursor else { return }
+                self.startCursor(a, c)
+            }
+            a.timer = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.spaceHold, execute: work)
         default:
             if let letter = hit.key.letter, mode == "alpha", let options = accents[letter], !options.isEmpty {
                 let work = DispatchWorkItem { [weak self, weak a] in
@@ -780,7 +808,7 @@ final class KeyconKeysView: UIView {
             style: AccentPopupView.Look(
                 background: style.popup, text: style.text, activeBackground: style.primary, activeText: style.onPrimary,
                 radius: style.popupRadius, optionRadius: style.optionRadius,
-                font: font("Inter-Regular", 22), activeFont: font("Inter-SemiBold", 22)
+                font: font(.regular, 22), activeFont: font(.medium, 22)
             )
         )
         bringSubviewToFront(accentPopup)
@@ -801,26 +829,32 @@ final class KeyconKeysView: UIView {
         }
     }
 
-    /// Espaço arrastado: o cursor anda como num trackpad (as mesmas contas do teclado clássico).
+    /// Quanto segurar o espaço até virar trackpad.
+    private static let spaceHold: TimeInterval = 0.32
+
+    /// Espaço segurado: uma vibração firme, as teclas ficam vazias e o dedo passa a levar o cursor.
+    private func startCursor(_ a: ActiveTouch, _ c: CursorSession) {
+        a.timer = nil
+        c.active = true
+        a.done = true  // soltar não digita o espaço
+        c.lastAt = CACurrentMediaTime()
+        controller?.hapticCursorMode()
+        controller?.beginCursorDrag()
+        hidePressed(a)
+        setTrackpad(true)
+        word = ""
+        emit(["t": "cursor", "phase": "start"], delegated: true)
+    }
+
+    /// O dedo leva o cursor como num trackpad (a velocidade do teclado clássico).
     private func moveCursor(_ a: ActiveTouch, _ c: CursorSession, _ p: CGPoint) {
         guard let vc = controller else { return }
         let now = CACurrentMediaTime()
-        if !c.active {
-            let sideways = abs(p.x - c.startX) >= cursorConfig.start
-            let vertical = abs(p.y - c.startY) >= cursorConfig.startV
-            guard sideways || vertical else { return }
-            // Virou "modo cursor": soltar não digita o espaço, e as teclas ficam vazias
-            c.active = true
-            a.done = true
+        guard c.active else {
+            // Ainda não segurou o bastante: o cursor parte de onde o dedo estiver
             c.lastX = p.x
             c.lastY = p.y
-            c.lastAt = now
-            vc.hapticCursorMode()
-            lastTickAt = now
-            hidePressed(a)
-            setTrackpad(true)
-            word = ""
-            emit(["t": "cursor", "phase": "start"], delegated: true)
+            return
         }
         let mx = p.x - c.lastX
         let my = p.y - c.lastY
@@ -836,14 +870,7 @@ final class KeyconKeysView: UIView {
         c.restY += my * gain / cursorConfig.lineStep
         let lines = Int(c.restY.rounded(.towardZero))
         c.restY -= CGFloat(lines)
-        if chars != 0 { vc.moveCursor(chars) }
-        if lines != 0 {
-            vc.moveCursorLines(lines)
-            if now - lastTickAt >= cursorConfig.tick {
-                lastTickAt = now
-                vc.hapticTick()
-            }
-        }
+        if chars != 0 || lines != 0 { vc.dragCursor(chars: chars, lines: lines) }
     }
 
     private func touchUp(_ t: UITouch) {
@@ -1254,23 +1281,64 @@ private final class PressView: UIView {
     }
 }
 
-/// O balão com a letra em cima da tecla apertada.
+/// O balão com a letra: sai da própria tecla e abre em cima, como no iPhone.
 private final class BubbleView: UIView {
-    let label = UILabel()
+    private let label = UILabel()
+    private let shape = CAShapeLayer()
 
     init() {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
+        shape.shadowColor = UIColor.black.cgColor
+        shape.shadowOpacity = 0.28
+        shape.shadowRadius = 4
+        shape.shadowOffset = CGSize(width: 0, height: 1)
+        layer.addSublayer(shape)
         label.textAlignment = .center
         addSubview(label)
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.25
-        layer.shadowRadius = 6
-        layer.shadowOffset = CGSize(width: 0, height: 2)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) não é usado")
+    }
+
+    /// `key`: a tecla (o balão cobre ela inteira). Nas pontas do teclado, ele abre só para dentro.
+    func show(text: String, over key: CGRect, in width: CGFloat, radius: CGFloat, color: UIColor, textColor: UIColor, font: UIFont) {
+        let flare: CGFloat = 12
+        let headH = key.height + 8
+        let neck: CGFloat = 12
+        let left = min(flare, max(0, key.minX - 1))
+        let right = min(flare, max(0, width - 1 - key.maxX))
+        frame = CGRect(x: key.minX - left, y: key.minY - neck - headH, width: key.width + left + right, height: headH + neck + key.height)
+        let w = bounds.width
+        let h = bounds.height
+        let kx0 = left
+        let kx1 = w - right
+        let r: CGFloat = 12
+        let top = headH - r
+        let p = UIBezierPath()
+        p.move(to: CGPoint(x: r, y: 0))
+        p.addLine(to: CGPoint(x: w - r, y: 0))
+        p.addArc(withCenter: CGPoint(x: w - r, y: r), radius: r, startAngle: -.pi / 2, endAngle: 0, clockwise: true)
+        p.addLine(to: CGPoint(x: w, y: top))
+        p.addCurve(to: CGPoint(x: kx1, y: headH + neck), controlPoint1: CGPoint(x: w, y: top + 12), controlPoint2: CGPoint(x: kx1, y: headH))
+        p.addLine(to: CGPoint(x: kx1, y: h - radius))
+        p.addArc(withCenter: CGPoint(x: kx1 - radius, y: h - radius), radius: radius, startAngle: 0, endAngle: .pi / 2, clockwise: true)
+        p.addLine(to: CGPoint(x: kx0 + radius, y: h))
+        p.addArc(withCenter: CGPoint(x: kx0 + radius, y: h - radius), radius: radius, startAngle: .pi / 2, endAngle: .pi, clockwise: true)
+        p.addLine(to: CGPoint(x: kx0, y: headH + neck))
+        p.addCurve(to: CGPoint(x: 0, y: top), controlPoint1: CGPoint(x: kx0, y: headH), controlPoint2: CGPoint(x: 0, y: top + 12))
+        p.addLine(to: CGPoint(x: 0, y: r))
+        p.addArc(withCenter: CGPoint(x: r, y: r), radius: r, startAngle: .pi, endAngle: .pi * 1.5, clockwise: true)
+        p.close()
+        shape.frame = bounds
+        shape.path = p.cgPath
+        shape.shadowPath = p.cgPath
+        shape.fillColor = color.cgColor
+        label.text = text
+        label.font = font
+        label.textColor = textColor
+        label.frame = CGRect(x: 0, y: 0, width: w, height: headH)
     }
 }
 
