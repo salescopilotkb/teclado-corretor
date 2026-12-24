@@ -21,7 +21,7 @@ if (!Repo.isLoggedIn()) {
   Repo.setAuthToken('test-web-token');
   Repo.setFiles({
     folders: [],
-    files: [video('pequeno', '5.mp4', 5, 1), video('v33', '02-33mb.mp4', 33, 2), video('longo', '06-longo.mp4', 260, 3), video('gigante', '07-1gb.mp4', 1000, 4)],
+    files: [video('pequeno', '5.mp4', 5, 1), video('v33', '02-33mb.mp4', 33, 2), video('longo', '06-longo.mp4', 130, 3), video('gigante', '07-1gb.mp4', 1130, 4)],
   });
 }
 JS

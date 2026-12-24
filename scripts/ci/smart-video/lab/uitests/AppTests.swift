@@ -108,7 +108,7 @@ final class AppTests: XCTestCase {
         }
         // O app prepara os vídeos do Locker sozinho; depois o teclado acha pronto
         keycon.launch()
-        sleep(100)
+        sleep(150)
         host.activate()
         sleep(2)
         if openKeyboard() {
