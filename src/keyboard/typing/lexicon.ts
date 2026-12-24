@@ -1047,6 +1047,8 @@ interface SplitCandidate {
   rarest?: number;
   /** Posição da parte curta (até 3 letras) mais rara: "leo" em "cara leo" é raro demais. */
   rarestShort?: number;
+  /** Ligação ("de", "no", "seu") + palavra inteira. */
+  linked?: boolean;
 }
 
 /**
@@ -1062,6 +1064,8 @@ function findSplitWordCandidate(
   contextWords?: string[],
   /** Só as partes exatas, sem procurar erro de digitação nelas (palavra que já existe). */
   exact = false,
+  /** Para entrar sozinha no espaço: aceita também ligação + palavra rara e "o", "a", "e" na frente. */
+  auto = false,
 ): SplitCandidate | null {
   if (typed.length < 5) return null;
   const key = toKey(typed);
@@ -1076,12 +1080,17 @@ function findSplitWordCandidate(
   let bestCandidate: SplitCandidate | null = null;
   const n = key.length;
 
-  for (let i = 2; i <= n - 2; i++) {
+  const links = auto ? own(LINK_WORDS, currentLexiconLang) : undefined;
+  for (let i = links ? 1 : 2; i <= n - 2; i++) {
     const p1Key = key.slice(0, i);
     const p2Key = key.slice(i);
+    const linked = !!links?.has(p1Key) && p2Key.length >= LINKED_PART_MIN;
+    if (i === 1 && !linked) continue;
 
     // Busca correspondência para a primeira palavra
     let e1 = exactPart(lex, p1Key);
+    // "evocê" é "e você"; "é" só quando a pessoa digitou o acento
+    if (e1 && i === 1) e1 = { word: typed[0].toLowerCase(), rank: e1.rank };
     let p1Cost = 0;
     if (!e1 && !exact && p1Key.length >= 3) {
       for (const [cand, cost] of editsOf(p1Key)) {
@@ -1110,7 +1119,7 @@ function findSplitWordCandidate(
     }
     if (!e2) continue;
 
-    if (e1.rank > 14000 || e2.rank > 14000) continue;
+    if (e1.rank > 14000 || e2.rank > (linked ? LINKED_MAX_RANK : 14000)) continue;
 
     const w1 = e1.word.toLowerCase();
     const w2 = e2.word.toLowerCase();
@@ -1136,6 +1145,7 @@ function findSplitWordCandidate(
         pair: bigramStrength,
         rarest: Math.max(e1.rank, e2.rank),
         rarestShort: shorts.length ? Math.max(...shorts) : 0,
+        linked,
       };
     }
   }
@@ -1143,11 +1153,29 @@ function findSplitWordCandidate(
   // 3. Três palavras exatas ("valeapena", "fimdesemana"), quando duas não bastam
   if (!bestCandidate && exact && n >= 8) bestCandidate = threeWaySplit(lex, key, prev);
 
-  if (bestCandidate && bestCandidate.score >= 5.0) {
+  if (bestCandidate && bestCandidate.score >= (bestCandidate.linked ? LINKED_MIN : 5.0)) {
     return bestCandidate;
   }
   return null;
 }
+
+/**
+ * Palavras de ligação: coladas na frente de uma palavra que existe ("noícone",
+ * "seudicionário", "opreço") são quase sempre um espaço que faltou, mesmo quando a
+ * segunda é rara. Medido com pares de palavras seguidas de textos reais.
+ */
+const LINK_WORDS: Partial<Record<Lang, Set<string>>> = {
+  pt: new Set(
+    ('a o e de do da dos das em no na nos nas ao aos um uma que se com sem por para pra pelo pela mais mas ' +
+      'nao eu voce ele ela meu minha seu sua esse essa este esta isso quando muito tem vai vou foi ser ja so me te').split(' '),
+  ),
+};
+/** Tamanho mínimo da palavra depois da ligação. */
+const LINKED_PART_MIN = 4;
+/** Depois da ligação vale palavra mais rara ("ícone", "cupom"), menos as raríssimas ("pass"). */
+const LINKED_MAX_RANK = 20000;
+/** Placar mínimo de ligação + palavra rara. */
+const LINKED_MIN = 3;
 
 /** Partes comuns o bastante para uma separação em três. */
 const THREE_WAY_RANK = 6000;
@@ -1643,7 +1671,7 @@ function pickAutocorrect(
   // Duas (ou três) palavras coladas ("euvou" → "eu vou"): as partes existem como estão.
   // Vale mais que trocar por uma palavra só, salvo quando faltava só o acento
   if (single?.kind !== 'accent' && toKey(typed).length >= 5) {
-    const glued = findSplitWordCandidate(lex, typed, prev, contextWords, true);
+    const glued = findSplitWordCandidate(lex, typed, prev, contextWords, true, true);
     if (glued && autoSplitOk(glued, single, typed, prev)) return { word: glued.text, score: glued.score, kind: 'fix', context: 0 };
   }
   return single;
@@ -1657,8 +1685,15 @@ function pickAutocorrect(
  */
 function autoSplitOk(glued: SplitCandidate, single: Candidate | null, typed: string, prev?: string): boolean {
   const never = NEVER_SUGGEST_BY_LANG[currentLexiconLang] ?? NEVER_SUGGEST_BY_LANG.pt;
-  if (glued.text.split(' ').some(w => never.has(w.toLowerCase()) || never.has(toKey(w)))) return false;
-  const weakRival = !single || single.kind === 'fuzzy';
+  const parts = glued.text.split(' ').map(toKey);
+  if (glued.text.split(' ').some(w => never.has(w.toLowerCase())) || parts.some(w => never.has(w))) return false;
+  const last = parts[parts.length - 1];
+  // "vocal mente", "falar falar": terminação ou repetição, não duas palavras
+  if (last === 'mente' || parts[0] === last) return false;
+  // A troca só apagaria a outra parte ("seudicionário" → "dicionário"): melhor separar que engolir
+  const swallows = !!single && parts.includes(toKey(single.word));
+  if (parts[0].length === 1) return swallows || !single || single.kind === 'fuzzy';
+  const weakRival = !single || single.kind === 'fuzzy' || (swallows && !!glued.linked);
   const pair = glued.pair ?? 0;
   const rarest = glued.rarest ?? Infinity;
   // Par que a língua usa
@@ -1667,6 +1702,8 @@ function autoSplitOk(glued: SplitCandidate, single: Candidate | null, typed: str
   // Maiúscula no meio da frase é nome ("Rosalinda", "Deusdete"): só com par conhecido.
   // No começo da frase ("^") a maiúscula é a automática
   if (prev && prev !== '^' && MID_SENTENCE_NAME.test(typed)) return false;
+  // Ligação + palavra ("noícone"), par conhecido, ou duas palavras cheias com placar bom
+  if (glued.linked || (pair > 0 && last.length >= 3) || (last.length >= 4 && glued.score >= AUTO_SPLIT_FULL_MIN)) return true;
   // Partes entre as mais usadas
   if (rarest <= AUTO_SPLIT_RANK && glued.score >= AUTO_SPLIT_MIN) return true;
   // Partes comuns ("vamos marcar", "guarda chuva"); uma parte curta tem de ser bem comum
@@ -1683,6 +1720,8 @@ const AUTO_SPLIT_RIVAL = 4;
 /** Partes comuns, mas não entre as mais usadas: o par ainda tem de ser bom. */
 const AUTO_SPLIT_WIDE_RANK = 4500;
 const AUTO_SPLIT_WIDE_MIN = 7;
+/** Duas palavras inteiras (a última com 4 letras ou mais), sem par conhecido. */
+const AUTO_SPLIT_FULL_MIN = 6;
 /** Parte de até 3 letras: só as bem comuns. */
 const AUTO_SPLIT_SHORT_RANK = 1000;
 
