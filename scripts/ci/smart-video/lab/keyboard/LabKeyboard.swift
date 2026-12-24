@@ -109,6 +109,11 @@ final class LabKeyboard: UIInputViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.run(id, command) }
             return
         }
+        // O disco de 40 MB do caso "cheio" demora a sair
+        if action != "full", Lab.read("lab-disk-on.json") != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.run(id, command) }
+            return
+        }
         UserDefaults.standard.set(command["refuse"] as? Bool ?? false, forKey: "lab.recusa")
         let defaults = UserDefaults(suiteName: Lab.group)
         defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
