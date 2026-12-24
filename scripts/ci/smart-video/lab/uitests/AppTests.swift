@@ -106,6 +106,11 @@ final class AppTests: XCTestCase {
         return false
     }
 
+    private func firstLabel(_ element: XCUIElementSnapshot) -> String {
+        if !element.label.isEmpty { return element.label }
+        return element.children.lazy.map { self.firstLabel($0) }.first { !$0.isEmpty } ?? ""
+    }
+
     /// Toca em enviar e acompanha: quanto a barra mostrou e em quanto tempo o cartão de colar veio.
     /// `closed`: fecha o teclado no meio (como quem rola a conversa) e abre de novo depois.
     private func send(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) -> Bool {
@@ -138,9 +143,10 @@ final class AppTests: XCTestCase {
                 return true
             }
             let progress = item("media-progress")
-            if progress.exists {
+            // Uma leitura só: a barra pode sumir entre "existe?" e "o que diz?", e isso derruba o teste
+            if progress.exists, let seenBar = try? progress.snapshot() {
                 bar = Date().timeIntervalSince(start)
-                let words = progress.label.isEmpty ? progress.staticTexts.firstMatch.label : progress.label
+                let words = firstLabel(seenBar)
                 seen.insert(words.components(separatedBy: CharacterSet.decimalDigits).joined().trimmingCharacters(in: .whitespaces))
             }
             usleep(200_000)
