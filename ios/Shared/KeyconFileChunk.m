@@ -23,10 +23,11 @@ static const NSTimeInterval kLooseAge = 7 * 24 * 60 * 60;
 
 /// Há quanto tempo está aqui: vale a data mais nova, porque a cópia guarda a data do arquivo
 /// original (um vídeo de outubro escolhido agora parece antigo). Sem data nenhuma = agora.
+/// A data dos atributos não serve: o iPhone a renova em todos os arquivos quando o app é atualizado.
 static NSTimeInterval KeyconIdleTime(NSURL *item)
 {
   NSArray<NSURLResourceKey> *keys = @[ NSURLContentModificationDateKey, NSURLCreationDateKey,
-                                       NSURLAddedToDirectoryDateKey, NSURLAttributeModificationDateKey ];
+                                       NSURLAddedToDirectoryDateKey ];
   NSDate *newest = nil;
   for (NSDate *date in [item resourceValuesForKeys:keys error:nil].allValues) {
     if (!newest || [date compare:newest] == NSOrderedDescending) newest = date;
