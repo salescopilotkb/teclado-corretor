@@ -39,6 +39,7 @@ function line(e: VideoReportEntry): string {
   if (e.step === 'served') {
     return `${when} o iPhone pegou o arquivo (${mb(e.size ?? 0)}) ${num(e.seconds ?? 0)} s depois da cópia${e.ok ? '' : ': ELE JÁ NÃO EXISTIA'}`;
   }
+  if (e.step === 'refused') return `${when} o iPhone NÃO DEIXOU o teclado converter: ficou para o app`;
   if (e.step === 'closed') return `${when} o iPhone FECHOU O TECLADO no meio do preparo${e.side ? ` (${e.side}p)` : ''}`;
   const extra = [
     `${num(e.seconds ?? 0)} s`,

@@ -171,6 +171,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        MediaPasteboard.isOnScreen = true
         KeyboardBridge.emit("onKeyboardShow", body: [
             "targetPackage": NSNull(), // iOS não expõe o app hospedeiro
             "restarting": false
@@ -239,7 +240,10 @@ final class KeyboardViewController: UIInputViewController {
         // Ao reabrir, o teclado volta no tamanho normal (o JS pede de novo o da tela aberta)
         customHeight = 0
         if heightMode != .normal { setHeightMode(.normal) } else { heightConstraint?.constant = keyboardHeight }
-        KeyboardBridge.emit("onKeyboardHide", body: [:])
+        // replaced: o iPhone já abriu outro no lugar deste, e o teclado continua na tela
+        let replaced = KeyboardViewController.shared !== self
+        if !replaced { MediaPasteboard.isOnScreen = false }
+        KeyboardBridge.emit("onKeyboardHide", body: ["replaced": replaced])
     }
 
     // MARK: - (B) Interação com o campo de texto — textDocumentProxy

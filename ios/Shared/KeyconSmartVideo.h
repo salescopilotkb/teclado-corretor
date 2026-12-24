@@ -30,9 +30,26 @@ typedef void (^KeyconVideoReady)(NSURL *_Nullable ready, NSDictionary<NSString *
 /// (nil = pode tentar). Vale por 24 horas.
 + (nullable NSError *)blockedErrorForURL:(NSURL *)remote NS_SWIFT_NAME(blockedError(for:));
 
+/// O iPhone não deixa o teclado converter este vídeo: fica para o app, como se faltasse memória.
++ (NSError *)leaveToAppForURL:(NSURL *)remote NS_SWIFT_NAME(leaveToApp(for:));
+
+/// Alguma conversão já andou neste processo.
+@property (class, readonly) BOOL encoderWorks;
+
 /// Download interrompido: guarda o que dá para continuar e devolve (uma vez só) na próxima tentativa.
 + (void)keepPart:(nullable NSData *)part forURL:(NSURL *)remote NS_SWIFT_NAME(keepPart(_:for:));
 + (nullable NSData *)takePartForURL:(NSURL *)remote NS_SWIFT_NAME(takePart(for:));
+
+/// O download parou por falta de internet (ou por nós): o que já baixou ainda serve para continuar.
++ (BOOL)connectionFell:(nullable NSError *)error NS_SWIFT_NAME(connectionFell(_:));
+
+/// Para um download de vez (cancelado, ou sem espaço): o pedaço já baixado sai do disco.
++ (void)discard:(NSURLSessionDownloadTask *)download;
+/// O mesmo para um download que já parou e ninguém vai continuar.
++ (void)dropPart:(nullable NSData *)part;
+/// O mesmo para o que sobrou de um processo que o iPhone fechou no meio. Só antes do primeiro
+/// download: um pedaço que vai ser retomado também está parado há muito tempo.
++ (void)dropLooseParts;
 
 /**
  * Deixa o vídeo pronto para colar: se já serve (formato e tamanho), guarda como está;
