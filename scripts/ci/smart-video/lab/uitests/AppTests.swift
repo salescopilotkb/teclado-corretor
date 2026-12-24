@@ -98,6 +98,33 @@ final class AppTests: XCTestCase {
         return false
     }
 
+    /// Produto com foto: o texto entra no toque; a foto (lenta) termina com o teclado fechado
+    private func product() {
+        item("system-btn-products").tap()
+        let folder = item("folder-pasta1"), use = item("use-product-p1")
+        guard folder.waitForExistence(timeout: 30) else { say("produto|SEM A PASTA"); return }
+        folder.tap()
+        guard use.waitForExistence(timeout: 30) else { say("produto|SEM O PRODUTO"); return }
+        use.tap()
+        sleep(3)
+        let text = host.textViews["campo"].value as? String ?? ""
+        say("produto|3 s depois do toque: \(text.isEmpty ? "CAMPO VAZIO" : "texto no campo (\(text.prefix(30))...)"), cartão \(item("paste-hint").exists)")
+        host.buttons["fechar"].tap()
+        sleep(30)
+        guard openKeyboard() else { say("produto|O TECLADO NÃO VOLTOU"); return }
+        say("produto|na volta: cartão \(item("paste-hint").waitForExistence(timeout: 20) ? "apareceu" : "NÃO APARECEU")")
+        guard paste() else { say("produto|SEM O COLAR"); return }
+        pastes += 1
+        say("produto|\(waitState("colado #\(pastes)", 60) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")
+        if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
+    }
+
+    /// Os downloads interrompidos que o app guardou para continuar
+    private func parts() -> Int {
+        let folder = (ProcessInfo.processInfo.environment["APPDATA"] ?? "") + "/tmp/smart-video-part"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).count
+    }
+
     private func sendAndPaste(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) {
         guard send(id, timeout, closed: closed) else { return }
         guard paste() else { say("\(id)|SEM O COLAR"); return }
@@ -120,6 +147,7 @@ final class AppTests: XCTestCase {
         say("teclado do KEYCON aberto")
         sendAndPaste("pequeno", 90)
         print(host.debugDescription)
+        product()
         // O cartão dura 90 s: com o teclado fechado, o tempo dele não corre
         sendAndPaste("v33", 240, closed: 150)
         sendAndPaste("v33", 30)
@@ -144,6 +172,17 @@ final class AppTests: XCTestCase {
         print(keycon.debugDescription)
         while Date().timeIntervalSince(start) < 1000, ready() < before + 2 { sleep(3) }
         say("app|\(ready() - before) de 2 vídeos prontos em \(Int(Date().timeIntervalSince(start))) s")
+        // Começou o que demora: o app sai da frente no meio, e o iPhone fecha o processo dele
+        sleep(20)
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        let kept = parts(), third = ready()
+        keycon.terminate()
+        sleep(2)
+        keycon.launch()
+        let again = Date()
+        while Date().timeIntervalSince(again) < 120, ready() <= third { sleep(2) }
+        say("app|fechado no meio do download: \(kept) parte guardada, \(ready() > third ? "pronto" : "NÃO FICOU PRONTO") \(Int(Date().timeIntervalSince(again))) s depois de reabrir")
         host.activate()
         sleep(5)
         if openKeyboard() {

@@ -82,7 +82,7 @@ final class HostController: UIViewController {
         state.text = "rodando \(test.id)"
         waiting = true
         Lab.write("lab-command.json", [
-            "id": test.id, "action": test.action, "files": test.files, "limitMB": test.limitMB, "mode": test.mode,
+            "id": test.id, "action": test.action, "files": test.files, "limitMB": test.limitMB, "mode": test.mode, "refuse": test.refuse,
         ])
         // O teclado que fechou não responde
         if test.action == "die" {

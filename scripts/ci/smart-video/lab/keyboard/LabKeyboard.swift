@@ -6,8 +6,18 @@ final class LabKeyboard: UIInputViewController {
     private static var last = ""
     private var timer: Timer?
 
+    /// Um pedaço de download esquecido há dois dias (tem de sair do disco) e um de agora (tem de ficar)
+    private static let leftovers: Void = {
+        for (name, days) in [("velho", 2.0), ("novo", 0)] {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("CFNetworkDownload_\(name).tmp")
+            try? Data(count: 1000).write(to: file)
+            try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -days * 86400)], ofItemAtPath: file.path)
+        }
+    }()
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        _ = Self.leftovers
         view.backgroundColor = .systemTeal
         label.numberOfLines = 0
         label.font = .systemFont(ofSize: 20)
@@ -50,6 +60,7 @@ final class LabKeyboard: UIInputViewController {
             Lab.write("lab-result.json", ["id": id, "message": "ok", "seconds": round(Date().timeIntervalSince(start) * 10) / 10])
             return
         }
+        UserDefaults.standard.set(command["refuse"] as? Bool ?? false, forKey: "lab.recusa")
         let defaults = UserDefaults(suiteName: Lab.group)
         defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
         defaults?.set(command["mode"] as? String ?? "auto", forKey: "smartVideo.copyMode")

@@ -25,8 +25,13 @@ if (!Repo.isLoggedIn()) {
   Repo.setAuthToken('test-web-token');
   Repo.setFiles({
     folders: [],
-    files: [video('pequeno', '5.mp4', 5, 1), video('v33', '02-33mb.mp4', 33, 2), video('longo', '06-longo.mp4', 130, 3), video('gigante', '07-1gb.mp4', 1130, 4)],
+    files: [video('pequeno', '5.mp4', 5, 1), video('v33', '02-33mb.mp4', 33, 2), video('longo', '06-longo.mp4', 130, 3), video('gigante', '07-1gb.mp4', 1130, 4),
+      // Leva uns 70 s para baixar: o app sai da frente e é fechado no meio
+      video('devagar', 'arrasta/30.mp4', 30, 5)],
   });
+  // A foto leva uns 24 s: o texto do produto tem de entrar antes
+  Repo.setFolders([{ id: 'pasta1', name: 'Pasta', products: [{ id: 'p1', title: 'Produto azul', price: 10, shortDescription: 'Leve', datasheetUrl: '',
+    videos: [], photos: [{ id: 'f1', type: 'photo', url: 'http://127.0.0.1:8099/lento/foto.jpg', title: 'foto' }] }] }]);
 }
 JS
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" ios/CorretorKeyboardExtension/Info.plist

@@ -89,6 +89,7 @@ UDID="$(cat "$W/udid")"; DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UD
 xcrun simctl install "$UDID" "$W/dd/Build/Products/Debug-iphonesimulator/LabHost.app"
 [ "${LAB_APP:-}" ] && xcrun simctl install "$UDID" "$W/app/CorretorKeyboard.app"
 GRUPO="$(xcrun simctl get_app_container "$UDID" com.keycon.lab group.com.keycon.app)"; echo "      App Group: $GRUPO"
+APPDATA=""; [ "${LAB_APP:-}" ] && APPDATA="$(xcrun simctl get_app_container "$UDID" com.keycon.app data)"
 xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array $KEYBOARD "en_US@sw=QWERTY;hw=Automatic"
 xcrun simctl spawn "$UDID" defaults write -g AppleKeyboardsExpanded -int 1
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
@@ -106,7 +107,7 @@ python3 "$HERE/servidor.py" "$W/www" 8099 > "$OUT/servidor.log" 2>&1 & WEB=$!
 testa() {
   # O trabalho da CI acaba aos 60 min e leva o resultado junto: termina antes
   local resta=$((3200 - SECONDS))
-  TEST_RUNNER_GRUPO="$GRUPO" limite $((resta < 2100 ? resta : 2100)) xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
+  TEST_RUNNER_GRUPO="$GRUPO" TEST_RUNNER_APPDATA="$APPDATA" limite $((resta < 2100 ? resta : 2100)) xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
     -collect-test-diagnostics never -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
   since "teste terminado ($?)"
 }
@@ -126,6 +127,8 @@ cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "
 echo "== Arquivos (sha)"; cat "$OUT/arquivos.txt"
 echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
 echo "== Internet ruim (servidor)"; grep -vE "bytes=0-1$" "$OUT/servidor.log" | head -45
+echo "== Pedaços de downloads no disco (o \"velho\" tem de ter saído, o \"novo\" tem de ficar)"
+find "$DATA/Containers/Data" -name 'CFNetworkDownload_*' -exec stat -f '%z bytes, %Sm, %N' {} + 2>/dev/null | sed -E "s#$DATA/Containers/Data/##" | head -20
 echo "== O teclado fechou?"; grep -iE "exited|terminat|killed|crash|jetsam|watchdog|exit reason" "$OUT/teclado.log" | cut -c1-330 | head -25
 grep -E "error:|XCTAssert|failed" "$OUT/teste.log" | sort -u | head -20
 grep -q "LAB|fim" "$OUT/teste.log" && echo "LAB: TERMINADO" || { echo "LAB: NÃO TERMINOU"; tail -40 "$OUT/teste.log"; }
