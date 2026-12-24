@@ -16,8 +16,9 @@ import os
  * nome .jpg). Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
  *
  * Vídeos (KeyconSmartVideo): o que já está pronto no App Group nem é baixado; o que
- * não serve ou passa do limite ganha uma versão otimizada. O app KEYCON nunca é
- * aberto por causa do tamanho.
+ * não serve ou passa do limite ganha uma versão menor, feita aqui mesmo. Se o iPhone
+ * não deixar, vai o original, por arquivo. O app KEYCON nunca é aberto nem oferecido
+ * por causa de um vídeo.
  *
  * Tela apagada ou outro app na frente: o iPhone para o download e a conversão. O que já
  * baixou fica guardado, e o envio continua sozinho quando o teclado volta (`obtain`).
@@ -47,17 +48,29 @@ enum MediaPasteboard {
     /// Quantos baixam ao mesmo tempo: o mesmo que o iPhone deixa por servidor. Para quem espera na
     /// fila dele também corre o minuto sem resposta, e numa internet lenta os últimos falhavam.
     private static let maxDownloads = 4
-    /// Quantas vezes insiste quando o iPhone para a conversão com o teclado na tela. Ele só devia
-    /// parar quem sai da tela: se não a deixa nem andar, quem prepara o vídeo é o app.
-    private static let maxRefusals = 3
 
-    /// O teclado está na tela (KeyboardViewController). Ao sair dela, o envio pede de novo o tempo a
-    /// mais, se o iPhone não deu quando ele começou.
-    static var isOnScreen = true {
-        didSet { if !isOnScreen { current?.stayAwake() } }
+    /// O teclado está aberto (KeyboardViewController).
+    static var isOnScreen = true { didSet { follow() } }
+    /// O app da conversa está atrás de outro, ou a tela apagou: o teclado nem sempre recebe o aviso de que fechou.
+    private static var hostIsAway = false { didSet { follow() } }
+    /// Aberto e à vista: só assim o iPhone deixa baixar e converter sem prazo.
+    private static var isActive = true
+
+    private static let followHost: Void = {
+        let center = NotificationCenter.default
+        center.addObserver(forName: .NSExtensionHostDidEnterBackground, object: nil, queue: .main) { _ in hostIsAway = true }
+        center.addObserver(forName: .NSExtensionHostWillEnterForeground, object: nil, queue: .main) { _ in hostIsAway = false }
+    }()
+
+    /// Ao sair da tela, o envio pede de novo o tempo a mais, se o iPhone não deu quando ele começou; ao
+    /// voltar, continua o que parou.
+    private static func follow() {
+        let active = isOnScreen && !hostIsAway
+        guard active != isActive else { return }
+        isActive = active
+        KeyconSmartVideo.isOnScreen = active
+        if active { current?.wake() } else { current?.stayAwake() }
     }
-    /// As conversões que o iPhone recusou neste processo, com o teclado na tela (na fila principal).
-    private static var refusals = 0
 
     /// O áudio M4A, com o nome que o iPhone dá ao arquivo .m4a. O outro nome (public.mpeg-4-audio) conta
     /// também como vídeo: mesmo com os dois, o app Mensagens mandava "AUDIO.mp4 · Vídeo".
@@ -109,6 +122,13 @@ enum MediaPasteboard {
         var bytes: Int {
             switch self {
             case .data(_, let bytes), .file(_, _, let bytes): return bytes
+            }
+        }
+
+        var types: [String] {
+            switch self {
+            case .data(let item, _): return Array(item.keys)
+            case .file(_, let type, _): return [type]
             }
         }
     }
@@ -199,7 +219,7 @@ enum MediaPasteboard {
 
         /// Depois de Cancelar, ou sem espaço, nada do que baixou fica no disco: nem o que esperava para
         /// continuar, nem o que um download guardou bem neste instante. O envio "como arquivo" só tira o
-        /// pedaço dele: o vídeo que outro envio baixou inteiro espera o app preparar.
+        /// pedaço dele: o vídeo que outro envio baixou inteiro é daquele.
         func dropIfGivenUp() {
             guard locked({ stopped && !keeping }) else { return }
             for url in urls {
@@ -249,21 +269,43 @@ enum MediaPasteboard {
             _ = saved.wait(timeout: .now() + 2)
         }
 
-        /// Espera um pouco antes de continuar; se o envio parar nesse meio-tempo, segue na hora.
+        /// Espera um pouco antes de continuar; se o envio parar nesse meio-tempo, segue na hora. Fora da
+        /// tela, espera a volta (`wake`): quem pede mais tempo logo depois de o iPhone avisar que ele acabou
+        /// tem o teclado fechado, e não só suspenso.
         func wait(_ seconds: Double, then work: @escaping () -> Void) {
             let id = UUID()
-            let late: Bool = locked {
+            let now: (stopped: Bool, away: Bool) = locked {
                 if !stopped { waiting[id] = work }
-                return stopped
+                return (stopped: stopped, away: asleep || !MediaPasteboard.isActive)
             }
-            if late {
+            if now.stopped {
                 work()
                 return
             }
-            // O tempo não corre com o teclado suspenso: a espera termina logo que ele volta
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            let go = {
                 let work: (() -> Void)? = self.locked { self.waiting.removeValue(forKey: id) }
                 work?()
+            }
+            let main = DispatchQueue.main
+            guard now.away else {
+                main.asyncAfter(deadline: .now() + seconds, execute: go)
+                return
+            }
+            // Sem o aviso da volta: passados dez segundos, ou o iPhone não vai suspender o teclado, ou já
+            // suspendeu e ele acabou de voltar. Dá para continuar, com o mesmo segundo do `wake`
+            main.asyncAfter(deadline: .now() + 10) { main.asyncAfter(deadline: .now() + 1, execute: go) }
+        }
+
+        /// O teclado voltou para a tela: continua o que esperava por isso. Só um segundo depois, quando o
+        /// iPhone já conta com ele na frente: antes disso, recusaria a conversão.
+        func wake() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                guard MediaPasteboard.isActive else { return }
+                let works: [() -> Void] = self.locked {
+                    defer { self.waiting = [:] }
+                    return Array(self.waiting.values)
+                }
+                works.forEach { $0() }
             }
         }
 
@@ -275,7 +317,7 @@ enum MediaPasteboard {
                 asleep = false
                 if hold != nil { return true }
                 hold = mine
-                pausesAtEnd = !MediaPasteboard.isOnScreen
+                pausesAtEnd = !MediaPasteboard.isActive
                 return false
             }
             if busy { return }
@@ -462,14 +504,10 @@ enum MediaPasteboard {
         }
         // Com um arquivo só, não precisa dizer qual falhou
         let several = parsed.count > 1
-        // Um vídeo que o teclado já tentou e não teve memória: nem baixa, só o app prepara
-        if !original {
-            for (index, url) in parsed.enumerated() {
-                guard let blocked = KeyconSmartVideo.blockedError(for: url) else { continue }
-                completion(.failure(CopyError(reason: blocked, index: several ? index : nil)))
-                return
-            }
-        }
+        // A pessoa acabou de tocar no teclado: ele está na tela, digam o que disserem os avisos do iPhone
+        _ = followHost
+        hostIsAway = false
+        isOnScreen = true
 
         let job = Job(parsed, original: original)
         current = job
@@ -511,18 +549,7 @@ enum MediaPasteboard {
         for _ in 0..<min(maxDownloads, parsed.count) { startNext() }
 
         group.notify(queue: .main) {
-            if !original, !job.isCancelled { leaveToApp(parsed) }
             finish(job, entries.compactMap { $0 }, failure: failure, completion: completion)
-        }
-    }
-
-    /// O iPhone não deixa este teclado converter: quem prepara é o app, e numa ida só todos os vídeos
-    /// deste envio que já baixaram. Só depois de todos pararem: a conversão que para tira a marca dela.
-    private static func leaveToApp(_ urls: [URL]) {
-        guard refusals > maxRefusals, !KeyconSmartVideo.encoderWorks else { return }
-        for url in urls where KeyconSmartVideo.keptSource(for: url) != nil && KeyconSmartVideo.readyFile(for: url) == nil
-            && KeyconSmartVideo.blockedError(for: url) == nil {
-            _ = KeyconSmartVideo.leaveToApp(for: url)
         }
     }
 
@@ -536,10 +563,13 @@ enum MediaPasteboard {
         } else if let failure = failure {
             result = .failure(failure)
         } else {
-            result = write(entries)
-            if case .failure = result, tries < maxCopyTries {
+            // Depois da última cópia, uma volta só para conferir se ela entrou
+            let copies = tries <= maxCopyTries
+            result = tries > 0 && entered(entries) ? .success(isLarge(entries))
+                : copies ? write(entries) : .failure(CopyError(reason: Failure.pasteboard, index: nil))
+            if case .failure = result, copies {
                 job.letSleep()
-                job.wait(pow(2, Double(tries))) { finish(job, entries, failure: nil, tries: tries + 1, completion: completion) }
+                job.wait(min(8, pow(2, Double(tries)))) { finish(job, entries, failure: nil, tries: tries + 1, completion: completion) }
                 return
             }
         }
@@ -554,14 +584,36 @@ enum MediaPasteboard {
 
     // MARK: - Área de transferência
 
+    /// O contador do iPhone antes da última cópia: ele muda quando ela entra. 0 = o iPhone nem deixou ler
+    /// (teclado fora da tela), e quem está lá é a cópia de um envio anterior.
+    private static var countBefore = 0
+
+    /// A cópia anterior entrou depois da resposta? A partir do iOS 27 o iPhone pode responder antes de
+    /// terminar de guardar um arquivo grande. O tipo diz se é a nossa, e não algo que a pessoa copiou.
+    private static func entered(_ entries: [Entry]) -> Bool {
+        let board = UIPasteboard.general
+        guard countBefore > 0, board.changeCount != countBefore, board.numberOfItems == entries.count,
+              entries.allSatisfy({ board.contains(pasteboardTypes: $0.types, inItemSet: nil) }) else { return false }
+        KeyconSmartVideo.report(["step": "copy", "late": true, "count": entries.count, "size": size(of: entries), "ok": true])
+        return true
+    }
+
+    private static func size(of entries: [Entry]) -> Int { entries.reduce(0) { $0 + $1.bytes } }
+
+    /// Algum passou do tamanho seguro para colar?
+    private static func isLarge(_ entries: [Entry]) -> Bool {
+        let limit = KeyconSmartVideo.pasteLimitBytes()
+        return entries.contains { Int64($0.bytes) > limit }
+    }
+
     /**
      * Na memória quando cabe com folga; por arquivo quando é grande. O ajuste "Modo de
      * cópia" (Configurações do teclado) força um dos dois, para comparar nos testes.
      */
     private static func write(_ entries: [Entry]) -> Result<Bool, CopyError> {
         let board = UIPasteboard.general
-        let before = board.changeCount
-        let total = entries.reduce(0) { $0 + $1.bytes }
+        countBefore = board.changeCount
+        let total = size(of: entries)
         // Quanto ainda cabe antes de o iPhone fechar o teclado. Metade é a folga: ao entregar o
         // conteúdo, o iPhone faz cópias dele
         #if targetEnvironment(simulator)
@@ -585,6 +637,7 @@ enum MediaPasteboard {
                 case .file(let url, let type, _):
                     // Lido direto do disco (mapeado), sem ocupar a memória da extensão
                     guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else {
+                        KeyconSmartVideo.report(["step": "copy", "mode": "data", "count": entries.count, "size": total, "ok": false])
                         return .failure(CopyError(reason: Failure.pasteboard, index: nil))
                     }
                     items.append([type: data])
@@ -596,14 +649,12 @@ enum MediaPasteboard {
             board.setItemProviders(entries.map { provider(for: $0, since: start) }, localOnly: true, expirationDate: nil)
         }
         // O iPhone guardou mesmo? (sem isso, a pessoa procuraria um "Colar" que não vem)
-        let copied = board.changeCount != before && board.numberOfItems == entries.count
+        let copied = board.changeCount != countBefore && board.numberOfItems == entries.count
         KeyconSmartVideo.report([
             "step": "copy", "mode": inMemory ? "data" : "file", "count": entries.count, "size": total,
             "freeMB": available / 1_048_576, "ok": copied,
         ])
-        guard copied else { return .failure(CopyError(reason: Failure.pasteboard, index: nil)) }
-        let limit = KeyconSmartVideo.pasteLimitBytes()
-        return .success(entries.contains { Int64($0.bytes) > limit })
+        return copied ? .success(isLarge(entries)) : .failure(CopyError(reason: Failure.pasteboard, index: nil))
     }
 
     /// Entrega o arquivo direto do disco, quando o iPhone pede. Quando ele pede (ao copiar ou só ao
@@ -652,23 +703,14 @@ enum MediaPasteboard {
                 completion(result)
                 return
             }
-            DispatchQueue.main.async {
-                if isOnScreen, KeyconVideoIsError(error, .interrupted), !KeyconSmartVideo.encoderWorks {
-                    refusals += 1
-                    if refusals > maxRefusals {
-                        completion(.failure(KeyconSmartVideo.leaveToApp(for: item.url)))
-                        return
-                    }
-                }
-                item.job.wait(min(8, pow(2, Double(tries)))) {
-                    item.job.stayAwake()
-                    obtain(item, tries: tries + 1, completion: completion)
-                }
+            item.job.wait(min(8, pow(2, Double(tries)))) {
+                item.job.stayAwake()
+                obtain(item, tries: tries + 1, completion: completion)
             }
         }
         if !item.original {
             if let ready = KeyconSmartVideo.readyFile(for: item.url) {
-                done(.success(videoEntry(ready)))
+                done(.success(videoEntry(ready, item.job)))
                 return
             }
             if let source = KeyconSmartVideo.keptSource(for: item.url) {
@@ -833,13 +875,16 @@ enum MediaPasteboard {
         completion(.success(.file(named, type: type.identifier, bytes: size)))
     }
 
-    /// Vídeo baixado: vai como está se já serve; senão, ganha a versão otimizada.
+    /// Vídeo baixado: vai como está se já serve; senão, ganha a versão menor (ou volta o original, se
+    /// o iPhone não deixou nenhuma forma de reduzir dar certo).
     private static func prepareVideo(_ file: URL, _ item: Item, completion: @escaping (Result<Entry, Error>) -> Void) {
         item.meter.optimizing(item.index, 0)
         KeyconSmartVideo.prepare(file: file, remote: item.url, consume: true, lowMemory: true,
                                  progress: { item.meter.optimizing(item.index, $0) }) { ready, _, error in
             if let ready = ready {
-                completion(.success(videoEntry(ready)))
+                // Sem versão menor volta o original: acima do máximo ele não cola em lugar nenhum
+                let entry = videoEntry(ready, item.job)
+                completion(Int64(entry.bytes) <= maxFileBytes ? .success(entry) : .failure(Failure.tooBig))
             } else {
                 completion(.failure(error ?? Failure.unsupported))
             }
@@ -848,11 +893,15 @@ enum MediaPasteboard {
         if item.job.isStopped { item.job.stop(keep: true) }
     }
 
-    /// Vídeo pronto (KeyconSmartVideo): o tipo vem da extensão.
-    private static func videoEntry(_ file: URL) -> Entry {
+    /// Vídeo que vai ser colado (KeyconSmartVideo): o tipo vem da extensão. Ele ganha um segundo nome na
+    /// pasta do envio: o primeiro pode sair do disco (faltou espaço, o app fez uma versão melhor) antes
+    /// de a pessoa colar.
+    private static func videoEntry(_ file: URL, _ job: Job) -> Entry {
+        let mine = job.folder.appendingPathComponent(UUID().uuidString).appendingPathExtension(file.pathExtension)
+        let linked = (try? FileManager.default.linkItem(at: file, to: mine)) != nil
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
         let type = UTType(filenameExtension: file.pathExtension.lowercased()) ?? .mpeg4Movie
-        return .file(file, type: type.identifier, bytes: size)
+        return .file(linked ? mine : file, type: type.identifier, bytes: size)
     }
 
     /**

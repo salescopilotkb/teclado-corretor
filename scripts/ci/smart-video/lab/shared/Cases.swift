@@ -4,6 +4,7 @@ import UIKit
 struct LabCase {
     var id: String
     /// text = copiar um texto (o iPhone, sem o nosso código) · copy = copiar · cancel = copiar e tocar em Cancelar · die = o teclado fecha · leave = sair do app no meio
+    /// kill = o iPhone mata o teclado no meio da conversão, como quando a memória acaba
     /// app = quem copia é o app do laboratório · raw = é o teclado, mas sem o código do KEYCON
     /// context = quanto de um texto comprido o iPhone mostra ao teclado
     /// hide = fechar o teclado no meio, sem sair do app
@@ -17,8 +18,13 @@ struct LabCase {
     /// Quantos segundos fica fora do app (leave) ou com o teclado fechado (hide)
     var away: UInt32 = 20
     var timeout: TimeInterval = 60
-    /// Faz de conta que o iPhone não deixa o teclado converter
-    var refuse = false
+    /// O que o laboratório finge (Falhas.m): o teclado não pode converter, o iPhone também não, e quantos
+    /// MB sobram para o teclado (0 = o simulador, sem limite)
+    var noKeyboard = false
+    var noPhone = false
+    var freeMB = 0
+    /// O iPhone demora a dizer que guardou a cópia
+    var late = false
 }
 
 enum Lab {
@@ -57,7 +63,46 @@ enum Lab {
 
     /// LAB_CASES=controle: quando o "Colar" falha, de quem é a culpa? Do nosso código, de copiar de
     /// dentro de um teclado, ou do próprio simulador?
-    static let cases = ProcessInfo.processInfo.environment["LAB_CASES"] == "controle" ? control : all
+    /// LAB_CASES=falhas: o que só acontece num iPhone de verdade (pouca memória, conversão recusada).
+    static let cases: [LabCase] = {
+        switch ProcessInfo.processInfo.environment["LAB_CASES"] {
+        case "controle": return control
+        case "falhas": return failures
+        default: return all
+        }
+    }()
+
+    /// Em todos, o vídeo tem de ser colado: menor, ou o original quando nada dá certo
+    private static let failures: [LabCase] = {
+        func video(_ id: String, _ files: [String], noPhone: Bool = false, noKeyboard: Bool = false, freeMB: Int = 0) -> LabCase {
+            var one = LabCase(id: id, files: files.map { "\($0)/02-33mb.mp4" }, limitMB: 24, timeout: 240)
+            one.noPhone = noPhone
+            one.noKeyboard = noKeyboard
+            one.freeMB = freeMB
+            return one
+        }
+        // Recém-ligado, o simulador às vezes para uns minutos depois da primeira cópia: o segundo texto espera
+        var list = [LabCase(id: "texto", action: "text", paste: false, timeout: 90), LabCase(id: "texto-2", action: "text", paste: false, timeout: 400)]
+        // A confirmação da cópia chega depois, com o vídeo na memória e por arquivo
+        for mode in ["data", "file"] {
+            var one = LabCase(id: "confirma-depois-\(mode)", files: ["5.mp4"], mode: mode)
+            one.late = true
+            list.append(one)
+        }
+        // Quase sem memória: quem converte é o iPhone
+        list += [video("quase-sem-memoria", ["c"], noKeyboard: true, freeMB: 4), video("quase-sem-memoria-denovo", ["c"])]
+        // Nada converte: vão os originais; na próxima vez, na hora, sem baixar nem tentar de novo
+        list += [video("recusa", ["a", "b"], noPhone: true, noKeyboard: true), video("recusa-a", ["a"]), video("recusa-b", ["b"])]
+        // O iPhone não converte: em 4 MB o teclado nem tenta, em 15 sai em 480p, em 40 em 720p
+        list += [4, 15, 40].map { video("sozinho-\($0)", ["s\($0)"], noPhone: true, freeMB: $0) }
+        // O iPhone mata o teclado no meio, três vezes: cada volta começa na forma seguinte
+        for round in 1...3 { list.append(LabCase(id: "mata-\(round)", action: "kill", files: ["06-longo.mp4"], limitMB: 24, paste: false, timeout: 150)) }
+        list.append(LabCase(id: "mata-e-cola", files: ["06-longo.mp4"], limitMB: 24, timeout: 420))
+        // Com pouca memória: sair do app no meio e voltar, e cancelar
+        list.append(LabCase(id: "sai-no-meio", action: "leave", files: ["y/06-longo.mp4"], limitMB: 24, timeout: 420, freeMB: 15))
+        list.append(LabCase(id: "cancela", action: "cancel", files: ["x/06-longo.mp4"], limitMB: 24, paste: false, freeMB: 4))
+        return list
+    }()
 
     private static let control: [LabCase] = {
         var list = [LabCase(id: "texto", action: "text", timeout: 90), LabCase(id: "ficha", action: "context", paste: false)]
@@ -95,10 +140,6 @@ enum Lab {
         list.append(LabCase(id: "cancela-esperando", action: "cancel", files: ["caindo/30.mp4"], paste: false))
         // O espaço acaba no meio: o aviso tem de falar do espaço, e não da internet
         list.append(LabCase(id: "cheio", action: "full", files: ["semfim/20.mp4"], paste: false, timeout: 90))
-        // O iPhone não deixa o teclado converter: depois de insistir, os dois ficam para o app, e na
-        // próxima ele nem tenta
-        list.append(LabCase(id: "recusa", files: ["a/02-33mb.mp4", "b/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 90, refuse: true))
-        for one in ["a", "b"] { list.append(LabCase(id: "recusa-\(one)", files: ["\(one)/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 30)) }
         // Convertendo de verdade
         list.append(LabCase(id: "converte-33", files: ["02-33mb.mp4"], limitMB: 24, timeout: 240))
         list.append(LabCase(id: "converte-33-denovo", files: ["02-33mb.mp4"], limitMB: 24))

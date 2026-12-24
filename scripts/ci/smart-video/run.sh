@@ -44,6 +44,8 @@ ff -f lavfi -i "$(src 1280x720 30 5 5)" -f lavfi -i "$(tone 5)" $FAST -b:v 2M -c
   -b:v 40M -x265-params "log-level=error:strict-cbr=1:vbv-maxrate=40000:vbv-bufsize=40000:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" \
   -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -tag:v hvc1 -c:a aac "$W/h.mov"
   ff -display_rotation 90 -i "$W/h.mov" -c copy -tag:v hvc1 05-em-pe-hdr.mov ) &
+# Em pé e já guardado assim, sem marca de rotação: como sai dos editores (CapCut, Instagram)
+ff -f lavfi -i "$(src 1080x1920 15 8 30)" -f lavfi -i "$(tone 8)" $FAST $(rate 34M) -c:a aac 15-em-pe-editor.mp4 &
 # Os longos: um trecho repetido, sem gerar tudo de novo (3 min; 1 min e 1 GB). A imagem é comum, e o
 # resto do bitrate é enchimento: com ruído no lugar dele, nenhum codificador chegaria ao limite
 CHEIO="-x264-params nal-hrd=cbr:force-cfr=1"
@@ -51,6 +53,11 @@ CHEIO="-x264-params nal-hrd=cbr:force-cfr=1"
   ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-3min.mp4 ) &
 ( ff -f lavfi -i "$(src 1920x1080 10 10 12)" -f lavfi -i "$(tone 10)" $FAST $(rate 146M) $CHEIO -c:a aac "$W/b.mp4"
   ff -stream_loop 5 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) &
+# Som pesado (ruído, 192 kbps) num limite de 5 MB: o mesmo aperto de uns 4 min em 24 MB
+mkdir "$W/som"
+ff -f lavfi -i "$(src 1280x720 15 45 12)" -f lavfi -i "anoisesrc=d=45:c=pink:r=48000:a=0.6" $FAST $(rate 8M) $CHEIO -c:a aac -b:a 192k "$W/som/14-som-alto.mp4" &
+# E um longo para esse limite: pode ter de descer até 360p
+ff -f lavfi -i "$(src 1280x720 15 75 12)" -f lavfi -i "$(tone 75)" $FAST $(rate 5M) $CHEIO -c:a aac "$W/som/16-longo.mp4" &
 head -c 3000000 /dev/urandom > 08-quebrado.mp4
 wait
 since "vídeos criados"; ls -l "$W/in" | awk 'NR > 1 { printf "      %-22s %7.1f MB\n", $9, $5 / 1048576 }'
@@ -68,8 +75,8 @@ part() { # nome, argumentos do teste
   fi
   wait $pid 2>/dev/null; echo $? > "$log.fim"
 }
-mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/longo" "$W/giga" "$W/l64" "$W/o64"
-ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* "$W/teclado/"; ln 06* "$W/longo/"; ln 07* "$W/giga/"
+mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/o-sozinho" "$W/o-som" "$W/longo" "$W/giga" "$W/l64" "$W/o64"
+ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* 08* 09* 10* 13* 15* "$W/teclado/"; ln 06* "$W/longo/"; ln 07* "$W/giga/"
 ln 04* "$W/l64/04-serve-64.mp4"; ln 06* "$W/l64/"
 part 1-casos casos "$W/in/06-3min.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" &
 part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
@@ -77,7 +84,9 @@ part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
 part 3-app-12MB-3min videos "$W/longo" "$W/out" 12 app &
 part 4-app-24MB-1GB videos "$W/giga" "$W/out" 24 app &
 part 5-teclado-24MB videos "$W/teclado" "$W/o-teclado" 24 teclado &
-part 6-app-64MB videos "$W/l64" "$W/o64" 64 app &
+part 6-teclado-sozinho-24MB videos "$W/teclado" "$W/o-sozinho" 24 sozinho &
+part 7-app-64MB videos "$W/l64" "$W/o64" 64 app &
+part 8-teclado-5MB videos "$W/som" "$W/o-som" 5 teclado &
 wait
 FAIL=0
 for log in "$W"/log/?-*; do
@@ -88,28 +97,32 @@ done
 since "convertidos"
 
 echo "== iPhone 16: som do resultado (deve ser silêncio)"
-loud="$(ffmpeg -hide_banner -i "$W/out/09-dois-sons.mp4" -af volumedetect -vn -f null - 2>&1 | grep -oE 'max_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')"
-echo "${loud:-?} dB"
-awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
+for d in out o-teclado o-sozinho; do
+  loud="$(ffmpeg -hide_banner -i "$W/$d/09-dois-sons.mp4" -af volumedetect -vn -f null - 2>&1 | grep -oE 'max_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')"
+  echo "$d: ${loud:-?} dB"
+  awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
+done
 
 echo "== Quadros pretos no começo e no fim (não pode ter)"
-for f in "$W"/out/1[01]*; do
+for f in "$W"/out/1[01]* "$W"/o-teclado/10* "$W"/o-sozinho/10*; do
   black="$(ffmpeg -hide_banner -i "$f" -an -vf blackframe=90:40 -f null - 2>&1 | grep -c 'pblack:')"
   frames="$(ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames,start_time,duration -of csv=p=0 "$f")"
-  echo "$(basename "$f") | $black pretos | início, duração e quadros: $frames"
+  echo "$(basename "$(dirname "$f")")/$(basename "$f") | $black pretos | início, duração e quadros: $frames"
   [ "$black" = 0 ] || { echo "    FALHOU: quadros pretos"; FAIL=1; }
 done
 [ "$(ls "$W"/out/1[01]* 2>/dev/null | wc -l)" -eq 2 ] || { echo "    FALHOU: faltou um dos vídeos"; FAIL=1; }
 
 echo "== Por fora (ffprobe): índice no começo do arquivo e a imagem na posição certa"
-for f in "$W"/out/0[2-79]*; do
+for f in "$W"/out/{0[2-79],15}* "$W"/o-teclado/{0[235],15}* "$W"/o-sozinho/{0[235],15}*; do
   n="$(basename "$f")"; o="$(ls "$W"/in/"${n%.*}".*)"
   order="$(ffprobe -v trace "$f" 2>&1 | grep -oE "type:'(moov|mdat)'" | awk '!s[$0]++' | tr '\n' ' ')"
   size="$(ffprobe -v error -select_streams v -show_entries stream=codec_name,profile,width,height,color_transfer -of csv=p=0 "$f")"
   small="$(ffprobe -v error -select_streams v -show_entries stream=width,height -of csv=p=0 "$f" | awk -F, '{ printf "scale=270:%d,format=yuv420p", int(270 * $2 / $1 / 2 + 0.5) * 2 }')"
   ssim="$(ffmpeg -hide_banner -ss 2 -i "$f" -ss 2 -i "$o" -frames:v 1 -lavfi "[0:v]$small[a];[1:v]$small[b];[a][b]ssim" -f null - 2>&1 | grep -oE 'All:[0-9.]+' )"
-  echo "$n | $order | $size | semelhança $ssim"
+  echo "$(basename "$(dirname "$f")")/$n | $order | $size | semelhança $ssim"
   case "$order" in "type:'moov'"*) ;; *) echo "    FALHOU: índice no fim"; FAIL=1;; esac
+  # De cabeça para baixo, espelhada ou preta, a imagem dá menos de 0,4; certa, mais de 0,75
+  awk -v v="${ssim#All:}" 'BEGIN { exit !(v + 0 >= 0.6) }' || { echo "    FALHOU: a imagem não é a do vídeo"; FAIL=1; }
 done
 since "fim"
 rm -rf "$W"

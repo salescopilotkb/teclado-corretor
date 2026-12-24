@@ -32,6 +32,8 @@ final class HostController: UIViewController {
     private let field = PasteField()
     private var index = -1
     private var waiting = false
+    /// O processo do teclado que vai fechar (die, kill)
+    private var closing: Int?
     private var pastes = 0
 
     override func viewDidLoad() {
@@ -88,12 +90,13 @@ final class HostController: UIViewController {
         }
         waiting = true
         Lab.write("lab-command.json", [
-            "id": test.id, "action": test.action, "files": test.files, "limitMB": test.limitMB, "mode": test.mode, "refuse": test.refuse,
+            "id": test.id, "action": test.action, "files": test.files, "limitMB": test.limitMB, "mode": test.mode,
+            "falhas": ["teclado": test.noKeyboard, "iphone": test.noPhone, "livreMB": test.freeMB, "tardia": test.late],
         ])
         // O teclado que fechou não responde
-        if test.action == "die" {
+        if ["die", "kill"].contains(test.action) {
             waiting = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.state.text = "copiado \(test.id)|teclado fechado" }
+            closing = Lab.read("lab-alive.json")?["pid"] as? Int ?? 0
         }
     }
 
@@ -103,11 +106,16 @@ final class HostController: UIViewController {
         let pid = beat?["pid"] as? Int ?? 0, full = beat?["full"] as? Bool ?? false
         let stops = Lab.read("lab-stopped.json")?["count"] as? Int ?? 0
         alive.text = (age < 2 ? "vivo \(pid)" : "parado") + " avisos: \(stops) acesso total: \(full)"
+        // Fechou: parou de dar sinal, ou o iPhone já abriu outro no lugar
+        if let old = closing, age > 5 || pid != old {
+            closing = nil
+            state.text = "copiado \(Lab.cases[index].id)|teclado fechado"
+        }
         guard waiting, let result = Lab.read("lab-result.json"), result["id"] as? String == Lab.cases[index].id else { return }
         waiting = false
         func text(_ key: String) -> String { "\(result[key] ?? "?")" }
         state.text = "copiado \(Lab.cases[index].id)|\(text("message"))|\(text("seconds")) s|memória \(text("baseMB")) → \(text("peakMB")) MB|parou \(text("stall")) s"
-            + "|\(text("phases"))|\(text("items")) x \(text("types"))|pedaços no disco: \(text("loose"))"
+            + "|\(text("phases"))|\(text("items")) x \(text("types"))|pedaços no disco: \(text("loose"))|formas: \(text("steps"))"
     }
 
     // MARK: Colar
