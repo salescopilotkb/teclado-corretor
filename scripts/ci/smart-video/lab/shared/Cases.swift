@@ -88,9 +88,10 @@ enum Lab {
         list.append(LabCase(id: "teclado-fechado", action: "hide", files: ["arrasta/10.mp4"], away: 40, timeout: 120))
         // Cancelar com o arquivo ainda baixando: o que já veio tem de sair do disco
         list.append(LabCase(id: "cancela-baixando", action: "cancel", files: ["arrasta/30.mp4"], paste: false))
-        // O iPhone não deixa o teclado converter: depois de insistir, fica para o app, e na próxima nem tenta
-        list.append(LabCase(id: "recusa", files: ["outro/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 90, refuse: true))
-        list.append(LabCase(id: "recusa-denovo", files: ["outro/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 30))
+        // O iPhone não deixa o teclado converter: depois de insistir, os dois ficam para o app, e na
+        // próxima ele nem tenta
+        list.append(LabCase(id: "recusa", files: ["a/02-33mb.mp4", "b/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 90, refuse: true))
+        for one in ["a", "b"] { list.append(LabCase(id: "recusa-\(one)", files: ["\(one)/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 30)) }
         // Convertendo de verdade
         list.append(LabCase(id: "converte-33", files: ["02-33mb.mp4"], limitMB: 24, timeout: 240))
         list.append(LabCase(id: "converte-33-denovo", files: ["02-33mb.mp4"], limitMB: 24))
