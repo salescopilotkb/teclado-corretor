@@ -2,6 +2,9 @@
 #import <Foundation/Foundation.h>
 #import "KeyconSmartVideo.h"
 
+// Ver stubs-mac/os/proc.h
+size_t testeMemoriaLivre(void) { return 1024u << 20; }
+
 static NSString *temp(NSString *nome) { return [NSTemporaryDirectory() stringByAppendingPathComponent:nome]; }
 
 static NSSet<NSString *> *pedacos(void) {
