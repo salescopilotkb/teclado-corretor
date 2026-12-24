@@ -249,15 +249,17 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - (B) Interação com o campo de texto — textDocumentProxy
     // UITextDocumentProxy é o equivalente iOS do InputConnection.
 
-    /// Última edição feita pelo próprio teclado (ver fieldChanged).
-    private var lastOwnEdit: CFTimeInterval = 0
+    /// Última edição feita pelo próprio teclado, nesta ou noutra vez que ele abriu (ver fieldChanged).
+    private static var lastOwnEdit: CFTimeInterval = 0
+    /// Quando a última ficha de produto entrou no campo (-1 = nenhuma, desde que o iPhone ligou o teclado).
+    private static var captionEdit: CFTimeInterval = -1
 
     func insert(_ text: String) {
-        lastOwnEdit = CACurrentMediaTime()
+        Self.lastOwnEdit = CACurrentMediaTime()
         textDocumentProxy.insertText(text)
     }
     func deleteBackward() {
-        lastOwnEdit = CACurrentMediaTime()
+        Self.lastOwnEdit = CACurrentMediaTime()
         textDocumentProxy.deleteBackward()
     }
     func sendEnter() { insert("\n") }
@@ -284,13 +286,12 @@ final class KeyboardViewController: UIInputViewController {
         if text != Self.lastCaption || !isBeforeCursor(text) {
             Self.lastCaption = text
             insert(text)
+            Self.captionEdit = Self.lastOwnEdit
         }
-        let edit = lastOwnEdit
-        return { [weak self] in
-            // Só se nada mudou desde então: o que a pessoa escreveu depois é dela. Se ela fechou e abriu
-            // o teclado no meio, o da tela é outro, que não pode ter escrito nada ainda
-            guard let onScreen = Self.shared, onScreen.lastOwnEdit == (onScreen === self ? edit : 0),
-                  onScreen.isBeforeCursor(text) else { return }
+        return {
+            // No teclado que está na tela: ela pode ter fechado e aberto no meio. E só se nada mudou desde
+            // que a ficha entrou: o que a pessoa escreveu depois é dela
+            guard let onScreen = Self.shared, Self.lastOwnEdit == Self.captionEdit, onScreen.isBeforeCursor(text) else { return }
             onScreen.replaceTextBeforeCursor(text.count, "")
         }
     }
@@ -430,7 +431,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Troca os `count` caracteres antes do cursor por `text` (sugestões).
     func replaceTextBeforeCursor(_ count: Int, _ text: String) {
-        lastOwnEdit = CACurrentMediaTime()
+        Self.lastOwnEdit = CACurrentMediaTime()
         for _ in 0..<max(0, count) { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(text)
     }
@@ -456,7 +457,7 @@ final class KeyboardViewController: UIInputViewController {
      */
     private func fieldChanged() {
         pendingFieldChange?.cancel()
-        let own = CACurrentMediaTime() - lastOwnEdit < 0.25
+        let own = CACurrentMediaTime() - Self.lastOwnEdit < 0.25
         let work = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
             self.pendingFieldChange = nil
