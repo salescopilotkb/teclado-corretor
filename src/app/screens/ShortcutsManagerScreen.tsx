@@ -22,6 +22,7 @@ import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpl
 import { canRecord, cancelRecording, RecorderError, startRecording, stopRecording } from '../../native/AudioRecorder';
 import { pickAudioFile } from '../../native/MediaPicker';
 import { AudioPlayButton } from '../../keyboard/components/AudioPlayButton';
+import { AudioTimeline } from '../../keyboard/components/AudioTimeline';
 import { deleteUploadedMedia, formatDuration } from '../../services/mediaUpload';
 import type { LocalMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
@@ -74,9 +75,10 @@ function quickTitle(now = new Date()): string {
 
 /**
  * `initialTab`: abre direto numa aba (ex.: "Áudios" no Início abre os áudios).
- * `recordNow`: veio do teclado do iPhone para gravar. Começa na hora e, ao parar, salva sozinho.
+ * `toRecord`: veio do teclado do iPhone para gravar. Abre no "Gravar agora" (só grava quando a
+ * pessoa toca) e, ao parar, salva sozinho.
  */
-export function ShortcutsManagerScreen({ initialTab = 'text', recordNow = false }: { initialTab?: ShortcutTab; recordNow?: boolean } = {}) {
+export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false }: { initialTab?: ShortcutTab; toRecord?: boolean } = {}) {
   const colors = useColors();
   const styles = useStyles();
   const [shortcuts, setShortcuts] = useState<ShortcutsData>(() => Repo.getShortcuts());
@@ -106,7 +108,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', recordNow = false 
   const titleNow = useRef('');
   titleNow.current = audioForm?.title ?? '';
   useEffect(() => {
-    if (!recordNow || !canRecord) return;
+    if (!toRecord || !canRecord) return;
     const tooMany = limitError('audio');
     if (tooMany) {
       alertPlanLimit(tooMany);
@@ -114,7 +116,6 @@ export function ShortcutsManagerScreen({ initialTab = 'text', recordNow = false 
     }
     quick.current = true;
     setAudioForm({ ...EMPTY_AUDIO_FORM, title: quickTitle() });
-    handleStartRecording();
     // Só ao abrir a tela
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -508,6 +509,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', recordNow = false 
             </View>
           ) : audioForm.url ? (
             // Já tem áudio: mostra e deixa trocar
+            <>
             <View style={styles.audioReady}>
               <IconTile name="audio" size={36} />
               <View style={styles.flex}>
@@ -517,11 +519,13 @@ export function ShortcutsManagerScreen({ initialTab = 'text', recordNow = false 
                 </Text>
               </View>
               {/* Ouvir antes de salvar: a gravação ficou boa? */}
-              <AudioPlayButton uri={audioForm.url} label testID="audio-form-play" />
+              <AudioPlayButton uri={audioForm.url} duration={audioForm.duration} label testID="audio-form-play" />
               <Pressable hitSlop={6} onPress={() => setAudioForm({ ...audioForm, url: '', storagePath: undefined })}>
                 <Text style={styles.linkText}>{t('Trocar')}</Text>
               </Pressable>
             </View>
+            <AudioTimeline uri={audioForm.url} duration={audioForm.duration} always testID="audio-form-timeline" />
+            </>
           ) : (
             <>
               <SourceButtons
@@ -657,8 +661,9 @@ export function ShortcutsManagerScreen({ initialTab = 'text', recordNow = false 
                 <Text style={styles.itemTitle}>{item.title}</Text>
                 {item.duration ? <Text style={styles.durationBadge}>{item.duration}</Text> : null}
                 {/* Ouvir o áudio salvo: saber qual é qual */}
-                <AudioPlayButton uri={item.audioUrl} compact testID={`audio-play-${item.id}`} />
+                <AudioPlayButton uri={item.audioUrl} duration={item.duration} compact testID={`audio-play-${item.id}`} />
               </View>
+              <AudioTimeline uri={item.audioUrl} duration={item.duration} testID={`audio-timeline-${item.id}`} />
               {item.transcript ? <Text style={styles.transcriptText}>"{item.transcript}"</Text> : null}
               <Text style={styles.urlText} numberOfLines={1}>
                 {item.storagePath ? t('Áudio salvo na nuvem') : item.audioUrl}

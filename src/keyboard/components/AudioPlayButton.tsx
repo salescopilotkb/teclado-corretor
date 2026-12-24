@@ -1,63 +1,31 @@
 /**
- * ▶ Ouvir / ■ Parar o áudio de um atalho, no app e no teclado: antes de salvar
+ * ▶ Ouvir / ❚❚ Pausar o áudio de um atalho, no app e no teclado: antes de salvar
  * (conferir se a gravação ficou boa) e na lista (saber qual áudio é qual).
- * Tocar outro áudio para o que estava tocando.
+ * Tocar outro áudio para o que estava tocando. A barra de tempo é o AudioTimeline.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { t } from '../../i18n';
-import { canPlay, playAudio, stopAudio } from '../../native/AudioPlayer';
+import { canPlay } from '../../native/AudioPlayer';
+import { releaseAudio, toggleAudio, useAudioPlayback } from '../../native/audioPlayback';
 import { makeStyles, radius, spacing, useColors } from '../theme';
+import { durationMs } from './AudioTimeline';
 
-/** O botão que está tocando agora (o outro volta para ▶ quando um novo começa). */
-let playingId: symbol | null = null;
-const listeners = new Set<() => void>();
-
-export function AudioPlayButton({ uri, label, testID, compact }: { uri?: string; label?: boolean; testID?: string; compact?: boolean }) {
+export function AudioPlayButton({ uri, duration, label, testID, compact }: { uri?: string; duration?: string; label?: boolean; testID?: string; compact?: boolean }) {
   const styles = useStyles();
   const colors = useColors();
-  const me = useRef(Symbol('audio')).current;
-  const [playing, setPlaying] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const playback = useAudioPlayback(uri);
+  const playing = !!playback?.playing;
+  const failed = !!playback?.failed;
 
-  useEffect(() => {
-    const sync = () => setPlaying(playingId === me);
-    listeners.add(sync);
-    return () => {
-      listeners.delete(sync);
-      // Saiu da tela tocando: para
-      if (playingId === me) {
-        playingId = null;
-        stopAudio();
-      }
-    };
-  }, [me]);
+  // Saiu da tela (ou trocou de áudio) tocando: para
+  useEffect(() => () => {
+    if (uri) releaseAudio(uri);
+  }, [uri]);
 
   if (!canPlay || !uri) return null;
 
-  const set = (id: symbol | null) => {
-    playingId = id;
-    listeners.forEach(fn => fn());
-  };
-
-  const toggle = async () => {
-    if (playing) {
-      set(null);
-      await stopAudio();
-      return;
-    }
-    setFailed(false);
-    set(me);
-    try {
-      await playAudio(uri);
-    } catch {
-      setFailed(true);
-    } finally {
-      if (playingId === me) set(null);
-    }
-  };
-
-  const a11y = playing ? t('Parar o áudio') : t('Ouvir o áudio');
+  const a11y = playing ? t('Pausar o áudio') : t('Ouvir o áudio');
   return (
     <Pressable
       testID={testID}
@@ -65,13 +33,18 @@ export function AudioPlayButton({ uri, label, testID, compact }: { uri?: string;
       accessibilityLabel={a11y}
       accessibilityState={{ selected: playing }}
       hitSlop={6}
-      onPress={toggle}
+      onPress={() => toggleAudio(uri, durationMs(duration))}
       style={({ pressed }) => [styles.btn, compact && styles.btnCompact, playing && styles.btnOn, pressed && { opacity: 0.7 }]}>
-      {/* ▶ ou ■ desenhados (sem depender de um ícone a mais) */}
-      {playing ? <View style={[styles.stop, { backgroundColor: colors.onPrimary }]} /> : <View style={[styles.play, { borderLeftColor: colors.primaryText }]} />}
+      {/* ▶ ou ❚❚ desenhados (sem depender de um ícone a mais) */}
+      {playing ? (
+        <View style={styles.pause}>
+          <View style={[styles.pauseBar, { backgroundColor: colors.onPrimary }]} />
+          <View style={[styles.pauseBar, { backgroundColor: colors.onPrimary }]} />
+        </View>
+      ) : <View style={[styles.play, { borderLeftColor: colors.primaryText }]} />}
       {label ? (
         <Text style={[styles.text, playing && styles.textOn]} numberOfLines={1}>
-          {failed ? t('Não tocou') : playing ? t('Parar') : t('Ouvir')}
+          {failed ? t('Não tocou') : playing ? t('Pausar') : t('Ouvir')}
         </Text>
       ) : null}
     </Pressable>
@@ -102,7 +75,8 @@ const useStyles = makeStyles(colors => ({
     borderTopColor: 'transparent',
     borderBottomColor: 'transparent',
   },
-  stop: { width: 11, height: 11, borderRadius: 2 },
+  pause: { flexDirection: 'row', gap: 3 },
+  pauseBar: { width: 4, height: 13, borderRadius: 1 },
   text: { fontSize: 13, fontWeight: '600', color: colors.primaryText },
   textOn: { color: colors.onPrimary },
 }));

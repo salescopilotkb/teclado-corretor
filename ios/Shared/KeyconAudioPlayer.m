@@ -1,6 +1,7 @@
 // KeyconAudioPlayer (iOS) — toca os áudios dos atalhos (ouvir antes e depois de
 // salvar), no app e no teclado. Mesma API JS do AudioPlayerModule.kt:
-// play(uri) termina quando o áudio acaba (YES) ou é parado/trocado (NO); stop().
+// play(uri) termina quando o áudio acaba (YES) ou é parado/trocado (NO); stop(),
+// pause(), resume(), seek(ms) e status() (barra de tempo).
 // Aceita o arquivo recém-gravado (file:// ou caminho) e o link da nuvem (https).
 #import <AVFoundation/AVFoundation.h>
 #import <React/RCTBridgeModule.h>
@@ -94,6 +95,45 @@ RCT_EXPORT_METHOD(stop:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejec
 {
   [self finish:NO];
   resolve(@YES);
+}
+
+RCT_EXPORT_METHOD(pause:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+{
+  [self.player pause];
+  resolve(@YES);
+}
+
+RCT_EXPORT_METHOD(resume:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+{
+  [self.player play];
+  resolve(@YES);
+}
+
+RCT_EXPORT_METHOD(seek:(nonnull NSNumber *)ms resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+{
+  if (!self.player) {
+    resolve(@NO);
+    return;
+  }
+  CMTime to = CMTimeMakeWithSeconds(MAX(0, ms.doubleValue) / 1000.0, 600);
+  [self.player seekToTime:to
+          toleranceBefore:kCMTimeZero
+           toleranceAfter:kCMTimeZero
+        completionHandler:^(BOOL finished) {
+          resolve(@(finished));
+        }];
+}
+
+RCT_EXPORT_METHOD(status:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+{
+  AVPlayerItem *item = self.player.currentItem;
+  if (!item) {
+    resolve([NSNull null]);
+    return;
+  }
+  double position = CMTimeGetSeconds(self.player.currentTime);
+  double duration = CMTIME_IS_NUMERIC(item.duration) ? CMTimeGetSeconds(item.duration) : 0;
+  resolve(@{ @"position" : @(isfinite(position) ? round(position * 1000) : 0), @"duration" : @(round(duration * 1000)) });
 }
 
 - (void)invalidate

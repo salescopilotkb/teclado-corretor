@@ -222,7 +222,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       setScheduleClientId(null);
       setProductStart(action?.type === 'new-product' ? { folderId: action.folderId } : null);
       if (tab === 'shortcuts') {
-        // Teclado do iPhone → "Gravar áudio": os Áudios abrem já gravando
+        // Teclado do iPhone → "Gravar áudio": os Áudios abrem prontos para gravar
         setHomeSection(action?.type === 'audio-shortcut' ? 'record' : 'shortcuts');
         setCurrentTab('home');
       } else setCurrentTab(tab);

@@ -1614,7 +1614,6 @@ export const EN: Record<string, string> = {
   "O Início fica sempre na barra. Escolha até {max} ícones abaixo, na ordem em que quer vê-los.": "Home always stays on the bar. Pick up to {max} icons below, in the order you want to see them.",
   "A barra está cheia. Toque num ícone marcado para tirá-lo.": "The bar is full. Tap a checked icon to remove it.",
   "Voltar à barra padrão": "Restore default bar",
-  "Parar o áudio": "Stop the audio",
   "Ouvir o áudio": "Play the audio",
   "Não tocou": "Couldn’t play",
   "Ouvir": "Play",
@@ -1925,4 +1924,7 @@ export const EN: Record<string, string> = {
   "Áudio {when}": "Audio {when}",
   "Áudio salvo": "Audio saved",
   "Volte para a conversa pelo nome do app no canto de cima da tela. O áudio já está no teclado, em Atalhos › Áudio.": "Go back to the chat by tapping the app name in the top corner of the screen. The audio is already on the keyboard, under Shortcuts › Audio.",
+  "Pausar": "Pause",
+  "Pausar o áudio": "Pause the audio",
+  "Posição do áudio": "Audio position",
 };

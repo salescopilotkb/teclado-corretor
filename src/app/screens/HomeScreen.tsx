@@ -70,7 +70,7 @@ export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root' }: P
         <View style={styles.subHeaderBar}>
           <SubHeader title={section === 'shortcuts' ? t('Atalhos') : t('Áudios')} onBack={back} />
         </View>
-        <ShortcutsManagerScreen initialTab={section === 'shortcuts' ? 'text' : 'audio'} recordNow={section === 'record'} />
+        <ShortcutsManagerScreen initialTab={section === 'shortcuts' ? 'text' : 'audio'} toRecord={section === 'record'} />
       </View>
     );
   }

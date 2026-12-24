@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { cancelRecording, canRecord, startRecording, stopRecording } from '../../native/AudioRecorder';
 import { AudioPlayButton } from './AudioPlayButton';
+import { AudioTimeline } from './AudioTimeline';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { HeightMode } from '../../native/KeyboardBridge';
 import { formatDuration } from '../../services/mediaUpload';
@@ -141,12 +142,16 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
                   icon="audio"
                   onPress={() => setScreen({ name: 'form', kind: 'audio', id: item.id })}
                   trailing={
-                    <UseButton
-                      testID={`use-search-audio-${item.id}`}
-                      onPress={close(() => sendAudio(item))}
-                      onLongPress={close(() => onInsert(audioLink(item)))}
-                    />
+                    <View style={styles.audioActions}>
+                      <AudioPlayButton uri={item.audioUrl} duration={item.duration} compact testID={`play-search-audio-${item.id}`} />
+                      <UseButton
+                        testID={`use-search-audio-${item.id}`}
+                        onPress={close(() => sendAudio(item))}
+                        onLongPress={close(() => onInsert(audioLink(item)))}
+                      />
+                    </View>
                   }
+                  footer={<AudioTimeline uri={item.audioUrl} duration={item.duration} />}
                 />
               ))}
               {links.length > 0 && <ResultsSection title={t('Links')} />}
@@ -174,7 +179,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
     link: shortcuts.links.length,
   };
   const edit = (id: string) => setScreen({ name: 'form', kind: filter, id });
-  // iPhone: a Apple não dá microfone a teclados. Um toque abre o app já gravando; ele salva sozinho
+  // iPhone: a Apple não dá microfone a teclados. Um toque abre o app pronto para gravar; ele salva sozinho
   const recordInApp = filter === 'audio' && !(canRecord && KeyboardBridge.canUseMic) && canOpenInApp;
   /** Segurou e arrastou um atalho: grava a ordem nova. */
   const reorder = (field: keyof ShortcutsData, next: ShortcutsData[keyof ShortcutsData]) => {
@@ -261,10 +266,11 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
               trailing={
                 // Ouvir (saber qual áudio é) e Usar (enviar na conversa)
                 <View style={styles.audioActions}>
-                  <AudioPlayButton uri={item.audioUrl} compact testID={`play-audio-${item.id}`} />
+                  <AudioPlayButton uri={item.audioUrl} duration={item.duration} compact testID={`play-audio-${item.id}`} />
                   <UseButton testID={`use-audio-${item.id}`} onPress={() => sendAudio(item)} onLongPress={() => onInsert(audioLink(item))} />
                 </View>
               }
+              footer={<AudioTimeline uri={item.audioUrl} duration={item.duration} testID={`timeline-audio-${item.id}`} />}
             />
           )}
         />
@@ -415,7 +421,7 @@ function LinkForm({ item, onCancel, onSaved, onDelete }: FormProps<LinkShortcut>
   );
 }
 
-/** iPhone: o app abre gravando um áudio novo, que aparece aqui quando a pessoa volta. */
+/** iPhone: o app abre pronto para gravar um áudio novo, que aparece aqui quando a pessoa volta. */
 const openRecorder = () => openInApp({ tab: 'shortcuts', action: { type: 'audio-shortcut' } });
 
 const AUDIO_FIELDS: FormFieldSpec[] = [{ key: 'title', label: 'Título', placeholder: 'Ex: Boas-vindas, Explicação do serviço' }];
@@ -533,9 +539,10 @@ function AudioForm({ item, onCancel, onSaved, onDelete }: FormProps<AudioShortcu
                 {audio.duration ? t('Áudio pronto ({duration})', { duration: audio.duration }) : t('Áudio pronto')}
               </Text>
               {/* Ouvir antes de salvar: a gravação ficou boa? */}
-              <AudioPlayButton uri={audio.audioUrl} label testID="audio-ready-play" />
+              <AudioPlayButton uri={audio.audioUrl} duration={audio.duration} label testID="audio-ready-play" />
             </View>
           ) : null}
+          {audio ? <AudioTimeline uri={audio.audioUrl} duration={audio.duration} always testID="audio-ready-timeline" /> : null}
           <View style={styles.rowGap}>
             {canRecord && KeyboardBridge.canUseMic && (
               <ActionButton
