@@ -652,7 +652,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       if (phase === 'download' && Date.now() - start < PROGRESS_AFTER_MS) return;
       show();
     });
-    const silent = Platform.OS === 'ios' ? setTimeout(() => !shown && show(), SILENT_AFTER_MS) : undefined;
+    const silent = KeyboardBridge.isIosKeyboard ? setTimeout(() => !shown && show(), SILENT_AFTER_MS) : undefined;
     try {
       return await work();
     } finally {
