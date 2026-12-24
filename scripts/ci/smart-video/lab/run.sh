@@ -6,7 +6,7 @@
 # iPhone: isso só num aparelho.
 # Uso (num Mac, com Xcode e XcodeGen): bash scripts/ci/smart-video/lab/run.sh
 set -uo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../../../.." && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 # LAB_APP=1 (ver app.sh): em vez do teclado do laboratório, o app e o teclado do KEYCON
 KEYBOARD=com.keycon.lab.keyboard; TEST=LabTests; PROCESS=LabKeyboard
 [ "${LAB_APP:-}" ] && { KEYBOARD=com.keycon.app.keyboard; TEST=AppTests; PROCESS=CorretorKeyboardExtension; }
@@ -75,13 +75,7 @@ compila() {
   grep -E "error:|warning: .*(MediaPasteboard|Keycon)" "$OUT/compilacao.log" | sort -u | head -30
   since "compilado ($status)"
   [ $status = 0 ] && [ "${LAB_APP:-}" ] || return $status
-  cd "$ROOT" && xcodebuild build -workspace ios/CorretorKeyboard.xcworkspace -scheme CorretorKeyboard -configuration Release -sdk iphonesimulator \
-    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$W/app" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
-    CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= GCC_OPTIMIZATION_LEVEL=0 SWIFT_OPTIMIZATION_LEVEL=-Onone \
-    > "$OUT/compilacao-app.log" 2>&1
-  status=$?
-  grep -E "error:" "$OUT/compilacao-app.log" | sort -u | head -30
-  since "app compilado ($status)"; return $status
+  ditto -x -k "$HERE/app.zip" "$W/app"
 }
 
 videos & V=$!
@@ -93,7 +87,7 @@ UDID="$(cat "$W/udid")"; DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UD
 
 # O teclado do laboratório ligado, com Acesso Total, como em Ajustes › Geral › Teclado
 xcrun simctl install "$UDID" "$W/dd/Build/Products/Debug-iphonesimulator/LabHost.app"
-[ "${LAB_APP:-}" ] && xcrun simctl install "$UDID" "$W/app/Build/Products/Release-iphonesimulator/CorretorKeyboard.app"
+[ "${LAB_APP:-}" ] && xcrun simctl install "$UDID" "$W/app/CorretorKeyboard.app"
 xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array $KEYBOARD "en_US@sw=QWERTY;hw=Automatic"
 xcrun simctl spawn "$UDID" defaults write -g AppleKeyboardsExpanded -int 1
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true

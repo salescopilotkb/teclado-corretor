@@ -1,11 +1,15 @@
 #!/bin/bash
 # O mesmo laboratório (run.sh) com o app e o teclado do KEYCON de verdade, em modo demonstração
-# (sem login nem servidor), com vídeos de teste no Locker. Muda arquivos do projeto: só na CI.
-# Uso: CI=true bash scripts/ci/smart-video/lab/app.sh
+# (sem login nem servidor), com vídeos de teste no Locker. Em duas vezes, porque um trabalho da CI
+# não passa de 60 min e só compilar o app leva uns 40:
+#   1ª  sem o app.zip: compila para o simulador e deixa app.zip no resultado;
+#   2ª  com ele salvo nesta pasta: testa.
+# Muda arquivos do projeto: só na CI. Uso: CI=true bash scripts/ci/smart-video/lab/app.sh
 set -uo pipefail
 [ "${CI:-}" = true ] || { echo "só na CI (muda index.js e a configuração)"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../../../.." && pwd)"
 export LAB_OUT="${LAB_OUT:-$(mktemp -d)}"; mkdir -p "$LAB_OUT"
+[ -f "$HERE/app.zip" ] && { LAB_APP=1 exec bash "$HERE/run.sh"; }
 cd "$ROOT" || exit 1
 
 sed -i '' 's/DEMO_MODE = false/DEMO_MODE = true/' src/config/demo.ts
@@ -32,4 +36,13 @@ cd ios || exit 1
 sed 's/^  preGenCommand:.*//' project.yml > project-lab.yml
 xcodegen generate -q --spec project-lab.yml && pod install > "$LAB_OUT/pods.log" 2>&1 || { tail -40 "$LAB_OUT/pods.log"; exit 1; }
 printf '%4ds  pods\n' $SECONDS
-LAB_APP=1 exec bash "$HERE/run.sh"
+cd "$ROOT" && xcodebuild build -workspace ios/CorretorKeyboard.xcworkspace -scheme CorretorKeyboard -configuration Release -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/app ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
+  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf \
+  > "$LAB_OUT/compilacao-app.log" 2>&1
+status=$?
+printf '%4ds  app compilado (%s)\n' $SECONDS $status
+[ $status = 0 ] || { grep -E "error:" "$LAB_OUT/compilacao-app.log" | sort -u | head -30; tail -30 "$LAB_OUT/compilacao-app.log"; exit 1; }
+APP=/tmp/app/Build/Products/Release-iphonesimulator/CorretorKeyboard.app
+codesign -d --entitlements - "$APP/PlugIns/CorretorKeyboardExtension.appex" 2>&1 | head -20
+ditto -c -k --keepParent "$APP" "$LAB_OUT/app.zip" && ls -lh "$LAB_OUT/app.zip" && echo "LAB: APP COMPILADO"
