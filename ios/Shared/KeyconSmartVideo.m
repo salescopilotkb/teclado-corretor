@@ -427,7 +427,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   }];
   @synchronized(self) {
     NSURL *remote = gDownloadURL;
-    if (!gDownload || [self sideThatFailed:[self keyForURL:remote]]) return;
+    if (!gDownload || [self isWanted:[self keyForURL:remote]]) return;
     [gDownload cancelByProducingResumeData:^(NSData *part) {
       [KeyconSmartVideo keepPart:part forURL:remote];
     }];
@@ -503,6 +503,15 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   NSString *text = [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:nil];
   NSDate *date = [[NSFileManager defaultManager] attributesOfItemAtPath:file.path error:nil].fileModificationDate;
   return date && -date.timeIntervalSinceNow > 24 * 60 * 60 ? 0 : text.integerValue;
+}
+
+/**
+ * O teclado pediu este vídeo ao app: não teve memória nem em 480p, ou parou no meio e o vídeo baixado
+ * ainda espera. Depois de Cancelar não é mais um pedido, e o app não gasta os dados do celular com ele.
+ */
++ (BOOL)isWanted:(NSString *)key {
+  NSInteger failed = [self sideThatFailed:key];
+  return failed > 0 && (failed <= 480 || [self keptSourceForKey:key] != nil);
 }
 
 + (nullable NSError *)blockedErrorForURL:(NSURL *)remote {
@@ -772,7 +781,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   NSString *key = [self keyForURL:remote];
   KeyconVideoRun *run = [KeyconVideoRun new];
   // Um vídeo antigo do Locker, que o app deixa pronto com calma (ver `yieldToUrgent`)
-  run.background = consume && !lowMemory && ![self sideThatFailed:key];
+  run.background = consume && !lowMemory && ![self isWanted:key];
   [self start:run key:key];
   NSURL *source = consume ? [self keepSource:file key:key] : file;
   dispatch_async([self workQueue], ^{
@@ -925,13 +934,10 @@ RCT_EXPORT_METHOD(states:(NSArray<NSString *> *)remoteUrls
     NSURL *remote = [NSURL URLWithString:url];
     NSString *key = remote ? [KeyconSmartVideo keyForURL:remote] : @"";
     NSDictionary *record = remote ? [KeyconSmartVideo recordForKey:key] : nil;
-    NSInteger failed = remote ? [KeyconSmartVideo sideThatFailed:key] : 0;
     NSString *state = record ? @"reduced" : @"missing";
     if (record && ![record[@"reduced"] boolValue]) state = @"ready";
     else if ([KeyconSmartVideo isRunning:key]) state = @"busy";
-    // Em 720p não deu, mas em 480p pode dar: só é um pedido se o vídeo baixado ainda espera
-    // (quem cancelou não quer mais, e o app não gasta os dados do celular com ele)
-    else if (failed > 0 && (failed <= 480 || [KeyconSmartVideo keptSourceForKey:key])) state = @"wanted";
+    else if (remote && [KeyconSmartVideo isWanted:key]) state = @"wanted";
     [states addObject:state];
   }
   resolve(states);

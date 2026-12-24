@@ -244,10 +244,12 @@ final class KeyboardBridge: RCTEventEmitter {
         return KeyconVideoIsError(error, .memory) ? "E_MEMORY" : "E_COPY"
     }
 
-    /// O iPhone fechou o teclado enquanto ele preparava um vídeo? "again", "memory" ou null (KeyconSmartVideo.h).
+    /// O iPhone fechou o teclado no meio de um envio? "again" e "memory" (preparava um vídeo, ver
+    /// KeyconSmartVideo.h), "stopped" (baixava ou copiava) ou null.
     @objc func takeUnfinishedVideo(_ resolve: @escaping RCTPromiseResolveBlock,
                                    rejecter reject: @escaping RCTPromiseRejectBlock) {
-        resolve(KeyconSmartVideo.takeUnfinished())
+        let stopped = MediaPasteboard.takeStopped()
+        resolve(KeyconSmartVideo.takeUnfinished() ?? (stopped ? "stopped" : nil))
     }
 
     /// Botão Cancelar, enquanto baixa e prepara o arquivo.

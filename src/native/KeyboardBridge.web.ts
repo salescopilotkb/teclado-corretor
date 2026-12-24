@@ -21,7 +21,7 @@ export type CommitImageResult = 'sent' | 'unsupported' | 'failed' | CopiedResult
 
 export type ShareResult = 'direct' | 'chooser' | CopiedResult;
 export const isCopied = (result: CommitImageResult | ShareResult): result is CopiedResult => result === 'copied' || result === 'copied-large';
-export type UnfinishedVideo = 'again' | 'memory' | null;
+export type UnfinishedVideo = 'again' | 'memory' | 'stopped' | null;
 
 export type HeightMode = 'normal' | 'tall' | 'expanded' | 'translate';
 export interface KeyboardHeights {
