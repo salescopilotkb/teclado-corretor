@@ -53,6 +53,8 @@ enum Lab {
         list.append(LabCase(id: "sai-baixando-denovo", files: ["arrasta/15.mp4"], timeout: 120))
         // Rolou a conversa: o teclado fecha, e o download continua ou espera a volta
         list.append(LabCase(id: "teclado-fechado", action: "hide", files: ["arrasta/10.mp4"], away: 40, timeout: 120))
+        // Cancelar com o arquivo ainda baixando: o que já veio tem de sair do disco
+        list.append(LabCase(id: "cancela-baixando", action: "cancel", files: ["arrasta/30.mp4"], paste: false))
         // O iPhone não deixa o teclado converter: depois de insistir, fica para o app, e na próxima nem tenta
         list.append(LabCase(id: "recusa", files: ["outro/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 90, refuse: true))
         list.append(LabCase(id: "recusa-denovo", files: ["outro/02-33mb.mp4"], limitMB: 24, paste: false, timeout: 30))

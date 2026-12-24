@@ -6,7 +6,7 @@ final class LabKeyboard: UIInputViewController {
     private static var last = ""
     private var timer: Timer?
 
-    /// Um pedaço de download esquecido há dois dias (tem de sair do disco) e um de agora (tem de ficar)
+    /// Dois pedaços de download esquecidos: o de dois dias atrás tem de sair do disco; o de agora, ficar
     private static let leftovers: Void = {
         for (name, days) in [("velho", 2.0), ("novo", 0)] {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("CFNetworkDownload_\(name).tmp")
@@ -14,6 +14,12 @@ final class LabKeyboard: UIInputViewController {
             try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -days * 86400)], ofItemAtPath: file.path)
         }
     }()
+
+    /// Os pedaços de downloads no disco, sem os dois acima
+    private static func loose() -> Int {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())) ?? []
+        return files.filter { $0.hasPrefix("CFNetworkDownload_") && !["CFNetworkDownload_velho.tmp", "CFNetworkDownload_novo.tmp"].contains($0) }.count
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -79,11 +85,16 @@ final class LabKeyboard: UIInputViewController {
             var message = "ok"
             if case .failure(let error) = result { message = error.reason.localizedDescription }
             self.label.text = "\(id)\n\(message)"
-            Lab.write("lab-result.json", [
-                "id": id, "message": message, "seconds": round(Date().timeIntervalSince(start) * 10) / 10,
-                "baseMB": meter.base, "peakMB": peak, "stall": round(meter.stall * 10) / 10, "phases": phases.joined(separator: "+"),
-                "types": UIPasteboard.general.types.joined(separator: ","), "items": UIPasteboard.general.numberOfItems,
-            ])
+            let seconds = round(Date().timeIntervalSince(start) * 10) / 10
+            // Cancelado: o pedaço já baixado sai do disco logo depois da resposta
+            DispatchQueue.main.asyncAfter(deadline: .now() + (action == "cancel" ? 1 : 0)) {
+                Lab.write("lab-result.json", [
+                    "id": id, "message": message, "seconds": seconds,
+                    "baseMB": meter.base, "peakMB": peak, "stall": round(meter.stall * 10) / 10, "phases": phases.joined(separator: "+"),
+                    "types": UIPasteboard.general.types.joined(separator: ","), "items": UIPasteboard.general.numberOfItems,
+                    "loose": Self.loose(),
+                ])
+            }
         }
         if action == "cancel" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { MediaPasteboard.cancel() }

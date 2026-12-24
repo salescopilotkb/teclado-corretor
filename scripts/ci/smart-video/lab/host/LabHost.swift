@@ -94,12 +94,14 @@ final class HostController: UIViewController {
     private func tick() {
         let beat = Lab.read("lab-alive.json")
         let age = Date().timeIntervalSince1970 - (beat?["at"] as? Double ?? 0)
-        alive.text = (age < 2 ? "vivo \(beat?["pid"] ?? 0)" : "parado") + " avisos: \(Lab.read("lab-stopped.json")?["count"] ?? 0)"
+        let pid = beat?["pid"] as? Int ?? 0, full = beat?["full"] as? Bool ?? false
+        let stops = Lab.read("lab-stopped.json")?["count"] as? Int ?? 0
+        alive.text = (age < 2 ? "vivo \(pid)" : "parado") + " avisos: \(stops) acesso total: \(full)"
         guard waiting, let result = Lab.read("lab-result.json"), result["id"] as? String == Lab.cases[index].id else { return }
         waiting = false
         func text(_ key: String) -> String { "\(result[key] ?? "?")" }
         state.text = "copiado \(Lab.cases[index].id)|\(text("message"))|\(text("seconds")) s|memória \(text("baseMB")) → \(text("peakMB")) MB|parou \(text("stall")) s"
-            + "|\(text("phases"))|\(text("items")) x \(text("types"))"
+            + "|\(text("phases"))|\(text("items")) x \(text("types"))|pedaços no disco: \(text("loose"))"
     }
 
     // MARK: Colar

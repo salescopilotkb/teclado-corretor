@@ -5,6 +5,10 @@
 # que acontece se ele fechar no meio. O simulador não tem WhatsApp nem o limite de memória do
 # iPhone: isso só num aparelho.
 # Uso (num Mac, com Xcode e XcodeGen): bash scripts/ci/smart-video/lab/run.sh
+# No GitHub, num ramo só de teste: troque o preGenCommand do ios/project.yml por
+#   LAB_OUT="$GITHUB_WORKSPACE/build-ios.log" bash ../scripts/ci/smart-video/lab/run.sh; exit 1
+# e rode o build-ios.yml nesse ramo. Ele acaba com erro de propósito, antes de compilar o app: o
+# resultado sai no log do passo "Gerar projeto Xcode" e no artefato ios-build-log. Leva uns 50 min.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # LAB_APP=1 (ver app.sh): em vez do teclado do laboratório, o app e o teclado do KEYCON
@@ -85,7 +89,8 @@ wait $C || { echo "LAB: NÃO COMPILOU"; tail -30 "$OUT"/compilacao*.log; kill $V
 wait $S || { echo "LAB: SEM SIMULADOR"; exit 1; }
 UDID="$(cat "$W/udid")"; DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data"
 
-# O teclado do laboratório ligado, com Acesso Total, como em Ajustes › Geral › Teclado
+# O teclado ligado, como em Ajustes › Geral › Teclado. O do laboratório dispensa o Acesso Total (o
+# simulador não prende o teclado como o iPhone); o do KEYCON confere, e quem liga é o robô (AppTests)
 xcrun simctl install "$UDID" "$W/dd/Build/Products/Debug-iphonesimulator/LabHost.app"
 [ "${LAB_APP:-}" ] && xcrun simctl install "$UDID" "$W/app/CorretorKeyboard.app"
 GRUPO="$(xcrun simctl get_app_container "$UDID" com.keycon.lab group.com.keycon.app)"; echo "      App Group: $GRUPO"
@@ -124,10 +129,11 @@ xcrun simctl spawn "$UDID" log show --last 25m --style compact --info \
 find ~/Library/Logs/DiagnosticReports -newer "$W/udid" -type f 2>/dev/null | while read -r f; do echo "      falha registrada: $(basename "$f")"; cp "$f" "$OUT/"; done
 cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "$OUT/" 2>/dev/null
 
+echo "== Acesso Total no simulador"; sqlite3 "$DATA/Library/TCC/TCC.db" "SELECT client, client_type, auth_value, auth_reason, auth_version, flags FROM access WHERE service = 'kTCCServiceKeyboardNetwork';"
 echo "== Arquivos (sha)"; cat "$OUT/arquivos.txt"
 echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
 echo "== Internet ruim (servidor)"; grep -vE "bytes=0-1$" "$OUT/servidor.log" | head -45
-echo "== Pedaços de downloads no disco (o \"velho\" tem de ter saído, o \"novo\" tem de ficar)"
+echo "== Pedaços de downloads no disco (o \"velho\" tem de ter saído; de envio cancelado não pode sobrar nada)"
 find "$DATA/Containers/Data" -name 'CFNetworkDownload_*' -exec stat -f '%z bytes, %Sm, %N' {} + 2>/dev/null | sed -E "s#$DATA/Containers/Data/##" | head -20
 echo "== O teclado fechou?"; grep -iE "exited|terminat|killed|crash|jetsam|watchdog|exit reason" "$OUT/teclado.log" | cut -c1-330 | head -25
 grep -E "error:|XCTAssert|failed" "$OUT/teste.log" | sort -u | head -20

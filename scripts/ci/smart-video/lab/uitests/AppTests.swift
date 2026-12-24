@@ -17,6 +17,43 @@ final class AppTests: XCTestCase {
     }
     private func item(_ id: String) -> XCUIElement { host.descendants(matching: .any)[id].firstMatch }
 
+    /// Ajustes › Geral › Teclado › Teclados › KEYCON › Permitir Acesso Total, como a pessoa faz.
+    /// Sem ele o teclado não copia nada: só mostra o aviso para ligar.
+    private func allowFullAccess() {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        for name in ["General", "Keyboard", "Keyboards", "KEYCON"] {
+            let named = NSPredicate(format: name == "KEYCON" ? "label CONTAINS[c] %@" : "label == %@", name)
+            // Primeiro nas linhas da lista: o título da página às vezes tem o mesmo nome
+            let row = settings.cells.descendants(matching: .any).matching(named).firstMatch
+            let other = settings.descendants(matching: .any).matching(named).firstMatch
+            guard row.waitForExistence(timeout: 30) || other.waitForExistence(timeout: 5) else {
+                say("acesso total|NÃO ACHEI \(name) em Ajustes")
+                print(settings.debugDescription)
+                return
+            }
+            (row.exists ? row : other).tap()
+            sleep(1)
+        }
+        let access = settings.switches["Allow Full Access"].firstMatch
+        guard access.waitForExistence(timeout: 30) else {
+            say("acesso total|SEM O BOTÃO")
+            print(settings.debugDescription)
+            return
+        }
+        let before = "\(access.value ?? "?")"
+        if before != "1" {
+            // O meio da linha não liga: só a chave, na ponta direita
+            access.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            let allow = settings.alerts.buttons["Allow"].firstMatch
+            if allow.waitForExistence(timeout: 15) { allow.tap() }
+            sleep(2)
+        }
+        say("acesso total|estava \(before), ficou \(access.value ?? "?")")
+        if "\(access.value ?? "?")" != "1" { print(settings.debugDescription) }
+        settings.terminate()
+    }
+
     private func openKeyboard() -> Bool {
         let field = host.textViews["campo"]
         for round in 0..<4 {
@@ -136,6 +173,7 @@ final class AppTests: XCTestCase {
 
     func testTecladoDoKeycon() {
         continueAfterFailure = true
+        allowFullAccess()
         host.launch()
         XCTAssertTrue(host.textViews["campo"].waitForExistence(timeout: 60))
         guard openKeyboard() else {
