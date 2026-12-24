@@ -139,7 +139,6 @@ enum MediaPasteboard {
 
     /// Um envio: os downloads dele (para parar) e a pasta dos arquivos baixados.
     private final class Job {
-        let urls: [URL]
         let folder: URL
         private let lock = NSLock()
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
@@ -153,8 +152,7 @@ enum MediaPasteboard {
         private var waiting: [UUID: () -> Void] = [:]
         private var hold: DispatchSemaphore?
 
-        init(_ urls: [URL]) {
-            self.urls = urls
+        init() {
             folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -443,7 +441,7 @@ enum MediaPasteboard {
             }
         }
 
-        let job = Job(parsed)
+        let job = Job()
         current = job
         try? Data().write(to: sendingFile)
         job.sweep()
@@ -482,7 +480,20 @@ enum MediaPasteboard {
         parsed.forEach { _ in group.enter() }
         for _ in 0..<min(maxDownloads, parsed.count) { startNext() }
 
-        group.notify(queue: .main) { finish(job, entries.compactMap { $0 }, failure: failure, completion: completion) }
+        group.notify(queue: .main) {
+            if !original, !job.isCancelled { leaveToApp(parsed) }
+            finish(job, entries.compactMap { $0 }, failure: failure, completion: completion)
+        }
+    }
+
+    /// O iPhone não deixa este teclado converter: quem prepara é o app, e numa ida só todos os vídeos
+    /// deste envio que já baixaram. Só depois de todos pararem: a conversão que para tira a marca dela.
+    private static func leaveToApp(_ urls: [URL]) {
+        guard refusals > maxRefusals, !KeyconSmartVideo.encoderWorks else { return }
+        for url in urls where KeyconSmartVideo.keptSource(for: url) != nil && KeyconSmartVideo.readyFile(for: url) == nil
+            && KeyconSmartVideo.blockedError(for: url) == nil {
+            _ = KeyconSmartVideo.leaveToApp(for: url)
+        }
     }
 
     /// Fim do envio: copia o que ficou pronto. Com outro app na frente ou a tela apagada, o iPhone
@@ -619,7 +630,7 @@ enum MediaPasteboard {
                 if isOnScreen, KeyconVideoIsError(error, .interrupted), !KeyconSmartVideo.encoderWorks {
                     refusals += 1
                     if refusals > maxRefusals {
-                        completion(.failure(leaveToApp(item)))
+                        completion(.failure(KeyconSmartVideo.leaveToApp(for: item.url)))
                         return
                     }
                 }
@@ -641,15 +652,6 @@ enum MediaPasteboard {
             }
         }
         download(item, tries: tries, completion: done)
-    }
-
-    /// O iPhone não deixa este teclado converter: quem prepara é o app, e numa ida só todos os vídeos
-    /// deste envio que já baixaram.
-    private static func leaveToApp(_ item: Item) -> Error {
-        for url in item.job.urls where KeyconSmartVideo.readyFile(for: url) == nil && KeyconSmartVideo.keptSource(for: url) != nil {
-            _ = KeyconSmartVideo.leaveToApp(for: url)
-        }
-        return KeyconSmartVideo.leaveToApp(for: item.url)
     }
 
     /// Parou por causa do iPhone ou da conexão, não do arquivo: vale continuar.
