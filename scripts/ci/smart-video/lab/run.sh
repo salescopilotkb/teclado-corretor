@@ -88,6 +88,7 @@ UDID="$(cat "$W/udid")"; DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UD
 # O teclado do laboratório ligado, com Acesso Total, como em Ajustes › Geral › Teclado
 xcrun simctl install "$UDID" "$W/dd/Build/Products/Debug-iphonesimulator/LabHost.app"
 [ "${LAB_APP:-}" ] && xcrun simctl install "$UDID" "$W/app/CorretorKeyboard.app"
+GRUPO="$(xcrun simctl get_app_container "$UDID" com.keycon.lab group.com.keycon.app)"; echo "      App Group: $GRUPO"
 xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array $KEYBOARD "en_US@sw=QWERTY;hw=Automatic"
 xcrun simctl spawn "$UDID" defaults write -g AppleKeyboardsExpanded -int 1
 xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
@@ -105,7 +106,7 @@ python3 "$HERE/servidor.py" "$W/www" 8099 > "$OUT/servidor.log" 2>&1 & WEB=$!
 testa() {
   # O trabalho da CI acaba aos 60 min e leva o resultado junto: termina antes
   local resta=$((3200 - SECONDS))
-  limite $((resta < 2100 ? resta : 2100)) xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
+  TEST_RUNNER_GRUPO="$GRUPO" limite $((resta < 2100 ? resta : 2100)) xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
     -collect-test-diagnostics never -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
   since "teste terminado ($?)"
 }

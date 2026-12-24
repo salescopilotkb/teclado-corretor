@@ -79,6 +79,16 @@ final class LabTests: XCTestCase {
                 _ = openKeyboard()
                 say("\(test.id)|na volta: \(app.staticTexts["vivo"].label)")
             }
+            if test.action == "hide" {
+                sleep(8)
+                app.buttons["fechar"].tap()
+                sleep(test.away)
+                say("\(test.id)|fechado: \(app.staticTexts["vivo"].label)|\(state.label.prefix(60))")
+                app.textViews["campo"].tap()
+                sleep(2)
+                _ = openKeyboard()
+                say("\(test.id)|na volta: \(app.staticTexts["vivo"].label)")
+            }
             guard wait(state, "copiado \(test.id)", test.timeout) else {
                 say("\(test.id)|SEM RESPOSTA|\(state.label)|\(app.staticTexts["vivo"].label)")
                 continue

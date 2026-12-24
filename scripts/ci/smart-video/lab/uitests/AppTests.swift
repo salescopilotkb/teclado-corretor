@@ -6,7 +6,15 @@ final class AppTests: XCTestCase {
     private let host = XCUIApplication()
     private let keycon = XCUIApplication(bundleIdentifier: "com.keycon.app")
 
+    private var pastes = 0
+
     private func say(_ text: String) { print("LAB|\(text)") }
+
+    /// Quantas versões prontas há no App Group (no simulador, o teste lê o disco do Mac: ver run.sh)
+    private func ready() -> Int {
+        let folder = (ProcessInfo.processInfo.environment["GRUPO"] ?? "") + "/Library/Caches/smart-video"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".json") }.count
+    }
     private func item(_ id: String) -> XCUIElement { host.descendants(matching: .any)[id].firstMatch }
 
     private func openKeyboard() -> Bool {
@@ -48,11 +56,22 @@ final class AppTests: XCTestCase {
     }
 
     /// Toca em enviar e acompanha: quanto a barra mostrou e em quanto tempo o cartão de colar veio.
-    private func send(_ id: String, _ timeout: TimeInterval) -> Bool {
+    /// `closed`: fecha o teclado no meio (como quem rola a conversa) e abre de novo depois.
+    private func send(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) -> Bool {
         let use = item("use-file-\(id)")
+        // Ao fechar, o teclado volta para as letras
+        if !use.exists { item("system-btn-files").tap() }
         guard use.waitForExistence(timeout: 10) else { say("\(id)|NÃO ESTÁ NO LOCKER"); return false }
         let start = Date()
         use.tap()
+        if closed > 0 {
+            sleep(4)
+            say("\(id)|antes de fechar: barra \(item("media-progress").exists)")
+            host.buttons["fechar"].tap()
+            sleep(closed)
+            say("\(id)|fechado: teclado na tela \(item("system-btn-files").exists)")
+            host.textViews["campo"].tap()
+        }
         var bar = 0.0, seen = Set<String>()
         while Date().timeIntervalSince(start) < timeout {
             if item("paste-hint").exists {
@@ -71,10 +90,11 @@ final class AppTests: XCTestCase {
         return false
     }
 
-    private func sendAndPaste(_ id: String, _ timeout: TimeInterval) {
-        guard send(id, timeout) else { return }
+    private func sendAndPaste(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) {
+        guard send(id, timeout, closed: closed) else { return }
         guard paste() else { say("\(id)|SEM O COLAR"); return }
-        say("\(id)|\(waitState("colado", 90) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")
+        pastes += 1
+        say("\(id)|\(waitState("colado #\(pastes)", 90) ? "" : "NÃO TERMINOU: ")\(host.staticTexts["estado"].label)")
         // O cartão some com "Entendi"; o próximo envio começa limpo
         if item("paste-hint-ok").exists { item("paste-hint-ok").tap() }
     }
@@ -94,7 +114,8 @@ final class AppTests: XCTestCase {
         sleep(3)
         print(host.debugDescription)
         sendAndPaste("pequeno", 60)
-        sendAndPaste("v33", 240)
+        // O cartão dura 90 s: com o teclado fechado, o tempo dele não corre
+        sendAndPaste("v33", 240, closed: 150)
         sendAndPaste("v33", 30)
         // Cancelar no meio da preparação
         let long = item("use-file-longo")
@@ -111,14 +132,17 @@ final class AppTests: XCTestCase {
             }
         }
         // O app prepara os vídeos do Locker sozinho; depois o teclado acha pronto
+        let before = ready(), start = Date()
         keycon.launch()
-        sleep(150)
+        sleep(20)
+        print(keycon.debugDescription)
+        while Date().timeIntervalSince(start) < 1000, ready() < before + 2 { sleep(3) }
+        say("app|\(ready() - before) de 2 vídeos prontos em \(Int(Date().timeIntervalSince(start))) s")
         host.activate()
-        sleep(2)
+        sleep(5)
         if openKeyboard() {
-            if !item("use-file-longo").exists { item("system-btn-files").tap() }
-            sendAndPaste("longo", 240)
-            sendAndPaste("gigante", 240)
+            sendAndPaste("longo", 60)
+            sendAndPaste("gigante", 60)
         }
         say("fim")
     }

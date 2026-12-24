@@ -32,6 +32,7 @@ final class HostController: UIViewController {
     private let field = PasteField()
     private var index = -1
     private var waiting = false
+    private var pastes = 0
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -104,7 +105,9 @@ final class HostController: UIViewController {
     // MARK: Colar
 
     private func pasted() {
-        let id = index >= 0 && index < Lab.cases.count ? Lab.cases[index].id : "?"
+        pastes += 1
+        // Sem pedido do laboratório (o teclado do KEYCON de verdade): vale a ordem
+        let id = index >= 0 && index < Lab.cases.count ? Lab.cases[index].id : "#\(pastes)"
         state.text = "colando \(id)"
         let board = UIPasteboard.general
         let types = board.types

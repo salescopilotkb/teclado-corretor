@@ -4,13 +4,14 @@ import Foundation
 struct LabCase {
     var id: String
     /// text = copiar um texto (o iPhone, sem o nosso código) · copy = copiar · cancel = copiar e tocar em Cancelar · die = o teclado fecha · leave = sair do app no meio
+    /// hide = fechar o teclado no meio, sem sair do app
     var action = "copy"
     var files: [String] = []
     /// Limite dos ajustes (2000 = nada é convertido)
     var limitMB = 2000
     var mode = "auto"
     var paste = true
-    /// Quantos segundos fica fora do app (leave)
+    /// Quantos segundos fica fora do app (leave) ou com o teclado fechado (hide)
     var away: UInt32 = 20
     var timeout: TimeInterval = 60
 }
@@ -48,6 +49,8 @@ enum Lab {
         list.append(LabCase(id: "sai-baixando", action: "leave", files: ["arrasta/15.mp4"], away: 50, timeout: 100))
         // Se o iPhone fechou o teclado nesse tempo: tocar de novo continua de onde parou
         list.append(LabCase(id: "sai-baixando-denovo", files: ["arrasta/15.mp4"], timeout: 120))
+        // Rolou a conversa: o teclado fecha, e o download continua ou espera a volta
+        list.append(LabCase(id: "teclado-fechado", action: "hide", files: ["arrasta/10.mp4"], away: 40, timeout: 120))
         // Convertendo de verdade
         list.append(LabCase(id: "converte-33", files: ["02-33mb.mp4"], limitMB: 24, timeout: 240))
         list.append(LabCase(id: "converte-33-denovo", files: ["02-33mb.mp4"], limitMB: 24))
