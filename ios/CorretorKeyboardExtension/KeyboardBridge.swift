@@ -11,7 +11,8 @@ import UIKit
  *   • Fotos, vídeos e áudios não entram direto na conversa: commitImage,
  *     shareMedia e shareWithCaption COPIAM o arquivo e respondem "copied"
  *     ("copied-large" se passou do tamanho seguro para colar); o JS pede para
- *     a pessoa tocar e segurar no campo e escolher Colar.
+ *     a pessoa tocar e segurar no campo e escolher Colar. O texto da ficha do
+ *     produto (shareWithCaption) entra no campo na hora do toque.
  *   • Não há galeria, câmera nem microfone (pickMedia e requestMicPermission
  *     não existem aqui). openUrl e openApp abrem o WhatsApp e o app KEYCON
  *     enquanto KeyboardViewController.opensApps for true (ver o aviso lá).
@@ -215,6 +216,9 @@ final class KeyboardBridge: RCTEventEmitter {
                 reject("E_FULL_ACCESS", MediaPasteboard.Failure.noFullAccess.errorDescription, nil)
                 return
             }
+            // Ficha do produto: o texto entra já, com o teclado certamente aberto nesta conversa. A foto
+            // leva um instante: se a pessoa fechasse o teclado, o texto se perderia. Cancelar tira o texto
+            let removeCaption = caption.flatMap { $0.isEmpty ? nil : vc.insertCaption($0) }
             // Andamento (baixar e preparar o vídeo): o JS mostra a porcentagem
             let progress: MediaPasteboard.Progress = { phase, fraction in
                 DispatchQueue.main.async { KeyboardBridge.emit("onMediaProgress", body: ["phase": phase, "progress": fraction]) }
@@ -222,12 +226,10 @@ final class KeyboardBridge: RCTEventEmitter {
             MediaPasteboard.copy(urls, original: original, progress: progress) { result in
                 switch result {
                 case .success(let large):
-                    // Ficha do produto: o texto entra no campo; a foto vai copiada para colar junto.
-                    // No teclado de agora: o iPhone cria outro se a pessoa saiu e voltou no meio
-                    if let caption = caption, !caption.isEmpty { (KeyboardViewController.shared ?? vc).insert(caption) }
                     // "copied-large": passou do tamanho seguro, e o Colar pode não aparecer
                     resolve(large ? "copied-large" : "copied")
                 case .failure(let failure):
+                    if (failure.reason as? MediaPasteboard.Failure) == .cancelled { removeCaption?() }
                     let reason = failure.reason as NSError
                     // Com vários arquivos, o JS diz qual deles falhou
                     let info: [String: Any] = failure.index.map { ["file": $0 + 1] } ?? [:]

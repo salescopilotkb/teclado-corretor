@@ -48,6 +48,17 @@ enum MediaPasteboard {
     /// Quantos baixam ao mesmo tempo: o mesmo que o iPhone deixa por servidor. Para quem espera na
     /// fila dele também corre o minuto sem resposta, e numa internet lenta os últimos falhavam.
     private static let maxDownloads = 4
+    /// Quantas vezes insiste quando o iPhone para a conversão com o teclado na tela. Ele só devia
+    /// parar quem sai da tela: se não a deixa nem andar, quem prepara o vídeo é o app.
+    private static let maxRefusals = 3
+
+    /// O teclado está na tela (KeyboardViewController). Ao sair dela, o envio pede de novo o tempo a
+    /// mais, se o iPhone não deu quando ele começou.
+    static var isOnScreen = true {
+        didSet { if !isOnScreen { current?.stayAwake() } }
+    }
+    /// As conversões que o iPhone recusou neste processo, com o teclado na tela (na fila principal).
+    private static var refusals = 0
 
     /// Andamento: "download" ou "optimize", de 0 a 1.
     typealias Progress = (_ phase: String, _ fraction: Double) -> Void
@@ -128,17 +139,22 @@ enum MediaPasteboard {
 
     /// Um envio: os downloads dele (para parar) e a pasta dos arquivos baixados.
     private final class Job {
+        let urls: [URL]
         let folder: URL
         private let lock = NSLock()
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
         private var asleep = false
+        /// Quando o tempo a mais acabar, é para parar? Sim, se o iPhone deu mesmo esse tempo ou se o
+        /// teclado já estava fora da tela: ele vai ser suspenso. Na tela e sem o tempo, o envio segue.
+        private var pausesAtEnd = false
         private var byPerson = false
         private var keeping = true
         private var waiting: [UUID: () -> Void] = [:]
         private var hold: DispatchSemaphore?
 
-        init() {
+        init(_ urls: [URL]) {
+            self.urls = urls
             folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -165,7 +181,7 @@ enum MediaPasteboard {
         /// Para um download. `keep`: o que já baixou fica no disco, para continuar depois.
         private func halt(_ task: URLSessionDownloadTask, url: URL, keep: Bool, then done: (() -> Void)? = nil) {
             guard keep else {
-                task.cancel()
+                KeyconSmartVideo.discard(task)
                 return
             }
             task.cancel(byProducingResumeData: { part in
@@ -236,17 +252,26 @@ enum MediaPasteboard {
                 asleep = false
                 if hold != nil { return true }
                 hold = mine
+                pausesAtEnd = !MediaPasteboard.isOnScreen
                 return false
             }
             if busy { return }
             ProcessInfo.processInfo.performExpiringActivity(withReason: "KEYCON: baixar o arquivo") { [weak self] expired in
                 if expired {
-                    self?.pause()
-                    self?.letSleep()
+                    self?.timeIsUp()
                 } else {
+                    self?.gotTime()
                     mine.wait()
                 }
             }
+        }
+
+        private func gotTime() { locked { pausesAtEnd = true } }
+
+        /// Já na primeira chamada = o iPhone não deu tempo nenhum.
+        private func timeIsUp() {
+            if locked({ pausesAtEnd }) { pause() }
+            letSleep()
         }
 
         func letSleep() {
@@ -277,6 +302,7 @@ enum MediaPasteboard {
         func sweep() {
             if Job.swept { return }
             Job.swept = true
+            KeyconSmartVideo.dropLooseParts()
             DispatchQueue.global(qos: .utility).async { self.dropOthers(olderThan: 24 * 60 * 60) }
         }
 
@@ -417,7 +443,7 @@ enum MediaPasteboard {
             }
         }
 
-        let job = Job()
+        let job = Job(parsed)
         current = job
         try? Data().write(to: sendingFile)
         job.sweep()
@@ -589,9 +615,18 @@ enum MediaPasteboard {
                 completion(result)
                 return
             }
-            item.job.wait(min(8, pow(2, Double(tries)))) {
-                item.job.stayAwake()
-                obtain(item, tries: tries + 1, completion: completion)
+            DispatchQueue.main.async {
+                if isOnScreen, KeyconVideoIsError(error, .interrupted), !KeyconSmartVideo.encoderWorks {
+                    refusals += 1
+                    if refusals > maxRefusals {
+                        completion(.failure(leaveToApp(item)))
+                        return
+                    }
+                }
+                item.job.wait(min(8, pow(2, Double(tries)))) {
+                    item.job.stayAwake()
+                    obtain(item, tries: tries + 1, completion: completion)
+                }
             }
         }
         if !item.original {
@@ -600,11 +635,21 @@ enum MediaPasteboard {
                 return
             }
             if let source = KeyconSmartVideo.keptSource(for: item.url) {
+                item.turn.end()
                 prepareVideo(source, item, completion: done)
                 return
             }
         }
         download(item, tries: tries, completion: done)
+    }
+
+    /// O iPhone não deixa este teclado converter: quem prepara é o app, e numa ida só todos os vídeos
+    /// deste envio que já baixaram.
+    private static func leaveToApp(_ item: Item) -> Error {
+        for url in item.job.urls where KeyconSmartVideo.readyFile(for: url) == nil && KeyconSmartVideo.keptSource(for: url) != nil {
+            _ = KeyconSmartVideo.leaveToApp(for: url)
+        }
+        return KeyconSmartVideo.leaveToApp(for: item.url)
     }
 
     /// Parou por causa do iPhone ou da conexão, não do arquivo: vale continuar.
@@ -642,14 +687,20 @@ enum MediaPasteboard {
                 let reason = error as NSError?
                 let fresh = reason?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
                 let why = failure(reason, tries: tries, started: part != nil || fresh != nil || item.meter.isMoving)
-                if part != nil, fresh == nil, why != .dropped, !item.job.isStopped {
+                if part != nil, fresh == nil, !KeyconSmartVideo.connectionFell(error), !item.job.isStopped {
                     // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
                     // temporários): recomeça do zero, com o link de agora
+                    KeyconSmartVideo.dropPart(part)
                     download(item, tries: tries, completion: completion)
                     return
                 }
-                // Parado por nós: quem parou já guardou a parte dele (ou a pessoa desistiu)
-                if reason?.code != NSURLErrorCancelled { KeyconSmartVideo.keepPart(fresh ?? part, for: item.url) }
+                if why == .noSpace {
+                    // O que já baixou só atrapalharia a próxima tentativa
+                    KeyconSmartVideo.dropPart(fresh)
+                } else if reason?.code != NSURLErrorCancelled {
+                    // Parado por nós (cancelled): quem parou já guardou a parte dele, ou a pessoa desistiu
+                    KeyconSmartVideo.keepPart(fresh ?? part, for: item.url)
+                }
                 completion(.failure(why))
                 return
             }
@@ -683,7 +734,7 @@ enum MediaPasteboard {
                     watch.stopped = .noSpace
                 }
                 if watch.stopped != nil {
-                    task.cancel()
+                    KeyconSmartVideo.discard(task)
                     return
                 }
             }

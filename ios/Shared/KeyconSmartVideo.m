@@ -26,6 +26,9 @@
 #import <TargetConditionals.h>
 #import <os/proc.h>
 #import <sys/utsname.h>
+#if TARGET_OS_IPHONE
+#import <UIKit/UIKit.h>
+#endif
 #import "KeyconVideoEncoder.h"
 
 static NSString *const kGroup = @"group.com.keycon.app";
@@ -55,9 +58,13 @@ static NSString *const kPendingScheme = @"keycon-upload";
 /// O vídeo que o app está baixando do Locker, e quanto ele já converteu (a barra do app; ver `getProgress`).
 static NSURLSessionDownloadTask *gDownload;
 static NSURL *gDownloadURL;
+/// Como o iPhone chama os pedaços dos downloads, na pasta temporária.
+static NSString *const kPartPrefix = @"CFNetworkDownload_";
 static double gConverted;
 /// Quantas vezes os vídeos prontos foram apagados: o que estava sendo baixado antes disso não volta.
 static NSInteger gClears;
+/// Alguma conversão já andou neste processo (ver `encoderWorks`).
+static BOOL gEncoderWorks;
 
 @implementation KeyconSmartVideo
 
@@ -217,6 +224,69 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   NSData *part = [NSData dataWithContentsOfURL:file];
   KeyconVideoRemove(file);
   return part.length ? part : nil;
+}
+
++ (BOOL)connectionFell:(nullable NSError *)error {
+  if (![error.domain isEqualToString:NSURLErrorDomain]) return NO;
+  switch (error.code) {
+    case NSURLErrorCancelled:
+    case NSURLErrorTimedOut:
+    case NSURLErrorCannotFindHost:
+    case NSURLErrorCannotConnectToHost:
+    case NSURLErrorNetworkConnectionLost:
+    case NSURLErrorDNSLookupFailed:
+    case NSURLErrorNotConnectedToInternet:
+    case NSURLErrorInternationalRoamingOff:
+    case NSURLErrorCallIsActive:
+    case NSURLErrorDataNotAllowed:
+    case NSURLErrorSecureConnectionFailed:
+      return YES;
+    default:
+      return NO;
+  }
+}
+
+/**
+ * O pedaço já baixado é do iPhone e fica solto na pasta temporária. Ele não sai nem com o download
+ * cancelado; o nome dele está nos dados da retomada.
+ */
++ (void)discard:(NSURLSessionDownloadTask *)download {
+  [download cancelByProducingResumeData:^(NSData *part) {
+    [KeyconSmartVideo dropPart:part];
+  }];
+}
+
++ (void)dropPart:(nullable NSData *)part {
+  for (NSString *name in [self piecesOf:part]) KeyconVideoRemove([[self temp] URLByAppendingPathComponent:name]);
+}
+
++ (NSSet<NSString *> *)piecesOf:(nullable NSData *)part {
+  NSMutableSet<NSString *> *names = [NSMutableSet set];
+  NSDictionary *info = part ? [NSPropertyListSerialization propertyListWithData:part options:NSPropertyListImmutable format:nil error:nil] : nil;
+  if (![info isKindOfClass:[NSDictionary class]] || ![info[@"$objects"] isKindOfClass:[NSArray class]]) return names;
+  for (NSString *name in info[@"$objects"]) {
+    if ([name isKindOfClass:[NSString class]] && [name hasPrefix:kPartPrefix]) [names addObject:name.lastPathComponent];
+  }
+  return names;
+}
+
+/** Tira os pedaços que nenhum download espera. Num em andamento chegam dados o tempo todo: o parado é sobra. */
++ (void)dropLooseParts {
+  NSFileManager *fm = [NSFileManager defaultManager];
+  NSURL *folder = [[self temp] URLByAppendingPathComponent:@"smart-video-part"];
+  NSMutableSet<NSString *> *waiting = [NSMutableSet set];
+  for (NSString *name in [fm contentsOfDirectoryAtPath:folder.path error:nil]) {
+    NSSet<NSString *> *pieces = [self piecesOf:[NSData dataWithContentsOfURL:[folder URLByAppendingPathComponent:name]]];
+    // Sem saber qual é o pedaço deste, não apaga nenhum
+    if (!pieces.count) return;
+    [waiting unionSet:pieces];
+  }
+  for (NSString *name in [fm contentsOfDirectoryAtPath:[self temp].path error:nil]) {
+    if (![name hasPrefix:kPartPrefix] || [waiting containsObject:name]) continue;
+    NSURL *file = [[self temp] URLByAppendingPathComponent:name];
+    NSDate *date = [fm attributesOfItemAtPath:file.path error:nil].fileModificationDate;
+    if (date && -date.timeIntervalSinceNow > 2 * 60) KeyconVideoRemove(file);
+  }
 }
 
 /** Cabe no iPhone, com folga? Com pouco espaço, os vídeos que esperam outra tentativa dão lugar. */
@@ -425,13 +495,29 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   [self eachRun:^(NSString *key, KeyconVideoRun *run) {
     if (run.background) run.expired = YES;
   }];
+  NSURL *remote = nil;
   @synchronized(self) {
-    NSURL *remote = gDownloadURL;
-    if (!gDownload || [self isWanted:[self keyForURL:remote]]) return;
-    [gDownload cancelByProducingResumeData:^(NSData *part) {
-      [KeyconSmartVideo keepPart:part forURL:remote];
-    }];
+    if (gDownload) remote = gDownloadURL;
   }
+  if (remote && ![self isWanted:[self keyForURL:remote]]) [self pauseDownload];
+}
+
+/** Para o download do app; o que já baixou vai para o disco, para continuar depois. */
++ (void)pauseDownload {
+  NSURLSessionDownloadTask *download = nil;
+  NSURL *remote = nil;
+  @synchronized(self) {
+    download = gDownload;
+    remote = gDownloadURL;
+  }
+  if (!download) return;
+  dispatch_semaphore_t saved = dispatch_semaphore_create(0);
+  [download cancelByProducingResumeData:^(NSData *part) {
+    [KeyconSmartVideo keepPart:part forURL:remote];
+    dispatch_semaphore_signal(saved);
+  }];
+  // O iPhone pode estar para suspender o app. Fora da trava, que o fim do download também usa
+  dispatch_semaphore_wait(saved, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
 }
 
 /** Pede ao iPhone uns segundos a mais se a pessoa trocar de app no meio; quando acabam, para direito. */
@@ -518,6 +604,16 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   NSString *key = [self keyForURL:remote];
   NSInteger failed = [self sideThatFailed:key];
   return failed > 0 && failed <= 480 && ![self recordForKey:key] ? KeyconVideoMakeError(KeyconVideoErrorMemory) : nil;
+}
+
++ (NSError *)leaveToAppForURL:(NSURL *)remote {
+  [self mark:[self keyForURL:remote] side:480];
+  [self report:@{@"step" : @"refused"}];
+  return KeyconVideoMakeError(KeyconVideoErrorMemory);
+}
+
++ (BOOL)encoderWorks {
+  return gEncoderWorks;
 }
 
 /** Existe enquanto o teclado converte, com a chave do vídeo. Sobrou no disco = o iPhone fechou o teclado no meio. */
@@ -634,6 +730,7 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
     reported = -1;
     if (lowMemory) [self mark:key side:side];
     NSError *failure = nil;
+    NSDate *began = [NSDate date];
     // Cada tentativa solta o que usou antes de a próxima começar
     @autoreleasepool {
       failure = [KeyconVideoEncoder encode:input
@@ -643,6 +740,8 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
                                        run:run
                                    onFrame:onFrame];
     }
+    // O codificador que o iPhone recusa para logo no começo
+    if (!failure || -began.timeIntervalSinceNow > 3) gEncoderWorks = YES;
     if (failure) {
       BOOL memory = KeyconVideoIsError(failure, KeyconVideoErrorMemory);
       // Pesado demais nesta resolução: tenta uma menor antes de desistir
@@ -929,6 +1028,11 @@ RCT_EXPORT_METHOD(states:(NSArray<NSString *> *)remoteUrls
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
+  // Antes do primeiro download desta abertura
+  static dispatch_once_t swept;
+  dispatch_once(&swept, ^{
+    [KeyconSmartVideo dropLooseParts];
+  });
   NSMutableArray<NSString *> *states = [NSMutableArray arrayWithCapacity:remoteUrls.count];
   for (NSString *url in remoteUrls) {
     NSURL *remote = [NSURL URLWithString:url];
@@ -1037,6 +1141,15 @@ RCT_EXPORT_METHOD(getProgress:(RCTPromiseResolveBlock)resolve
     config.allowsExpensiveNetworkAccess = NO;
     config.allowsConstrainedNetworkAccess = NO;
     wifi = [NSURLSession sessionWithConfiguration:config];
+#if TARGET_OS_IPHONE
+    // O app saiu da frente: o iPhone pode fechá-lo, e o que já baixou precisa estar no disco
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification
+                                                      object:nil
+                                                       queue:nil
+                                                  usingBlock:^(NSNotification *note) {
+                                                    [self pauseDownload];
+                                                  }];
+#endif
   });
   __block __weak NSURLSessionDownloadTask *mine = nil;
   void (^finished)(NSURL *, NSURLResponse *, NSError *) = ^(NSURL *location, NSURLResponse *response, NSError *error) {
@@ -1047,16 +1160,20 @@ RCT_EXPORT_METHOD(getProgress:(RCTPromiseResolveBlock)resolve
     NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)response).statusCode : 0;
     if (error || !location || status < 200 || status > 299) {
       NSData *fresh = error.userInfo[NSURLSessionDownloadTaskResumeData];
-      BOOL fell = [@[ @(NSURLErrorCancelled), @(NSURLErrorTimedOut), @(NSURLErrorNetworkConnectionLost), @(NSURLErrorNotConnectedToInternet) ]
-          containsObject:@(error.code)];
-      if (part && !fresh && !fell) {
+      if (part && !fresh && ![self connectionFell:error]) {
         // A parte guardada não serve mais (o link dela venceu, ou o iPhone limpou os
         // temporários): recomeça do zero, com o link de agora
+        [self dropPart:part];
         [self download:remote anyNetwork:anyNetwork completion:completion];
         return;
       }
-      // Parado por nós: quem parou já guardou a parte dele (ou desistiu)
-      if (error.code != NSURLErrorCancelled) [self keepPart:fresh ?: part forURL:remote];
+      if (error.code == NSURLErrorCannotWriteToFile) {
+        // Falta espaço: o que já baixou só atrapalharia
+        [self dropPart:fresh];
+      } else if (error.code != NSURLErrorCancelled) {
+        // Parado por nós (Cancelled): quem parou já guardou a parte dele, ou desistiu
+        [self keepPart:fresh ?: part forURL:remote];
+      }
       completion(nil, error ? 0 : status);
       return;
     }
@@ -1096,12 +1213,13 @@ RCT_EXPORT_METHOD(clearCache:(RCTPromiseResolveBlock)resolve
   gClears++;
   [KeyconSmartVideo cancelAll];
   @synchronized([KeyconSmartVideo class]) {
-    [gDownload cancel];
+    if (gDownload) [KeyconSmartVideo discard:gDownload];
   }
   dispatch_async([KeyconSmartVideo workQueue], ^{
     KeyconVideoRemove([KeyconSmartVideo cacheDir]);
     KeyconVideoRemove([KeyconSmartVideo sourceDir]);
     KeyconVideoRemove([[KeyconSmartVideo temp] URLByAppendingPathComponent:@"smart-video-part"]);
+    [KeyconSmartVideo dropLooseParts];
     resolve(@YES);
   });
 }

@@ -401,7 +401,8 @@ export const KeyboardBridge = {
     const sub = emitter?.addListener('onKeyboardShow', cb);
     return () => sub?.remove();
   },
-  onKeyboardHide(cb: () => void) {
+  /** replaced (iPhone): só trocou de tela por dentro, e o teclado continua aberto. */
+  onKeyboardHide(cb: (e?: { replaced?: boolean } | null) => void) {
     const sub = emitter?.addListener('onKeyboardHide', cb);
     return () => sub?.remove();
   },
