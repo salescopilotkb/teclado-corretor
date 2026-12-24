@@ -16,8 +16,9 @@ import os
  * nome .jpg). Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
  *
  * Vídeos (KeyconSmartVideo): o que já está pronto no App Group nem é baixado; o que
- * não serve ou passa do limite ganha uma versão otimizada. O app KEYCON nunca é
- * aberto por causa do tamanho.
+ * não serve ou passa do limite ganha uma versão menor, feita aqui mesmo. Se o iPhone
+ * não deixar, vai o original, por arquivo. O app KEYCON nunca é aberto nem oferecido
+ * por causa de um vídeo.
  *
  * Tela apagada ou outro app na frente: o iPhone para o download e a conversão. O que já
  * baixou fica guardado, e o envio continua sozinho quando o teclado volta (`obtain`).
@@ -47,17 +48,15 @@ enum MediaPasteboard {
     /// Quantos baixam ao mesmo tempo: o mesmo que o iPhone deixa por servidor. Para quem espera na
     /// fila dele também corre o minuto sem resposta, e numa internet lenta os últimos falhavam.
     private static let maxDownloads = 4
-    /// Quantas vezes insiste quando o iPhone para a conversão com o teclado na tela. Ele só devia
-    /// parar quem sai da tela: se não a deixa nem andar, quem prepara o vídeo é o app.
-    private static let maxRefusals = 3
 
     /// O teclado está na tela (KeyboardViewController). Ao sair dela, o envio pede de novo o tempo a
     /// mais, se o iPhone não deu quando ele começou.
     static var isOnScreen = true {
-        didSet { if !isOnScreen { current?.stayAwake() } }
+        didSet {
+            KeyconSmartVideo.isOnScreen = isOnScreen
+            if !isOnScreen { current?.stayAwake() }
+        }
     }
-    /// As conversões que o iPhone recusou neste processo, com o teclado na tela (na fila principal).
-    private static var refusals = 0
 
     /// O áudio M4A, com o nome que o iPhone dá ao arquivo .m4a. O outro nome (public.mpeg-4-audio) conta
     /// também como vídeo: mesmo com os dois, o app Mensagens mandava "AUDIO.mp4 · Vídeo".
@@ -199,7 +198,7 @@ enum MediaPasteboard {
 
         /// Depois de Cancelar, ou sem espaço, nada do que baixou fica no disco: nem o que esperava para
         /// continuar, nem o que um download guardou bem neste instante. O envio "como arquivo" só tira o
-        /// pedaço dele: o vídeo que outro envio baixou inteiro espera o app preparar.
+        /// pedaço dele: o vídeo que outro envio baixou inteiro é daquele.
         func dropIfGivenUp() {
             guard locked({ stopped && !keeping }) else { return }
             for url in urls {
@@ -462,14 +461,6 @@ enum MediaPasteboard {
         }
         // Com um arquivo só, não precisa dizer qual falhou
         let several = parsed.count > 1
-        // Um vídeo que o teclado já tentou e não teve memória: nem baixa, só o app prepara
-        if !original {
-            for (index, url) in parsed.enumerated() {
-                guard let blocked = KeyconSmartVideo.blockedError(for: url) else { continue }
-                completion(.failure(CopyError(reason: blocked, index: several ? index : nil)))
-                return
-            }
-        }
 
         let job = Job(parsed, original: original)
         current = job
@@ -511,18 +502,7 @@ enum MediaPasteboard {
         for _ in 0..<min(maxDownloads, parsed.count) { startNext() }
 
         group.notify(queue: .main) {
-            if !original, !job.isCancelled { leaveToApp(parsed) }
             finish(job, entries.compactMap { $0 }, failure: failure, completion: completion)
-        }
-    }
-
-    /// O iPhone não deixa este teclado converter: quem prepara é o app, e numa ida só todos os vídeos
-    /// deste envio que já baixaram. Só depois de todos pararem: a conversão que para tira a marca dela.
-    private static func leaveToApp(_ urls: [URL]) {
-        guard refusals > maxRefusals, !KeyconSmartVideo.encoderWorks else { return }
-        for url in urls where KeyconSmartVideo.keptSource(for: url) != nil && KeyconSmartVideo.readyFile(for: url) == nil
-            && KeyconSmartVideo.blockedError(for: url) == nil {
-            _ = KeyconSmartVideo.leaveToApp(for: url)
         }
     }
 
@@ -652,23 +632,14 @@ enum MediaPasteboard {
                 completion(result)
                 return
             }
-            DispatchQueue.main.async {
-                if isOnScreen, KeyconVideoIsError(error, .interrupted), !KeyconSmartVideo.encoderWorks {
-                    refusals += 1
-                    if refusals > maxRefusals {
-                        completion(.failure(KeyconSmartVideo.leaveToApp(for: item.url)))
-                        return
-                    }
-                }
-                item.job.wait(min(8, pow(2, Double(tries)))) {
-                    item.job.stayAwake()
-                    obtain(item, tries: tries + 1, completion: completion)
-                }
+            item.job.wait(min(8, pow(2, Double(tries)))) {
+                item.job.stayAwake()
+                obtain(item, tries: tries + 1, completion: completion)
             }
         }
         if !item.original {
             if let ready = KeyconSmartVideo.readyFile(for: item.url) {
-                done(.success(videoEntry(ready)))
+                done(.success(videoEntry(ready, item.job)))
                 return
             }
             if let source = KeyconSmartVideo.keptSource(for: item.url) {
@@ -833,13 +804,14 @@ enum MediaPasteboard {
         completion(.success(.file(named, type: type.identifier, bytes: size)))
     }
 
-    /// Vídeo baixado: vai como está se já serve; senão, ganha a versão otimizada.
+    /// Vídeo baixado: vai como está se já serve; senão, ganha a versão menor (ou volta o original, se
+    /// o iPhone não deixou nenhuma forma de reduzir dar certo).
     private static func prepareVideo(_ file: URL, _ item: Item, completion: @escaping (Result<Entry, Error>) -> Void) {
         item.meter.optimizing(item.index, 0)
         KeyconSmartVideo.prepare(file: file, remote: item.url, consume: true, lowMemory: true,
                                  progress: { item.meter.optimizing(item.index, $0) }) { ready, _, error in
             if let ready = ready {
-                completion(.success(videoEntry(ready)))
+                completion(.success(videoEntry(ready, item.job)))
             } else {
                 completion(.failure(error ?? Failure.unsupported))
             }
@@ -848,11 +820,15 @@ enum MediaPasteboard {
         if item.job.isStopped { item.job.stop(keep: true) }
     }
 
-    /// Vídeo pronto (KeyconSmartVideo): o tipo vem da extensão.
-    private static func videoEntry(_ file: URL) -> Entry {
+    /// Vídeo que vai ser colado (KeyconSmartVideo): o tipo vem da extensão. Ele ganha um segundo nome na
+    /// pasta do envio: o primeiro pode sair do disco (faltou espaço, o app fez uma versão melhor) antes
+    /// de a pessoa colar.
+    private static func videoEntry(_ file: URL, _ job: Job) -> Entry {
+        let mine = job.folder.appendingPathComponent(UUID().uuidString).appendingPathExtension(file.pathExtension)
+        let linked = (try? FileManager.default.linkItem(at: file, to: mine)) != nil
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
         let type = UTType(filenameExtension: file.pathExtension.lowercased()) ?? .mpeg4Movie
-        return .file(file, type: type.identifier, bytes: size)
+        return .file(linked ? mine : file, type: type.identifier, bytes: size)
     }
 
     /**
