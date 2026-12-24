@@ -116,13 +116,15 @@ python3 "$HERE/servidor.py" "$W/www" 8099 > "$OUT/servidor.log" 2>&1 & WEB=$!
 # O iPhone cheio (caso "cheio"): um disco de 40 MB no lugar da pasta temporária do teclado
 cheio() {
   local pasta
-  hdiutil create -quiet -size 40m -fs HFS+ -volname Cheio "$W/cheio.dmg"
-  until [ -s "$GRUPO/lab-disk.json" ]; do sleep 1; done
-  pasta="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["path"])' "$GRUPO/lab-disk.json")"
-  hdiutil attach -quiet -nobrowse -mountpoint "$pasta" "$W/cheio.dmg" && echo '{"on": true}' > "$GRUPO/lab-disk-on.json"
-  df -h "$pasta" | tail -1 > "$OUT/cheio.txt"
-  while [ -s "$GRUPO/lab-disk.json" ]; do df -h "$pasta" | tail -1 >> "$OUT/cheio.txt"; sleep 1; done
-  hdiutil detach -quiet -force "$pasta"
+  while true; do
+    hdiutil create -quiet -ov -size 40m -fs HFS+ -volname Cheio "$W/cheio.dmg"
+    until [ -s "$GRUPO/lab-disk.json" ]; do sleep 1; done
+    pasta="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["path"])' "$GRUPO/lab-disk.json")"
+    hdiutil attach -quiet -nobrowse -mountpoint "$pasta" "$W/cheio.dmg" && echo '{"on": true}' > "$GRUPO/lab-disk-on.json"
+    while [ -s "$GRUPO/lab-disk.json" ]; do df -h "$pasta" | tail -1 >> "$OUT/cheio.txt"; sleep 1; done
+    ls -l "$pasta" >> "$OUT/cheio.txt"
+    hdiutil detach -quiet -force "$pasta"; rm -f "$GRUPO/lab-disk-on.json"
+  done
 }
 cheio & DISCO=$!
 
@@ -139,6 +141,9 @@ testa
 if grep -qE "LAB\|O TECLADO.*NÃO ABRIU" "$OUT/teste.log"; then
   echo "O teclado não abriu: reinicia o simulador inteiro e tenta de novo"
   xcrun simctl shutdown "$UDID"; xcrun simctl boot "$UDID"; limite 420 xcrun simctl bootstatus "$UDID" -b > /dev/null
+  cp "$OUT/teste.log" "$OUT/teste-1.log"; testa
+elif [ -z "${LAB_APP:-}" ] && [ $SECONDS -lt 1500 ] && ! grep -q "LAB|fim" "$OUT/teste.log"; then
+  echo "O simulador travou no começo: tenta de novo"
   cp "$OUT/teste.log" "$OUT/teste-1.log"; testa
 fi
 kill $SHOTS $WEB $DISCO 2>/dev/null; wait $SHOTS $WEB $DISCO 2>/dev/null
