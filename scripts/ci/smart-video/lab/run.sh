@@ -125,7 +125,7 @@ cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "
 
 echo "== Arquivos (sha)"; cat "$OUT/arquivos.txt"
 echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
-echo "== Internet ruim (servidor)"; grep -E "/(cai|lento|arrasta|mudo)/|bytes=" "$OUT/servidor.log" | head -30
+echo "== Internet ruim (servidor)"; grep -vE "bytes=0-1$" "$OUT/servidor.log" | head -45
 echo "== O teclado fechou?"; grep -iE "exited|terminat|killed|crash|jetsam|watchdog|exit reason" "$OUT/teclado.log" | cut -c1-330 | head -25
 grep -E "error:|XCTAssert|failed" "$OUT/teste.log" | sort -u | head -20
 grep -q "LAB|fim" "$OUT/teste.log" && echo "LAB: TERMINADO" || { echo "LAB: NÃO TERMINOU"; tail -40 "$OUT/teste.log"; }

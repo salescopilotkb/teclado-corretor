@@ -59,9 +59,17 @@ final class AppTests: XCTestCase {
     /// `closed`: fecha o teclado no meio (como quem rola a conversa) e abre de novo depois.
     private func send(_ id: String, _ timeout: TimeInterval, closed: UInt32 = 0) -> Bool {
         let use = item("use-file-\(id)")
-        // Ao fechar, o teclado volta para as letras
-        if !use.exists { item("system-btn-files").tap() }
-        guard use.waitForExistence(timeout: 10) else { say("\(id)|NÃO ESTÁ NO LOCKER"); return false }
+        // Ao fechar, o teclado volta para as letras. O mesmo botão abre e fecha o Locker: só toca
+        // de novo se ele não abriu mesmo (na CI, a lista demora)
+        for _ in 0..<2 where !use.exists {
+            item("system-btn-files").tap()
+            _ = use.waitForExistence(timeout: 45)
+        }
+        guard use.exists else {
+            say("\(id)|NÃO ESTÁ NO LOCKER")
+            print(host.debugDescription)
+            return false
+        }
         let start = Date()
         use.tap()
         if closed > 0 {
@@ -70,7 +78,7 @@ final class AppTests: XCTestCase {
             host.buttons["fechar"].tap()
             sleep(closed)
             say("\(id)|fechado: teclado na tela \(item("system-btn-files").exists)")
-            host.textViews["campo"].tap()
+            say("\(id)|na volta: \(openKeyboard() ? "teclado do KEYCON" : "NÃO VOLTOU")")
         }
         var bar = 0.0, seen = Set<String>()
         while Date().timeIntervalSince(start) < timeout {
@@ -110,10 +118,8 @@ final class AppTests: XCTestCase {
             return
         }
         say("teclado do KEYCON aberto")
-        item("system-btn-files").tap()
-        sleep(3)
+        sendAndPaste("pequeno", 90)
         print(host.debugDescription)
-        sendAndPaste("pequeno", 60)
         // O cartão dura 90 s: com o teclado fechado, o tempo dele não corre
         sendAndPaste("v33", 240, closed: 150)
         sendAndPaste("v33", 30)

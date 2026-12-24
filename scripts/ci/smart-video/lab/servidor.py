@@ -33,18 +33,20 @@ class Pedido(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         total = os.path.getsize(caminho)
-        pedido = re.match(r'bytes=(\d+)-', self.headers.get('Range', ''))
+        pedido = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
         posicao = int(pedido.group(1)) if pedido else 0
+        # As miniaturas pedem pedaços: mandar o arquivo inteiro (1 GB) travava o simulador
+        fim = min(int(pedido.group(2)) + 1, total) if pedido and pedido.group(2) else total
+        pediu = fim
         self.send_response(206 if pedido else 200)
         self.send_header('Content-Type', self.guess_type(caminho))
-        self.send_header('Content-Length', str(total - posicao))
+        self.send_header('Content-Length', str(fim - posicao))
         self.send_header('Accept-Ranges', 'bytes')
         self.send_header('ETag', '"%s-%d"' % (nome, total))
         self.send_header('Last-Modified', self.date_time_string(int(os.path.getmtime(caminho))))
         if pedido:
-            self.send_header('Content-Range', 'bytes %d-%d/%d' % (posicao, total - 1, total))
+            self.send_header('Content-Range', 'bytes %d-%d/%d' % (posicao, fim - 1, total))
         self.end_headers()
-        fim = total
         if modo == 'cai' and self.path not in caidos:
             caidos.add(self.path)
             fim = total // 2
@@ -62,7 +64,7 @@ class Pedido(http.server.SimpleHTTPRequestHandler):
                 posicao += len(dados)
                 if modo in DEMORA:
                     time.sleep(DEMORA[modo] / partes)
-        if fim < total:
+        if fim < pediu:
             self.log_message('"%s" derrubado em %d de %d', self.path, posicao, total)
             self.close_connection = True
             self.connection.shutdown(socket.SHUT_RDWR)
