@@ -9,7 +9,7 @@
  *
  * Vários de uma vez: segurar uma miniatura entra na seleção; os toques seguintes marcam
  * e desmarcam, e "Enviar" manda todos juntos para o cliente (no Android, um
- * compartilhamento só com todos os arquivos; no iPhone, copia todos ou abre o app).
+ * compartilhamento só com todos os arquivos; no iPhone, copia todos para colar).
  *
  * Mudar a ordem: segurar uma pasta ou um arquivo e arrastar. No arquivo, segurar parado
  * (1 segundo) escolhe vários; arrastar antes disso muda o lugar dele.
@@ -181,7 +181,7 @@ export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, 
   const sendMany = (list: SavedFile[]) => {
     if (!list.length) return;
     if (list.length === 1) send(list[0]);
-    else onShare(list.map(f => f.url));
+    else onShare(list.map(f => f.url), list.every(f => f.type === 'audio') ? 'audio' : undefined);
   };
 
   if (screen.name === 'name') {
