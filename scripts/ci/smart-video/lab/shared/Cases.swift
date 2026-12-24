@@ -1,9 +1,10 @@
-import Foundation
+import UIKit
 
 /// Um passo do teste. O app grava o pedido no App Group; o teclado faz e grava o resultado.
 struct LabCase {
     var id: String
     /// text = copiar um texto (o iPhone, sem o nosso código) · copy = copiar · cancel = copiar e tocar em Cancelar · die = o teclado fecha · leave = sair do app no meio
+    /// app = quem copia é o app do laboratório · raw = é o teclado, mas sem o código do KEYCON
     /// hide = fechar o teclado no meio, sem sair do app
     var action = "copy"
     var files: [String] = []
@@ -35,7 +36,39 @@ enum Lab {
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
-    static let cases: [LabCase] = {
+    /// Só o que a Apple oferece, sem o código do KEYCON. O arquivo já está no App Group (run.sh)
+    static func rawCopy(_ name: String, _ mode: String) -> String {
+        let types = ["jpg": "public.jpeg", "m4a": "com.apple.m4a-audio", "mp4": "public.mpeg-4"]
+        let url = file(name), type = types[url.pathExtension] ?? "public.data", board = UIPasteboard.general
+        if mode == "data" {
+            board.setItems([[type: (try? Data(contentsOf: url)) ?? Data()]], options: [.localOnly: true])
+        } else {
+            let provider = NSItemProvider()
+            provider.registerFileRepresentation(forTypeIdentifier: type, fileOptions: [], visibility: .all) { done in
+                done(url, false, nil)
+                return nil
+            }
+            board.setItemProviders([provider], localOnly: true, expirationDate: nil)
+        }
+        return board.numberOfItems == 1 ? "ok" : "não copiou"
+    }
+
+    /// LAB_CASES=controle: quando o "Colar" falha, de quem é a culpa? Do nosso código, de copiar de
+    /// dentro de um teclado, ou do próprio simulador?
+    static let cases = ProcessInfo.processInfo.environment["LAB_CASES"] == "controle" ? control : all
+
+    private static let control: [LabCase] = {
+        var list = [LabCase(id: "texto", action: "text", timeout: 90)]
+        for action in ["app", "raw"] {
+            for (kind, file, mode) in [("foto", "foto.jpg", "data"), ("audio", "som.m4a", "data"), ("video", "5.mp4", "data"), ("video-arquivo", "5.mp4", "file")] {
+                list.append(LabCase(id: "\(action)-\(kind)", action: action, files: [file], mode: mode))
+            }
+        }
+        for mode in ["data", "file"] { list.append(LabCase(id: "keycon-video-\(mode)", files: ["5.mp4"], mode: mode)) }
+        return list
+    }()
+
+    private static let all: [LabCase] = {
         // A primeira cópia de um simulador recém-ligado demora: um texto mostra quanto é dele
         var list = [LabCase(id: "texto", action: "text", paste: false, timeout: 90), LabCase(id: "auto-5", files: ["5.mp4"])]
         // Vários de uma vez, foto e áudio

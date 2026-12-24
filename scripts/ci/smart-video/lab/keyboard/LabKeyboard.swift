@@ -66,6 +66,11 @@ final class LabKeyboard: UIInputViewController {
             Lab.write("lab-result.json", ["id": id, "message": "ok", "seconds": round(Date().timeIntervalSince(start) * 10) / 10])
             return
         }
+        if action == "raw" {
+            let files = command["files"] as? [String] ?? []
+            Lab.write("lab-result.json", ["id": id, "message": Lab.rawCopy(files.first ?? "", command["mode"] as? String ?? "data")])
+            return
+        }
         UserDefaults.standard.set(command["refuse"] as? Bool ?? false, forKey: "lab.recusa")
         let defaults = UserDefaults(suiteName: Lab.group)
         defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
