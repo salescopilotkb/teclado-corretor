@@ -163,6 +163,8 @@ export function startVideoWarmup(): () => void {
     try {
       while (inFront()) {
         const next = (await withStates(videosInKeyboard())).find(v => v.state === 'wanted');
+        // Saiu da conta no meio: nem baixa, e o nome do vídeo não aparece para a próxima
+        if (stopped) break;
         if (!next) {
           // O que esperava já ficou pronto pelo teclado, ou saiu do Locker
           if (prep?.state === 'waiting') publish(null);
@@ -179,7 +181,6 @@ export function startVideoWarmup(): () => void {
         }, 1000);
         const result = await prepare(next.video, true).finally(() => clearInterval(poll));
         release();
-        // Saiu da conta no meio: o nome do vídeo não aparece para a próxima
         if (stopped) break;
         if (result.state === 'paused' || result.state === 'offline') {
           publish({ title, state: 'waiting', phase: 'download', progress: 0 });
