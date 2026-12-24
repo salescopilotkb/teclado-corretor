@@ -51,14 +51,18 @@ final class AudioDragView: UIView, UIDragInteractionDelegate {
         guard let fetch = prepare() else { return [] }
         let provider = NSItemProvider()
         provider.suggestedName = MediaPasteboard.fileName(name as String, or: "Audio")
-        provider.registerFileRepresentation(forTypeIdentifier: fetch.type.identifier, fileOptions: [], visibility: .all) { done in
-            fetch.whenReady { result in
-                switch result {
-                case .success(let file): done(file, false, nil)
-                case .failure(let error): done(nil, false, error)
+        // Primeiro como mensagem de voz (velocidade 1x/1,5x/2x); o app que não aceita OGG fica com o original
+        let kinds: [(type: UTType, file: (AudioFetch.Files) -> URL)] = [(AudioFetch.voiceType, { $0.voice }), (fetch.type, { $0.original })]
+        for kind in kinds {
+            provider.registerFileRepresentation(forTypeIdentifier: kind.type.identifier, fileOptions: [], visibility: .all) { done in
+                fetch.whenReady { result in
+                    switch result {
+                    case .success(let files): done(kind.file(files), false, nil)
+                    case .failure(let error): done(nil, false, error)
+                    }
                 }
+                return fetch.progress
             }
-            return fetch.progress
         }
         let item = UIDragItem(itemProvider: provider)
         let title = name as String
@@ -90,11 +94,14 @@ final class AudioDragView: UIView, UIDragInteractionDelegate {
 
 /// O download de um áudio arrastado. O arquivo fica até o próximo arrasto: o app da conversa copia ao receber.
 private final class AudioFetch {
+    /// `voice` é o próprio original quando a conversão não deu
+    typealias Files = (voice: URL, original: URL)
+    static let voiceType = UTType(filenameExtension: "ogg") ?? .audio
     let type: UTType
     let progress: Progress
     private let lock = NSLock()
-    private var result: Result<URL, Error>?
-    private var waiting: [(Result<URL, Error>) -> Void] = []
+    private var result: Result<Files, Error>?
+    private var waiting: [(Result<Files, Error>) -> Void] = []
 
     private static var root: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("keycon-audio-drag", isDirectory: true)
@@ -107,7 +114,7 @@ private final class AudioFetch {
         case .none: return false
         case .failure: return true
         // Outro áudio tirou este do disco
-        case .success(let file): return !FileManager.default.fileExists(atPath: file.path)
+        case .success(let files): return !FileManager.default.fileExists(atPath: files.original.path)
         }
     }
 
@@ -118,7 +125,10 @@ private final class AudioFetch {
         progress = Progress(totalUnitCount: 1)
         try? FileManager.default.removeItem(at: AudioFetch.root)
         let task = URLSession.shared.downloadTask(with: remote) { [self] location, response, error in
-            finish(Result { try AudioShare.keep(location, response, error, url: remote, name: name, in: AudioFetch.root) })
+            finish(Result {
+                let original = try AudioShare.keep(location, response, error, url: remote, name: name, in: AudioFetch.root)
+                return (voice: AudioShare.voice(original), original: original)
+            })
         }
         progress.addChild(task.progress, withPendingUnitCount: 1)
         // Ao soltar, o app da conversa pode esconder o teclado: pede ao iPhone para terminar o download
@@ -131,7 +141,7 @@ private final class AudioFetch {
         task.resume()
     }
 
-    func whenReady(_ block: @escaping (Result<URL, Error>) -> Void) {
+    func whenReady(_ block: @escaping (Result<Files, Error>) -> Void) {
         lock.lock()
         let ready = result
         if ready == nil { waiting.append(block) }
@@ -139,7 +149,7 @@ private final class AudioFetch {
         if let ready = ready { block(ready) }
     }
 
-    private func finish(_ result: Result<URL, Error>) {
+    private func finish(_ result: Result<Files, Error>) {
         lock.lock()
         self.result = result
         let blocks = waiting

@@ -61,7 +61,7 @@ enum AudioShare {
             let name = index < names.count ? names[index] : ""
             let task = URLSession.shared.downloadTask(with: url) { location, response, error in
                 // O arquivo some quando este bloco termina: guarda antes de trocar de fila
-                let result = Result { try keep(location, response, error, url: url, name: name, in: root) }
+                let result = Result { voice(try keep(location, response, error, url: url, name: name, in: root)) }
                 DispatchQueue.main.async {
                     guard !job.finished else { return }
                     switch result {
@@ -92,6 +92,9 @@ enum AudioShare {
         sheet?.dismiss(animated: false)
         sheet = nil
     }
+
+    /// O áudio no formato das mensagens de voz: chega com a velocidade 1x/1,5x/2x. Se não der, o original.
+    static func voice(_ file: URL) -> URL { KeyconVoiceNote.voiceNote(from: file) ?? file }
 
     /// Guarda o áudio com o nome do atalho e a extensão do formato (o WhatsApp olha o tipo).
     static func keep(_ location: URL?, _ response: URLResponse?, _ error: Error?, url: URL, name: String, in root: URL) throws -> URL {

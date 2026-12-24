@@ -1,13 +1,14 @@
 // KeyconAudioFiles (iOS, só no app) — os áudios dos Atalhos no app Arquivos do iPhone.
 // ---------------------------------------------------------------------------
 // Uma cópia de cada áudio fica em Arquivos › No Meu iPhone › KEYCON, com o nome do atalho. De lá
-// qualquer conversa pega o arquivo (WhatsApp: + › Documento).
+// qualquer conversa pega o arquivo. Vai em OGG, como mensagem de voz (KeyconVoiceNote).
 //
 //   sync([{ id, url, name }]) → deixa a pasta igual à lista: baixa o que falta, troca o nome, tira o
 //                               que saiu. Lista vazia (saiu da conta) = tira todos.
 //
 // Só mexe nos arquivos que ele mesmo pôs (a lista fica em NSUserDefaults): o que a pessoa guardou
 // na pasta continua lá.
+#import "KeyconVoiceNote.h"
 #import <Foundation/Foundation.h>
 #import <React/RCTBridgeModule.h>
 #import <stdatomic.h>
@@ -38,7 +39,8 @@ static NSURL *KeyconFreeFile(NSURL *folder, NSString *name, NSString *extension)
 }
 
 /// Deixa a pasta igual à lista. `known`: o que ele já pôs ({ id: { url, name, file } }), mudado aqui
-/// mesmo. `fetch` baixa um link e devolve o arquivo temporário (nil = falhou, fica para a próxima).
+/// mesmo. `fetch` baixa um link e devolve o arquivo temporário, com a extensão certa (nil = falhou,
+/// fica para a próxima).
 /// `current` responde NO quando já chegou uma lista mais nova.
 static void KeyconSyncAudios(NSURL *folder, NSArray<NSDictionary *> *items, NSMutableDictionary<NSString *, NSDictionary *> *known,
                              NSURL * (^fetch)(NSURL *), BOOL (^current)(void), void (^changed)(void))
@@ -70,8 +72,7 @@ static void KeyconSyncAudios(NSURL *folder, NSArray<NSDictionary *> *items, NSMu
       NSURL *url = [NSURL URLWithString:item[@"url"]];
       NSURL *part = url ? fetch(url) : nil;
       if (!part) continue;
-      NSString *extension = url.pathExtension.length ? url.pathExtension.lowercaseString : @"m4a";
-      file = KeyconFreeFile(folder, name, extension);
+      file = KeyconFreeFile(folder, name, part.pathExtension);
       BOOL moved = [fm moveItemAtURL:part toURL:file error:nil];
       if (!moved) {
         [fm removeItemAtURL:part error:nil];
@@ -128,13 +129,15 @@ RCT_EXPORT_MODULE(KeyconAudioFiles)
   [[NSURLSession.sharedSession downloadTaskWithURL:url completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
     NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 200;
     if (location && status >= 200 && status < 300) {
-      NSURL *kept = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"part"]];
+      NSURL *kept = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingPathExtension:url.pathExtension.length ? url.pathExtension.lowercaseString : @"m4a"]];
       if ([NSFileManager.defaultManager moveItemAtURL:location toURL:kept error:nil]) part = kept;
     }
     dispatch_semaphore_signal(done);
   }] resume];
   dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
-  return part;
+  NSURL *voice = part ? [KeyconVoiceNote voiceNoteFrom:part] : nil;
+  if (voice && ![voice isEqual:part]) [NSFileManager.defaultManager removeItemAtURL:part error:nil];
+  return voice ?: part;
 }
 
 RCT_EXPORT_METHOD(sync:(NSArray<NSDictionary *> *)items)

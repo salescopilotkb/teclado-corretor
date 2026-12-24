@@ -10,3 +10,5 @@
 // Vídeos prontos para colar (ios/Shared)
 #import "KeyconSmartVideo.h"
 #import "KeyconVideoEncoder.h"
+// O áudio como mensagem de voz (ios/Shared)
+#import "KeyconVoiceNote.h"
