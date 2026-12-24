@@ -287,6 +287,9 @@ final class KeyboardViewController: UIInputViewController {
             Self.lastCaption = text
             insert(text)
             Self.captionEdit = Self.lastOwnEdit
+        } else if (textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(text) {
+            // Já estava ali inteira, de antes de o iPhone fechar o teclado: o Cancelar tira do mesmo jeito
+            Self.captionEdit = Self.lastOwnEdit
         }
         return {
             // No teclado que está na tela: ela pode ter fechado e aberto no meio. E só se nada mudou desde

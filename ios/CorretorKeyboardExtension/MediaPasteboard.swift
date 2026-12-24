@@ -144,6 +144,8 @@ enum MediaPasteboard {
     private final class Job {
         let folder: URL
         private let urls: [URL]
+        /// "Como arquivo": não usa o vídeo que outro envio deixou baixado
+        private let original: Bool
         private let lock = NSLock()
         private var downloads: [(task: URLSessionDownloadTask, url: URL)] = []
         private var stopped = false
@@ -156,8 +158,9 @@ enum MediaPasteboard {
         private var waiting: [UUID: () -> Void] = [:]
         private var hold: DispatchSemaphore?
 
-        init(_ urls: [URL]) {
+        init(_ urls: [URL], original: Bool) {
             self.urls = urls
+            self.original = original
             folder = Job.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
@@ -195,10 +198,17 @@ enum MediaPasteboard {
         }
 
         /// Depois de Cancelar, ou sem espaço, nada do que baixou fica no disco: nem o que esperava para
-        /// continuar, nem o que um download guardou bem neste instante.
+        /// continuar, nem o que um download guardou bem neste instante. O envio "como arquivo" só tira o
+        /// pedaço dele: o vídeo que outro envio baixou inteiro espera o app preparar.
         func dropIfGivenUp() {
             guard locked({ stopped && !keeping }) else { return }
-            urls.forEach { KeyconSmartVideo.dropDownload(for: $0) }
+            for url in urls {
+                if original {
+                    KeyconSmartVideo.dropPart(KeyconSmartVideo.takePart(for: url))
+                } else {
+                    KeyconSmartVideo.dropDownload(for: url)
+                }
+            }
         }
 
         /// `keep`: outro arquivo falhou, e o que já baixou destes fica para a próxima tentativa
@@ -323,7 +333,9 @@ enum MediaPasteboard {
         /// outros do envio, com folga (e com a versão otimizada, se for vídeo)? Com pouco espaço, a
         /// cópia anterior e os vídeos que esperam outra tentativa dão lugar a este.
         func hasSpace(for bytes: Int64, of task: URLSessionTask, optimizing: Bool) -> Bool {
-            let others = locked { downloads }.map { $0.task }.filter { $0 !== task && $0.state == .running }
+            let others = locked { downloads }.map { $0.task }
+                // Suspenso: o iPhone para um download por um instante quando o disco não acompanha
+                .filter { $0 !== task && ($0.state == .running || $0.state == .suspended) }
             let needed = others.reduce(bytes) { $0 + max(0, $1.countOfBytesExpectedToReceive - $1.countOfBytesReceived) }
             let margin: Int64 = 100 * 1024 * 1024
             let extra = optimizing ? KeyconSmartVideo.pasteLimitBytes() + margin : min(bytes, margin)
@@ -459,7 +471,7 @@ enum MediaPasteboard {
             }
         }
 
-        let job = Job(parsed)
+        let job = Job(parsed, original: original)
         current = job
         try? Data().write(to: sendingFile)
         job.sweep()
