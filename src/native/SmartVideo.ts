@@ -7,7 +7,8 @@
  *   - vídeo sendo enviado: prepara ENQUANTO ele sobe, com o arquivo que já está no iPhone
  *     (`prepareWhileUploading`, aqui);
  *   - vídeos que já estavam no Locker: aos poucos (videoWarmup.ts).
- * O que não estiver pronto, o próprio teclado prepara na hora do envio.
+ * O que não estiver pronto, o próprio teclado reduz na hora do envio; se o iPhone não deixar, vai
+ * o original. Em nenhum caso a pessoa precisa abrir o app.
  *
  * Android e web: sem o módulo, nada acontece.
  */
@@ -31,33 +32,42 @@ interface PreparedVideo {
   overLimit: boolean;
 }
 
-/**
- * Um passo anotado para os testes: vídeo preparado (no app ou no teclado), copiado, entregue
- * (served: o iPhone pediu o arquivo ao teclado), o teclado fechado no meio (closed) ou a conversão
- * que o iPhone não deixou o teclado fazer (refused).
- */
-export interface VideoReportEntry {
-  at: number;
-  step: 'app' | 'keyboard' | 'copy' | 'served' | 'closed' | 'refused';
-  source?: VideoFacts;
-  result?: VideoFacts;
-  limitMB?: number;
-  /** Quanto levou; em served, quantos segundos depois da cópia. */
+/** Uma forma de reduzir o vídeo que foi tentada (kKeyboardWays, em KeyconSmartVideo.m). */
+export interface VideoReportWay {
+  /** 720p, 480p ou iPhone (quem converte é ele, fora do teclado). */
+  way?: string;
   seconds?: number;
   attempts?: number;
-  /** Menor memória livre do teclado durante a conversão, e a maior queda de um quadro para o outro. */
+  /** Memória livre do teclado: no começo, a menor, e a maior queda de um quadro para o outro. */
+  freeMB?: number;
   minFreeMB?: number;
   maxDropMB?: number;
   error?: number;
   /** O erro do iPhone por trás (domínio e código). */
   cause?: string;
+}
+
+/**
+ * Um passo anotado para os testes: vídeo preparado (no app ou no teclado), copiado, entregue
+ * (served: o iPhone pediu o arquivo ao teclado) ou o teclado fechado no meio (closed, na forma `way`).
+ */
+export interface VideoReportEntry extends VideoReportWay {
+  at: number;
+  /** refused: só nas anotações da versão 1.0.169, que ainda podem estar no iPhone. */
+  step: 'app' | 'keyboard' | 'copy' | 'served' | 'closed' | 'refused';
+  source?: VideoFacts;
+  result?: VideoFacts;
+  /** As formas que não deram certo, antes da que deu. */
+  failures?: VideoReportWay[];
+  /** Nenhuma deu certo no teclado: foi o original. */
+  original?: boolean;
+  limitMB?: number;
+  /** Quanto levou; em served, quantos segundos depois da cópia. */
+  seconds?: number;
   mode?: VideoCopyMode;
   count?: number;
   size?: number;
-  freeMB?: number;
   ok?: boolean;
-  /** closed: a resolução que o teclado tentava (0 = já não importa). */
-  side?: number;
 }
 
 export interface VideoFacts {
@@ -77,13 +87,10 @@ export interface VideoReport {
   entries: VideoReportEntry[];
 }
 
-/**
- * busy = preparando agora; wanted = o teclado tentou e não teve memória (a pessoa espera por
- * ele); reduced = o teclado fez numa qualidade menor do que caberia; missing = ainda não tem.
- */
-export type VideoState = 'ready' | 'busy' | 'wanted' | 'reduced' | 'missing';
+/** busy = preparando agora; reduced = o teclado fez numa qualidade menor do que caberia; missing = ainda não tem. */
+export type VideoState = 'ready' | 'busy' | 'reduced' | 'missing';
 
-/** interrupted = parou no meio (o app saiu da frente, ou outro vídeo tinha pressa); null = não dá agora. */
+/** interrupted = parou no meio (o app saiu da frente, ou outro vídeo está subindo); null = não dá agora. */
 type PrepareResult = PreparedVideo | { interrupted: true } | null;
 
 interface SmartVideoNative {
@@ -91,10 +98,8 @@ interface SmartVideoNative {
   setConfig(limitMB: number, copyMode: VideoCopyMode): Promise<boolean>;
   prepareLocal(uri: string, remoteUrl: string): Promise<PrepareResult>;
   adopt(pendingUrl: string, remoteUrl: string): Promise<boolean>;
-  /** urgent = a pessoa espera por este: passa na frente, em qualquer internet. Erros: E_VIDEO, E_SPACE, E_HTTP. */
-  prepareRemote(remoteUrl: string, size: number, urgent: boolean): Promise<PrepareResult>;
-  /** O vídeo que está sendo preparado agora (progress: 0 a 1). */
-  getProgress(): Promise<{ phase: 'download' | 'optimize'; progress: number }>;
+  /** Só no Wi-Fi. Erros: E_VIDEO, E_SPACE, E_HTTP. */
+  prepareRemote(remoteUrl: string, size: number): Promise<PrepareResult>;
   states(remoteUrls: string[]): Promise<VideoState[]>;
   cacheInfo(): Promise<{ files: number; bytes: number }>;
   clearCache(): Promise<boolean>;
