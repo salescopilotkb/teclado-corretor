@@ -1,10 +1,11 @@
 #!/bin/bash
-# Experiência (só no ramo de teste), ver retoma.m
-HERE="$(cd "$(dirname "$0")" && pwd)"; W="$(mktemp -d)"; mkdir -p "$W/www" "$W/tmp"
+# Só no ramo de teste, ver sobras.m
+HERE="$(cd "$(dirname "$0")" && pwd)"; SHARED="$HERE/../../../ios/Shared"; W="$(mktemp -d)"; mkdir -p "$W/www"
 head -c 20971520 /dev/urandom > "$W/www/20.mp4"
-clang -fobjc-arc -Wall "$HERE/retoma.m" -o "$W/retoma" -framework Foundation || exit 1
-liga="python3 '$HERE/servidor.py' '$W/www' 8098 >> '$W/servidor.log' 2>&1 &"
-desliga="pkill -f 'servidor.py.*8098'"
-eval "$liga"; sleep 2
-TMPDIR="$W/tmp/" "$W/retoma" http://127.0.0.1:8098/ "$liga" "$desliga"
-eval "$desliga"; echo "servidor:"; cat "$W/servidor.log"
+sed "s#^        modo, _, nome = .*#        modo, _, nome = self.path.split('?')[0].lstrip('/').rpartition('/')#" "$HERE/servidor.py" > "$W/servidor.py"
+python3 "$W/servidor.py" "$W/www" 8098 >> "$W/servidor.log" 2>&1 & WEB=$!
+clang -fobjc-arc -Wall -Wno-deprecated-declarations -I "$HERE/stubs" -I "$HERE/stubs-mac" -I "$SHARED" \
+  "$HERE/sobras.m" "$SHARED/KeyconSmartVideo.m" "$SHARED/KeyconVideoEncoder.m" -o "$W/sobras" \
+  -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework AudioToolbox -framework CoreGraphics || exit 1
+"$W/sobras" http://127.0.0.1:8098/
+kill $WEB; echo "servidor:"; cat "$W/servidor.log"
