@@ -3,7 +3,7 @@
  * ao teclado para enviar pelo app (keycon://share), que abre o compartilhamento do iPhone
  * com o WhatsApp à mão. Nativo: ios/CorretorKeyboard/KeyconShare.m.
  */
-import { NativeModules, Share } from 'react-native';
+import { NativeModules } from 'react-native';
 
 interface KeyconShareNative {
   /** Deixa os arquivos no iPhone e devolve o caminho de cada um. */
@@ -22,13 +22,9 @@ interface ShareOptions {
 
 /** Baixa os arquivos e abre o compartilhamento com o texto junto (legenda). */
 export async function shareFiles(urls: string[], caption: string, { original = false, onReady }: ShareOptions = {}): Promise<'shared' | 'cancelled'> {
-  if (Native) {
-    const paths = await Native.fetch(urls, original);
-    onReady?.();
-    return Native.share(paths, caption);
-  }
-  // Sem o módulo (Android, web): compartilha o texto e os links
-  const message = [caption, ...urls].filter(Boolean).join('\n');
-  const result = await Share.share({ message });
-  return result.action === Share.sharedAction ? 'shared' : 'cancelled';
+  // Só o iPhone tem este caminho. Sem o módulo, dá erro: um link nunca vai no lugar do arquivo
+  if (!Native) throw new Error('Não foi possível enviar.');
+  const paths = await Native.fetch(urls, original);
+  onReady?.();
+  return Native.share(paths, caption);
 }

@@ -272,6 +272,21 @@ static void runCases(NSURL *big, NSURL *small, NSURL *mov) {
   ready = prepare(tempCopy(small), twice, YES, NO, nil, &info, &err, &t);
   check(ready && MIN([info[@"width"] intValue], [info[@"height"] intValue]) > 720 && [stateOf(twice) isEqual:@"ready"], @"o app não refez melhor");
 
+  printf("Faltou memória em 720p e a pessoa saiu durante a de 480p: na volta já começa em 480p\n");
+  NSURL *left = [NSURL URLWithString:@"https://r2.teste/casos/saiu-em-480.mp4?X=1"];
+  NSString *leftKey = [KeyconSmartVideo keyForURL:left];
+  ready = prepare(tempCopy(small), left, YES, YES, ^{
+    memoria = 4 << 20;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(0, 0), ^{
+      memoria = sobra;
+      // A segunda tentativa anota 480 assim que começa
+      for (int i = 0; i < 1000 && [KeyconSmartVideo sideThatFailed:leftKey] != 480; i++) [NSThread sleepForTimeInterval:0.02];
+      [KeyconSmartVideo interruptAll];
+    });
+  }, nil, &err, &t);
+  check(!ready && KeyconVideoIsError(err, KeyconVideoErrorInterrupted), @"não parou na segunda tentativa");
+  check([KeyconSmartVideo sideThatFailed:leftKey] == 720, @"esqueceu que em 720p faltou memória");
+
   printf("Teclado já sem memória nenhuma: nem começa\n");
   NSURL *none = [NSURL URLWithString:@"https://r2.teste/casos/sem-memoria.mp4?X=1"];
   memoria = 0;
