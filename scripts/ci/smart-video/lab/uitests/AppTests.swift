@@ -118,11 +118,11 @@ final class AppTests: LabJudge {
         (element.label.isEmpty ? [] : [element.label]) + element.children.flatMap { self.labels($0) }
     }
 
-    /// Todo o texto do cartão. Só o de áudio pode falar do app KEYCON.
+    /// Todo o texto do cartão. Nenhum pode mandar a pessoa ao app KEYCON.
     private func card(_ id: String) -> String {
         guard let seen = try? item("paste-hint").snapshot() else { return "SEM O CARTÃO" }
         let text = Array(Set(labels(seen))).sorted().joined(separator: " · ")
-        if id != "audio" { check(id, !item("paste-hint-share").exists && !text.contains("KEYCON"), "o cartão manda para o app: \(text)") }
+        check(id, !item("paste-hint-share").exists && !text.contains("KEYCON"), "o cartão manda para o app: \(text)")
         return text
     }
 
@@ -313,10 +313,12 @@ final class AppTests: LabJudge {
     /// mesmo jeito, e o cartão nunca pode oferecer o app.
     func testVideoPesado() {
         guard start() else { return }
-        // O iPhone não deixa converter de jeito nenhum: vai o original, e na segunda vez na hora
+        // O iPhone não deixa converter de jeito nenhum: nada acima do limite é copiado
         fake(["teclado": true, "iphone": true])
-        sendAndPaste("v33", "02-33mb.mp4", 120)
-        sendAndPaste("v33", "02-33mb.mp4", 30)
+        if tapUse("v33") {
+            sleep(60)
+            check("v33", !asksToPaste, "copiou um vídeo acima do limite")
+        }
         // Quase sem memória
         fake(["livreMB": 4])
         sendAndPaste("longo", "06-longo.mp4", 500, limitMB: 24)
@@ -341,10 +343,10 @@ final class AppTests: LabJudge {
             closeCard()
             sendAndPaste("gigante", "07-1gb.mp4", 400, limitMB: 24)
         }
-        // Os outros tipos: colam os mesmos bytes, e só o áudio pode oferecer o app
+        // Os outros tipos: colam os mesmos bytes, e o áudio vai dentro de um vídeo leve
         sendAndPaste("foto", "foto.jpg", 40)
         sendAndPaste("pdf", "folheto.pdf", 40)
-        sendAndPaste("audio", "som.m4a", 40)
+        sendAndPaste("audio", "som.m4a", 40, limitMB: 24)
         finish()
     }
 

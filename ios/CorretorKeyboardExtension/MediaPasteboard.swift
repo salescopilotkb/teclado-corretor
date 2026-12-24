@@ -871,6 +871,11 @@ enum MediaPasteboard {
             let renamed = file.appendingPathExtension(ext)
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
+        // Áudio: o WhatsApp não cola nenhum formato de som. Vai dentro de um vídeo leve, com uma capa
+        if type.conforms(to: .audio), !item.original {
+            prepareVideo(named, item, completion: completion)
+            return
+        }
         // Um áudio MPEG-4 pode contar também como vídeo para a Apple
         // Mesmo no "como arquivo", um vídeo acima do limite ganha a versão menor: nada maior sai do teclado
         if type.conforms(to: .movie), !type.conforms(to: .audio),

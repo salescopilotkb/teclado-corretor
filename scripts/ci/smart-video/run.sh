@@ -20,6 +20,7 @@ tone() { echo "sine=frequency=440:duration=$1:sample_rate=48000"; }
 rate() { echo "-b:v $1 -minrate $1 -maxrate $1 -bufsize $1"; }
 FAST="-c:v libx264 -preset ultrafast -pix_fmt yuv420p"
 mkdir "$W/longos" "$W/o-longos" "$W/o-longos-teclado" "$W/o-giga"
+mkdir "$W/sons" "$W/o-sons"
 cd "$W/in"
 # Poucos quadros por segundo: o que pesa na conversão são os quadros, não os MB, e o Mac da CI não
 # tem placa de vídeo. Nomes com "serve" devem ir como estão; "quebrado" deve ser recusado; o resto, otimizado
@@ -63,6 +64,16 @@ ff -f lavfi -i "$(src 1280x720 15 45 12)" -f lavfi -i "anoisesrc=d=45:c=pink:r=4
 # E um longo para esse limite: a conta já dá 360p
 ff -f lavfi -i "$(src 1280x720 30 60 12)" -f lavfi -i "$(tone 60)" $FAST $(rate 5M) $CHEIO -c:a aac "$W/som/16-longo.mp4" &
 head -c 3000000 /dev/urandom > 08-quebrado.mp4
+# Áudios: como o app grava (M4A mono), MP3 e WAV em dois canais, AAC puro, de meio minuto e de um segundo; um de
+# 30 min, que aperta mas cabe em 24 MB; e um de 50 min, que não cabe
+som() { ff -f lavfi -i "sine=frequency=440:duration=$1:sample_rate=48000" "${@:2}"; }
+som 30 -ac 1 -c:a aac -b:a 96k "$W/sons/1-gravado.m4a" &
+som 30 -ac 2 -c:a libmp3lame -b:a 192k "$W/sons/2-musica.mp3" &
+som 30 -ac 2 "$W/sons/3-som.wav" &
+som 30 -ac 2 -c:a aac "$W/sons/4-puro.aac" &
+som 1 -ac 1 -c:a aac "$W/sons/5-curto.m4a" &
+som 1800 -ac 1 -c:a aac -b:a 64k "$W/sons/6-meia-hora.m4a" &
+som 3000 -ac 1 -c:a aac -b:a 64k "$W/sons/7-quebrado-50min.m4a" &
 wait
 since "vídeos criados"; ls -l "$W/in" | awk 'NR > 1 { printf "      %-22s %7.1f MB\n", $9, $5 / 1048576 }'
 
@@ -82,6 +93,7 @@ part() { # nome, argumentos do teste
 mkdir "$W/curtos" "$W/teclado" "$W/o-teclado" "$W/o-sozinho" "$W/o-som" "$W/longo" "$W/giga"
 ln 0[1-5]* 08* 09* 1* "$W/curtos/"; ln 0[1-5]* 08* 09* 10* 13* 15* "$W/teclado/"; ln 06* "$W/longo/"; ln 07* "$W/giga/"
 part 1-casos casos "$W/in/06-3min.mp4" "$W/in/02-33mb.mp4" "$W/serve.mov" "$W/in/03-som-pcm.mov" &
+part a-sons sons "$W/sons" "$W/o-sons" &
 part 2-app-24MB videos "$W/curtos" "$W/out" 24 app &
 # 3 min em 12 MB: o mesmo aperto de 6 min em 24 MB
 part 3-app-12MB-3min videos "$W/longo" "$W/out" 12 app &
@@ -106,6 +118,14 @@ for d in out o-teclado o-sozinho; do
   loud="$(ffmpeg -hide_banner -i "$W/$d/09-dois-sons.mp4" -af volumedetect -vn -f null - 2>&1 | grep -oE 'max_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')"
   echo "$d: ${loud:-?} dB"
   awk -v v="${loud:-0}" 'BEGIN { exit !(v < -60) }' || { echo "    FALHOU: juntou a faixa desligada"; FAIL=1; }
+done
+
+echo "== Áudios: o som continua lá, no mesmo volume"
+for f in "$W"/sons/[1-6]*; do
+  volume() { ffmpeg -hide_banner -i "$1" -af volumedetect -vn -f null - 2>&1 | grep -oE 'mean_volume: [-0-9.]+' | grep -oE '[-0-9.]+$'; }
+  was="$(volume "$f")"; now="$(volume "$W/o-sons/$(basename "$f").mp4")"
+  echo "$(basename "$f"): de ${was:-?} para ${now:-?} dB"
+  awk -v a="${was:-0}" -v b="${now:--99}" 'BEGIN { d = a - b; exit !(d < 4 && d > -4) }' || { echo "    FALHOU: o som mudou"; FAIL=1; }
 done
 
 echo "== Quadros pretos no começo e no fim (não pode ter)"

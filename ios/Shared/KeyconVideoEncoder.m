@@ -39,6 +39,12 @@ static NSError *KSVMakeError(KeyconVideoError code, NSError *_Nullable cause) {
   return [NSError errorWithDomain:kErrorDomain code:code userInfo:info];
 }
 
+NSError *KeyconVideoForSound(NSError *error) {
+  NSMutableDictionary *info = [error.userInfo mutableCopy];
+  info[NSLocalizedDescriptionKey] = [error.localizedDescription stringByReplacingOccurrencesOfString:@"vídeo" withString:@"áudio"];
+  return [NSError errorWithDomain:error.domain code:error.code userInfo:info];
+}
+
 NSError *KeyconVideoMakeError(KeyconVideoError code) {
   return KSVMakeError(code, nil);
 }
@@ -579,9 +585,20 @@ static NSDictionary *KSVCommonColors(void) {
   });
   dispatch_queue_t audioQueue = audioIn ? KSVPump(job, writer, audioIn, audioOut, kCMTimeRangeInvalid, nil, ended, "com.keycon.video.som", nil) : nil;
 
+  return [self finish:job writer:writer picture:videoQueue sound:audioQueue ended:ended run:run];
+}
+
+/** Espera as faixas acabarem e fecha o arquivo. nil = deu certo. */
++ (nullable NSError *)finish:(KSVJob *)job
+                      writer:(AVAssetWriter *)writer
+                     picture:(dispatch_queue_t)videoQueue
+                       sound:(nullable dispatch_queue_t)audioQueue
+                       ended:(dispatch_semaphore_t)ended
+                         run:(KeyconVideoRun *)run {
+  AVAssetReader *reader = job.reader;
   // Se o gravador falha, o iPhone para de pedir amostras e a faixa não avisa que acabou:
   // confere de tempo em tempo
-  int pending = audioIn ? 2 : 1, still = 0;
+  int pending = audioQueue ? 2 : 1, still = 0;
   NSUInteger seen = 0;
   while (pending > 0 && !job.stopped) {
     if (KSVWait(ended, kLook)) pending--;
@@ -618,6 +635,179 @@ static NSDictionary *KSVCommonColors(void) {
   }];
   if (!KSVWait(finished, [self stuckAfter])) return KeyconVideoMakeError(KeyconVideoErrorInterrupted);
   return writer.status == AVAssetWriterStatusCompleted ? nil : KSVErrorFrom(nil, writer.error);
+}
+
+#pragma mark - Áudio com capa
+
+/// A capa: pequena, para o balão da conversa ficar baixo como o de um áudio.
+static const int kCoverWidth = 640, kCoverHeight = 360;
+static const double kCoverBps = 60000;
+
+/** Fundo da cor do KEYCON e as ondas de um áudio, sem texto nem logotipo: quem vê é o cliente da pessoa. */
+static BOOL KSVDrawCover(CVPixelBufferRef buffer) {
+  CVPixelBufferLockBaseAddress(buffer, 0);
+  CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef c = CGBitmapContextCreate(CVPixelBufferGetBaseAddress(buffer), kCoverWidth, kCoverHeight, 8, CVPixelBufferGetBytesPerRow(buffer),
+                                         colors, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+  CGColorSpaceRelease(colors);
+  if (c) {
+    CGContextSetRGBFillColor(c, 0xF1 / 255.0, 0x78 / 255.0, 0x60 / 255.0, 1);
+    CGContextFillRect(c, CGRectMake(0, 0, kCoverWidth, kCoverHeight));
+    CGContextSetRGBFillColor(c, 1, 1, 1, 1);
+    static const CGFloat tall[] = {34, 62, 104, 76, 138, 96, 170, 122, 84, 146, 196, 132, 92, 156, 112, 178, 120, 82, 140, 98, 66, 108, 58, 36};
+    const int count = sizeof(tall) / sizeof(tall[0]);
+    const CGFloat bar = 10, gap = 12;
+    CGFloat x = (kCoverWidth - count * bar - (count - 1) * gap) / 2;
+    for (int i = 0; i < count; i++, x += bar + gap) {
+      CGPathRef path = CGPathCreateWithRoundedRect(CGRectMake(x, (kCoverHeight - tall[i]) / 2, bar, tall[i]), bar / 2, bar / 2, NULL);
+      CGContextAddPath(c, path);
+      CGPathRelease(path);
+    }
+    CGContextFillPath(c);
+    CGContextRelease(c);
+  }
+  CVPixelBufferUnlockBaseAddress(buffer, 0);
+  return c != NULL;
+}
+
++ (nullable NSError *)wrapSound:(NSURL *)input
+                             to:(NSURL *)output
+                         source:(NSDictionary *)source
+                          limit:(long long)limit
+                            run:(KeyconVideoRun *)run
+                        onFrame:(nullable KeyconVideoFrame)onFrame {
+  NSError *error = nil;
+  @try {
+    error = [self cover:input to:output source:source limit:limit run:run onFrame:onFrame];
+  } @catch (NSException *e) {
+    NSLog(@"[KeyconVideo] %@", e);
+    error = KeyconVideoMakeError(KeyconVideoErrorFailed);
+  }
+  if (error) KeyconVideoRemove(output);
+  return error;
+}
+
++ (nullable NSError *)cover:(NSURL *)input
+                         to:(NSURL *)output
+                     source:(NSDictionary *)source
+                      limit:(long long)limit
+                        run:(KeyconVideoRun *)run
+                    onFrame:(nullable KeyconVideoFrame)onFrame {
+  AVURLAsset *asset = [AVURLAsset URLAssetWithURL:input options:@{AVURLAssetPreferPreciseDurationAndTimingKey : @YES}];
+  NSArray<AVAssetTrack *> *sounds = KSVAudioTracks(asset);
+  AVAssetReader *reader = sounds.count && !asset.hasProtectedContent ? [AVAssetReader assetReaderWithAsset:asset error:nil] : nil;
+  if (!reader) return KeyconVideoMakeError(KeyconVideoErrorUnreadable);
+  double room = KSVTotalBps(source, limit) - kCoverBps, duration = MAX(0.1, [source[@"duration"] doubleValue]);
+  if (room < kMinAudioBps) return KeyconVideoMakeError(KeyconVideoErrorTooLong);
+
+  CMFormatDescriptionRef format = (__bridge CMFormatDescriptionRef)sounds.firstObject.formatDescriptions.firstObject;
+  const AudioStreamBasicDescription *stream = format ? CMAudioFormatDescriptionGetStreamBasicDescription(format) : NULL;
+  NSUInteger channels = room < 64000 || (stream && stream->mChannelsPerFrame == 1) ? 1 : 2;
+  AVAssetReaderAudioMixOutput *audioOut = [AVAssetReaderAudioMixOutput assetReaderAudioMixOutputWithAudioTracks:sounds
+                                                                                                  audioSettings:@{
+                                                                                                    AVFormatIDKey : @(kAudioFormatLinearPCM),
+                                                                                                    AVSampleRateKey : @44100,
+                                                                                                    AVNumberOfChannelsKey : @(channels),
+                                                                                                    AVLinearPCMBitDepthKey : @16,
+                                                                                                    AVLinearPCMIsFloatKey : @NO,
+                                                                                                    AVLinearPCMIsBigEndianKey : @NO,
+                                                                                                    AVLinearPCMIsNonInterleaved : @NO,
+                                                                                                  }];
+  audioOut.alwaysCopiesSampleData = NO;
+  if (![reader canAddOutput:audioOut]) return KeyconVideoMakeError(KeyconVideoErrorFailed);
+  [reader addOutput:audioOut];
+
+  KeyconVideoRemove(output);
+  NSError *failure = nil;
+  AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:output fileType:AVFileTypeMPEG4 error:&failure];
+  if (!writer) return KSVErrorFrom(nil, failure);
+  writer.shouldOptimizeForNetworkUse = YES;
+  // A imagem não se mexe: poucos quadros bastam, e um áudio longo não demora
+  const double fps = MIN(10, MAX(2, round(3000 / duration)));
+  AVAssetWriterInput *videoIn = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo
+                                                                   outputSettings:@{
+                                                                     AVVideoCodecKey : AVVideoCodecTypeH264,
+                                                                     AVVideoWidthKey : @(kCoverWidth),
+                                                                     AVVideoHeightKey : @(kCoverHeight),
+                                                                     AVVideoColorPropertiesKey : KSVCommonColors(),
+                                                                     AVVideoCompressionPropertiesKey : @{
+                                                                       AVVideoAverageBitRateKey : @((NSInteger)kCoverBps),
+                                                                       AVVideoProfileLevelKey : AVVideoProfileLevelH264MainAutoLevel,
+                                                                       AVVideoExpectedSourceFrameRateKey : @((NSInteger)fps),
+                                                                       AVVideoMaxKeyFrameIntervalDurationKey : @10,
+                                                                     },
+                                                                   }];
+  AVAssetWriterInput *audioIn = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio
+                                                                   outputSettings:@{
+                                                                     AVFormatIDKey : @(kAudioFormatMPEG4AAC),
+                                                                     AVSampleRateKey : @44100,
+                                                                     AVNumberOfChannelsKey : @(channels),
+                                                                     AVEncoderBitRateKey : @((NSInteger)MIN(room, channels == 1 ? 96000 : 128000)),
+                                                                   }];
+  videoIn.expectsMediaDataInRealTime = audioIn.expectsMediaDataInRealTime = NO;
+  NSDictionary *pixels = @{
+    (id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA),
+    (id)kCVPixelBufferWidthKey : @(kCoverWidth),
+    (id)kCVPixelBufferHeightKey : @(kCoverHeight),
+    (id)kCVPixelBufferIOSurfacePropertiesKey : @{},
+  };
+  AVAssetWriterInputPixelBufferAdaptor *pictures = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:videoIn
+                                                                                                                 sourcePixelBufferAttributes:pixels];
+  if (![writer canAddInput:videoIn] || ![writer canAddInput:audioIn]) return KeyconVideoMakeError(KeyconVideoErrorFailed);
+  [writer addInput:videoIn];
+  [writer addInput:audioIn];
+
+  // Uma imagem só, a mesma em todos os quadros. Quem segura é o bloco que grava
+  CVPixelBufferRef made = NULL;
+  if (CVPixelBufferCreate(NULL, kCoverWidth, kCoverHeight, kCVPixelFormatType_32BGRA, (__bridge CFDictionaryRef)pixels, &made) != kCVReturnSuccess) {
+    return KeyconVideoMakeError(KeyconVideoErrorMemory);
+  }
+  id picture = CFBridgingRelease(made);
+  if (!KSVDrawCover((__bridge CVPixelBufferRef)picture)) return KeyconVideoMakeError(KeyconVideoErrorMemory);
+
+  if (run.stopError) return run.stopError;
+  if (![reader startReading]) return reader.error ? KSVErrorFrom(reader.error, nil) : KeyconVideoMakeError(KeyconVideoErrorUnreadable);
+  if (![writer startWriting]) {
+    [reader cancelReading];
+    return KSVErrorFrom(nil, writer.error);
+  }
+  [writer startSessionAtSourceTime:kCMTimeZero];
+
+  KSVJob *job = [KSVJob new];
+  job.reader = reader;
+  dispatch_semaphore_t ended = dispatch_semaphore_create(0);
+  dispatch_queue_t videoQueue = dispatch_queue_create("com.keycon.audio.capa", DISPATCH_QUEUE_SERIAL);
+  const long long frames = MAX(2, (long long)ceil(duration * fps));
+  __block long long frame = 0;
+  __block BOOL done = NO;
+  [videoIn requestMediaDataWhenReadyOnQueue:videoQueue usingBlock:^{
+    while (!done && !job.stopped && videoIn.isReadyForMoreMediaData) {
+      @autoreleasepool {
+        @try {
+          if (frame >= frames) {
+            done = YES;
+            if (writer.status == AVAssetWriterStatusWriting) [videoIn markAsFinished];
+          } else if ([pictures appendPixelBuffer:(__bridge CVPixelBufferRef)picture withPresentationTime:CMTimeMake(frame, (int32_t)fps)]) {
+            frame++;
+            job.passed++;
+            NSError *stop = run.stopError ?: (onFrame ? onFrame((double)frame / frames) : nil);
+            if (stop) {
+              job.error = stop;
+              job.stopped = YES;
+            }
+          } else {
+            job.stopped = YES;
+          }
+        } @catch (NSException *e) {
+          NSLog(@"[KeyconVideo] %@", e);
+          job.stopped = YES;
+        }
+        if (done || job.stopped) dispatch_semaphore_signal(ended);
+      }
+    }
+  }];
+  dispatch_queue_t audioQueue = KSVPump(job, writer, audioIn, audioOut, kCMTimeRangeInvalid, nil, ended, "com.keycon.audio.som", nil);
+  return [self finish:job writer:writer picture:videoQueue sound:audioQueue ended:ended run:run];
 }
 
 #pragma mark - Pelo serviço de vídeo do iPhone

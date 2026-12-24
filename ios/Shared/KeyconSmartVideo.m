@@ -6,6 +6,7 @@
 //     troca a embalagem para MP4, sem recomprimir);
 //   • não serve: ganha uma SEGUNDA versão, MP4 H.264 + AAC, com a maior resolução
 //     (de 1080p a 360p) e o maior bitrate que cabem no limite para a duração dele;
+//   • é um áudio: vira um vídeo leve com uma capa, porque o WhatsApp não cola áudio (`wrap:`);
 //   • nunca vai nada acima do limite (decisão do dono, 24/12/2026: no máximo 24 MB, mesmo que o
 //     do Locker tenha 1 GB). Se o iPhone não deixou reduzir agora, o vídeo baixado fica guardado
 //     e o próximo toque tenta de novo. A pessoa nunca precisa abrir o app para mandar um vídeo.
@@ -1019,6 +1020,43 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   return nil;
 }
 
+/** Um áudio, que os apps de conversa não colam, dentro de um vídeo leve. nil = não deu. */
++ (nullable NSURL *)wrap:(NSURL *)file
+                  source:(NSDictionary *)source
+                     key:(NSString *)key
+                     run:(KeyconVideoRun *)run
+                progress:(nullable KeyconVideoProgress)progress
+                    info:(NSDictionary **)info
+                   error:(NSError **)error {
+  long long limit = [self pasteLimitBytes];
+  NSURL *output = [self scratchFile];
+  __block double reported = -1;
+  NSError *failure = [KeyconVideoEncoder wrapSound:file to:output source:source limit:limit run:run onFrame:^NSError *(double fraction) {
+    if (progress && fabs(fraction - reported) >= 0.02) {
+      reported = fraction;
+      progress(fraction);
+    }
+    return nil;
+  }];
+  NSMutableDictionary *made = failure ? nil : [[KeyconVideoEncoder analyze:output] mutableCopy];
+  if (made && (![KeyconVideoEncoder isIntact:made source:source] || [made[@"size"] longLongValue] > limit)) failure = KeyconVideoMakeError(KeyconVideoErrorFailed);
+  if (failure) {
+    KeyconVideoRemove(output);
+    *error = KeyconVideoForSound(failure);
+    return nil;
+  }
+  made[@"optimized"] = @YES;
+  made[@"limit"] = @(limit);
+  made[@"sound"] = @YES;
+  NSURL *ready = [self store:output key:key info:made move:YES];
+  if (ready) *info = made;
+  else {
+    KeyconVideoRemove(output);
+    *error = KeyconVideoForSound(KeyconVideoMakeError(KeyconVideoErrorNoSpace));
+  }
+  return ready;
+}
+
 /** O trabalho da `prepareFile`, já na fila. Devolve o arquivo pronto ou nil com o motivo. */
 + (nullable NSURL *)prepareNow:(NSURL *)file
                            key:(NSString *)key
@@ -1049,6 +1087,8 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   // Com um som que o iPhone não lê, só vai como está: a versão otimizada sairia muda
   BOOL converts = readable && ![source[@"hiddenAudio"] boolValue];
   if (!serves && !converts) *error = KeyconVideoMakeError(KeyconVideoErrorUnreadable);
+  // Só som, sem imagem nenhuma
+  if (!source[@"width"] && [source[@"hasAudio"] boolValue]) ready = [self wrap:file source:source key:key run:run progress:progress info:info error:error];
   // Longo demais para o limite: nem gasta bateria tentando
   if (!serves && converts && ![KeyconVideoEncoder canFit:source target:limit]) {
     converts = NO;

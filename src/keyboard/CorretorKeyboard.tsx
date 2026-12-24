@@ -15,7 +15,6 @@ import { isLiteMode, refreshLiteMode, runWhenIdle } from './utils/idle';
 import { measureMemory } from './utils/keyboardPerf';
 import { useLiteMode } from './hooks/useLiteMode';
 import { keyboardBack, useKeyboardBack } from '../navigation/back';
-import type { AppLinkRequest } from '../navigation/appLink';
 import type { CopiedResult, HeightMode } from '../native/KeyboardBridge';
 import { LoginRequiredPanel } from './components/LoginRequiredPanel';
 import { Repo, storage } from '../storage/storage';
@@ -55,7 +54,6 @@ import { applyProfileLanguages } from '../i18n/profile';
 import { getSegment } from '../segments/segments';
 import { makeStyles, radius, ThemeProvider, useColors } from './theme';
 import { DEMO_MODE } from '../config/demo';
-import { canOpenInApp, openInApp } from './utils/openInApp';
 
 /** Tamanho do teclado (usado fora do componente pela tradução). */
 /** Abas do menu recolhidas pela setinha (fica gravado) e a altura da linha delas, para o teclado encolher certo. */
@@ -81,14 +79,14 @@ interface PasteHint {
   body: string;
   /** Só um aviso (com este desenho), não há o que colar: sem a seta e sem o "Não avisar novamente". */
   notice?: IconName;
-  /** A saída pelo app KEYCON: só no áudio, que vários apps de conversa não aceitam colado. */
-  action?: { label: string; request: AppLinkRequest };
 }
 
 /** iPhone: andamento do envio (baixar o arquivo, preparar o vídeo), de 0 a 100. */
 interface MediaProgress {
   phase: 'download' | 'optimize';
   pct: number;
+  /** O texto fala do áudio, e não do vídeo. */
+  audio?: boolean;
 }
 /** Uma foto baixa num instante: a barra só aparece quando demora mais que isto. */
 const PROGRESS_AFTER_MS = 700;
@@ -579,26 +577,23 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
 
   /**
    * Arquivo copiado (iPhone): o teclado não pode pôr foto, áudio nem vídeo na conversa, então
-   * a pessoa cola no campo, sem sair de lá. O cartão mostra como. Foto, vídeo e documento NUNCA
-   * mandam a pessoa ao app KEYCON, de qualquer tamanho.
-   *   audio: os endereços do áudio. Só ele oferece a saída pelo app, porque vários apps de
-   *   conversa não aceitam áudio colado; e o app só abre se a PESSOA tocar no botão.
+   * a pessoa cola no campo, sem sair de lá. O cartão mostra como. Nenhum arquivo manda a pessoa
+   * ao app KEYCON, de qualquer tamanho.
    */
   const showPasteHint = useCallback(
-    (result: CopiedResult, title: string, body: string, audio?: string[]) => {
+    (result: CopiedResult, title: string, body: string) => {
       // "Não avisar novamente": só um aviso rápido de que copiou. O arquivo grande continua com o
       // cartão: ele demora a aparecer na conversa, e sem saber disso a pessoa acha que falhou
-      if (Repo.isPasteHintOff() && (result !== 'copied-large' || audio)) {
+      if (Repo.isPasteHintOff() && result !== 'copied-large') {
         showToast(title, 2000);
         return;
       }
       showCard({
         title,
         body:
-          result === 'copied-large' && !audio
+          result === 'copied-large'
             ? t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar. O arquivo é grande: pode levar alguns segundos para aparecer.')
             : body,
-        action: audio && { label: t('Não apareceu Colar? Enviar pelo KEYCON'), request: { action: { type: 'share', urls: audio } } },
       });
     },
     [showCard, showToast],
@@ -654,10 +649,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
    * iPhone: mostra a porcentagem e o Cancelar enquanto o teclado baixa o arquivo e prepara o
    * vídeo. Para de ouvir antes do resultado: um andamento atrasado não cobre o cartão de colar.
    */
-  const withProgress = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
+  const withProgress = useCallback(async <T,>(work: () => Promise<T>, audio = false): Promise<T> => {
     const start = Date.now();
     let shown = false;
-    let now: MediaProgress = { phase: 'download', pct: 0 };
+    let now: MediaProgress = { phase: 'download', pct: 0, audio };
     const show = () => {
       // Troca o "Baixando..." pela barra; os avisos que vierem depois ficam
       if (!shown) setToast(null);
@@ -665,7 +660,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       setMediaProgress(now);
     };
     const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
-      now = { phase, pct: Math.round(progress * 100) };
+      now = { phase, pct: Math.round(progress * 100), audio };
       if (phase === 'download' && Date.now() - start < PROGRESS_AFTER_MS) return;
       show();
     });
@@ -732,15 +727,14 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       sending.current = true;
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
-        const result = await withProgress(() => KeyboardBridge.shareMedia(urls));
+        const result = await withProgress(() => KeyboardBridge.shareMedia(urls), kind === 'audio');
         if (isCopied(result)) {
           if (kind === 'audio') {
-            // Muitos apps de conversa não aceitam colar áudio: o cartão já oferece o app
+            // O WhatsApp não cola áudio: ele vai dentro de um vídeo leve (KeyconSmartVideo.m)
             showPasteHint(
               result,
               urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Áudio copiado: agora cole na conversa'),
-              t('Toque e segure no campo da mensagem e escolha Colar. Se o Colar não aparecer, este app não aceita áudio colado: toque em Enviar pelo KEYCON.'),
-              urls,
+              t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar. O áudio chega como um vídeo com uma capa.'),
             );
           } else {
             showPasteHint(
@@ -986,7 +980,9 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             <View style={styles.progressTexts}>
               <Text numberOfLines={1} style={[styles.toastText, styles.progressText]}>
                 {mediaProgress.phase === 'optimize'
-                  ? t('Preparando o vídeo... {pct}%', { pct: mediaProgress.pct })
+                  ? mediaProgress.audio
+                    ? t('Preparando o áudio... {pct}%', { pct: mediaProgress.pct })
+                    : t('Preparando o vídeo... {pct}%', { pct: mediaProgress.pct })
                   : t('Baixando... {pct}%', { pct: mediaProgress.pct })}
               </Text>
               <View style={styles.progressTrack}>
@@ -1140,24 +1136,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
                 <Text style={styles.pasteOffText}>{t('Não avisar novamente')}</Text>
               </Pressable>
             )}
-            {pasteHint.action && canOpenInApp ? (
-              <Pressable
-                testID="paste-hint-share"
-                accessibilityRole="button"
-                hitSlop={6}
-                onPress={() => {
-                  const { request } = pasteHint.action!;
-                  hidePasteHint();
-                  openInApp(request)
-                    .catch(() => false)
-                    .then(ok => {
-                      if (!ok) showToast(t('Não foi possível abrir o KEYCON. Abra o app e envie por lá.'), 3500);
-                    });
-                }}
-                style={({ pressed }) => [styles.pasteShareRow, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.pasteShareText}>{pasteHint.action.label}</Text>
-              </Pressable>
-            ) : null}
           </View>
         )}
         {toast && (
@@ -1350,8 +1328,6 @@ const useStyles = makeStyles(colors => ({
   },
   pasteBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   pasteOffText: { color: colors.textMuted, fontSize: 12.5 },
-  pasteShareRow: { alignSelf: 'flex-start', marginLeft: 46, paddingVertical: 2 },
-  pasteShareText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   pasteIcon: {
     width: 36,
     height: 36,

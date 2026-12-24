@@ -225,6 +225,31 @@ static void runVideos(NSURL *dir, NSURL *out, double limitMB, BOOL keyboard) {
   }
 }
 
+/// Áudios: cada um vira um vídeo leve com capa, que o teclado cola. "quebrado" deve ser recusado.
+static void runSounds(NSURL *dir, NSURL *out) {
+  NSFileManager *fm = [NSFileManager defaultManager];
+  for (NSURL *file in [[fm contentsOfDirectoryAtURL:dir includingPropertiesForKeys:nil options:0 error:nil]
+           sortedArrayUsingComparator:^(NSURL *a, NSURL *b) { return [a.lastPathComponent compare:b.lastPathComponent]; }]) {
+    NSString *name = file.lastPathComponent, *before = hashOf(file);
+    NSDictionary *src = [KeyconVideoEncoder analyze:file], *info;
+    NSError *err; Timing t;
+    NSURL *remote = [NSURL URLWithString:[@"https://r2.teste/audios/" stringByAppendingString:name]];
+    NSURL *ready = prepare(file, remote, NO, YES, nil, &info, &err, &t);
+    printf("%-22s %6.2f MB %5.0fs  ->  %5.2f MB %s %.0fx%.0f %s %.1fs em %.1fs (pico %.0f MB) %s\n", name.UTF8String, [src[@"size"] doubleValue] / 1048576,
+           [src[@"duration"] doubleValue], [info[@"size"] doubleValue] / 1048576, [info[@"videoCodec"] UTF8String] ?: "-", [info[@"width"] doubleValue],
+           [info[@"height"] doubleValue], [info[@"audioCodec"] UTF8String] ?: "-", [info[@"duration"] doubleValue], t.secs, peakMB(), err.localizedDescription.UTF8String ?: "");
+    check([hashOf(file) isEqualToString:before], @"o áudio original mudou");
+    if ([name containsString:@"quebrado"]) {
+      check(!ready && [err.localizedDescription containsString:@"áudio"], @"deveria recusar, falando do áudio");
+      continue;
+    }
+    check(ready && [ready.pathExtension isEqual:@"mp4"] && [KeyconVideoEncoder isReady:info limit:24 << 20], @"não saiu um vídeo que cola");
+    check([KeyconVideoEncoder isIntact:info source:src], @"faltou som ou duração");
+    check([[KeyconSmartVideo readyFileForURL:remote].lastPathComponent isEqual:ready.lastPathComponent], @"o segundo envio não acha pronto");
+    if (ready) [fm copyItemAtURL:ready toURL:[out URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"mp4"]] error:nil];
+  }
+}
+
 static NSURL *tempCopy(NSURL *file) {
   NSURL *to = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
       [NSString stringWithFormat:@"%@.%@", [NSUUID UUID].UUIDString, file.pathExtension]]];
@@ -621,6 +646,7 @@ int main(int argc, const char **argv) {
     BOOL alone = argc > 5 && strcmp(argv[5], "sozinho") == 0;
     if (alone) falhaIPhone = KeyconVideoErrorFailed;
     if (strcmp(argv[1], "videos") == 0) runVideos(path(2), path(3), limit, alone || (argc > 5 && strcmp(argv[5], "teclado") == 0));
+    else if (strcmp(argv[1], "sons") == 0) runSounds(path(2), path(3));
     else runCases(path(2), path(3), path(4), path(5));
     printf(bad ? "RESULTADO: %d falha(s)\n" : "RESULTADO: tudo certo\n", bad);
     return bad ? 1 : 0;

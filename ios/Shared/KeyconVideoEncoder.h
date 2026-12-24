@@ -18,6 +18,8 @@ typedef NS_ENUM(NSInteger, KeyconVideoError) {
 
 /// Erro com a mensagem para a pessoa (em português; o JS traduz).
 FOUNDATION_EXPORT NSError *KeyconVideoMakeError(KeyconVideoError code);
+/// O mesmo erro, com a mensagem falando do áudio.
+FOUNDATION_EXPORT NSError *KeyconVideoForSound(NSError *error);
 FOUNDATION_EXPORT BOOL KeyconVideoIsError(NSError *_Nullable error, KeyconVideoError code);
 /// O iPhone ficou sem espaço no meio da gravação? Quem baixa e quem converte avisam cada um de um jeito.
 FOUNDATION_EXPORT BOOL KeyconVideoDiskIsFull(NSError *_Nullable error);
@@ -90,6 +92,14 @@ typedef NSError *_Nullable (^KeyconVideoFrame)(double fraction);
 
 /// MOV que já serve: troca a embalagem para MP4 (o que mais apps colam), sem recomprimir.
 + (BOOL)repack:(NSURL *)mov to:(NSURL *)output;
+
+/// Áudio: vira um vídeo leve, com uma capa parada, porque o WhatsApp não cola áudio e cola vídeo.
++ (nullable NSError *)wrapSound:(NSURL *)input
+                             to:(NSURL *)output
+                         source:(NSDictionary *)source
+                          limit:(long long)limit
+                            run:(KeyconVideoRun *)run
+                        onFrame:(nullable KeyconVideoFrame)onFrame;
 
 @end
 
