@@ -54,8 +54,68 @@ final class LabTests: XCTestCase {
         return false
     }
 
+    /// O app Mensagens da Apple, no lugar do WhatsApp: alguém de fora aceita o que o teclado copiou?
+    /// Só no controle (run.sh); o pedido vai ao teclado direto pelo App Group, que aqui é uma pasta do Mac.
+    func testMensagens() {
+        let group = URL(fileURLWithPath: ProcessInfo.processInfo.environment["GRUPO"] ?? "/")
+        let chat = XCUIApplication(bundleIdentifier: "com.apple.MobileSMS")
+        chat.launch()
+        for _ in 0..<3 {
+            for name in ["Continue", "Not Now", "OK", "Skip", "Close"] where chat.buttons[name].firstMatch.waitForExistence(timeout: 2) {
+                chat.buttons[name].firstMatch.tap()
+            }
+        }
+        let row = chat.cells.firstMatch
+        if row.waitForExistence(timeout: 30) { row.tap() }
+        let field = chat.descendants(matching: .any)["messageBodyField"].firstMatch
+        guard field.waitForExistence(timeout: 30) else {
+            say("mensagens|SEM O CAMPO")
+            print(chat.debugDescription)
+            return
+        }
+        photo("mensagens-0")
+        for (kind, file, mode) in [("foto", "foto.jpg", "auto"), ("video", "5.mp4", "data"), ("video-arquivo", "5.mp4", "file"), ("audio", "som.m4a", "auto")] {
+            let id = "mensagens-\(kind)"
+            field.tap()
+            sleep(2)
+            let command: [String: Any] = ["id": id, "action": "copy", "files": [file], "limitMB": 2000, "mode": mode, "refuse": false]
+            try? JSONSerialization.data(withJSONObject: command).write(to: group.appendingPathComponent("lab-command.json"), options: .atomic)
+            var message = "SEM RESPOSTA DO TECLADO"
+            for _ in 0..<60 {
+                if let data = try? Data(contentsOf: group.appendingPathComponent("lab-result.json")),
+                   let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any], result["id"] as? String == id {
+                    message = "\(result["message"] ?? "?")"
+                    break
+                }
+                sleep(1)
+            }
+            say("\(id)|copiado: \(message)")
+            guard message == "ok" else { photo(id); continue }
+            field.press(forDuration: 1.1)
+            let item = chat.menuItems["Paste"].firstMatch
+            guard item.waitForExistence(timeout: 5) else { say("\(id)|SEM O COLAR"); photo(id); continue }
+            item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            sleep(6)
+            photo("\(id)-colado")
+            let send = chat.buttons["sendButton"].firstMatch
+            say("\(id)|colado: \(send.exists && send.isEnabled ? "o botão de enviar acendeu" : "SEM O BOTÃO DE ENVIAR")")
+            if !send.exists { print(chat.debugDescription); continue }
+            send.tap()
+            sleep(6)
+            photo("\(id)-enviado")
+        }
+        say("mensagens|fim")
+    }
+
+    /// Foto da tela na pasta do resultado
+    private func photo(_ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["OUT"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder + "/\(name).png"))
+    }
+
     func testEnvio() {
         continueAfterFailure = true
+        app.launchEnvironment["LAB_CASES"] = ProcessInfo.processInfo.environment["LAB_CASES"]
         app.launch()
         let state = app.staticTexts["estado"], next = app.buttons["proximo"]
         XCTAssertTrue(next.waitForExistence(timeout: 60))

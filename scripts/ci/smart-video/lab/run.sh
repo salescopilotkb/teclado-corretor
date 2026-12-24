@@ -12,8 +12,11 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # LAB_APP=1 (ver app.sh): em vez do teclado do laboratório, o app e o teclado do KEYCON
-KEYBOARD=com.keycon.lab.keyboard; TEST=LabTests; PROCESS=LabKeyboard
+KEYBOARD=com.keycon.lab.keyboard; TEST=LabTests/testEnvio; PROCESS=LabKeyboard
 [ "${LAB_APP:-}" ] && { KEYBOARD=com.keycon.app.keyboard; TEST=AppTests; PROCESS=CorretorKeyboardExtension; }
+# LAB_CASES=controle: poucos casos, para saber de quem é a culpa quando o "Colar" falha, e o app
+# Mensagens da Apple no lugar do WhatsApp. LAB_IOS=26.0: a versão do iPhone (senão, a mais nova)
+[ "${LAB_CASES:-}" ] && TEST=LabTests
 W="$(mktemp -d)"; OUT="${LAB_OUT:-$W/resultado}"; mkdir -p "$W/www" "$OUT"
 since() { printf '%4ds  %s\n' $SECONDS "$*"; }
 # limite <segundos> comando...: encerra o que passar do tempo
@@ -28,7 +31,8 @@ videos() {
   ff -f lavfi -i "testsrc2=size=1280x720:duration=1" -frames:v 1 foto.jpg
   ff -f lavfi -i "sine=frequency=440:duration=8" -c:a aac som.m4a
   # O mesmo vídeo em vários tamanhos exatos: o resto do arquivo é um bloco vazio ("free")
-  python3 - "$W/base.mp4" 5 10 15 20 30 50 64 100 250 500 1000 <<'PY'
+  local sizes="5 10 15 20 30 50 64 100 250 500 1000"; [ "${LAB_CASES:-}" ] && sizes=5
+  python3 - "$W/base.mp4" $sizes <<'PY'
 import os, struct, sys
 base, noise = open(sys.argv[1], 'rb').read(), os.urandom(1 << 20)
 for mb in map(int, sys.argv[2:]):
@@ -46,6 +50,7 @@ PY
     ff -f lavfi -i "testsrc2=size=$1:rate=$2:duration=$3,noise=alls=$4:allf=t" -f lavfi -i "sine=frequency=440:duration=$3:sample_rate=48000" \
       -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v $5 -minrate $5 -maxrate $5 -bufsize $5 -x264-params nal-hrd=cbr:force-cfr=1 -c:a aac "$6"
   }
+  [ "${LAB_CASES:-}" ] && { since "arquivos prontos"; return; }
   cheio 1920x1080 15 8 30 34M 02-33mb.mp4 &
   ( cheio 1280x720 15 20 10 6M "$W/a.mp4"; ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-longo.mp4 ) &
   if [ "${LAB_APP:-}" ]; then ( cheio 1920x1080 10 10 12 146M "$W/b.mp4"; ff -stream_loop 6 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) & fi
@@ -61,10 +66,10 @@ simulador() {
   local runtime
   runtime="$(xcrun simctl list runtimes -j | python3 -c '
 import json, sys
-sdk = sys.argv[1].split(".")[0]
+sdk, wanted = sys.argv[1].split(".")[0], sys.argv[2]
 found = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["name"].startswith("iOS")]
-same = [r for r in found if r["version"].split(".")[0] == sdk] or found
-print(sorted(same, key=lambda r: [int(n) for n in r["version"].split(".")])[-1]["identifier"])' "$(xcrun --sdk iphonesimulator --show-sdk-version)")"
+same = [r for r in found if wanted and r["version"].startswith(wanted)] or [r for r in found if r["version"].split(".")[0] == sdk] or found
+print(sorted(same, key=lambda r: [int(n) for n in r["version"].split(".")])[-1]["identifier"])' "$(xcrun --sdk iphonesimulator --show-sdk-version)" "${LAB_IOS:-}")"
   UDID="$(xcrun simctl create Lab com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")" || return 1
   echo "$UDID" > "$W/udid"
   xcrun simctl boot "$UDID"; limite 420 xcrun simctl bootstatus "$UDID" -b > /dev/null
@@ -105,6 +110,7 @@ sqlite3 "$DATA/Library/TCC/TCC.db" "INSERT OR REPLACE INTO access (service, clie
 xcrun simctl spawn "$UDID" launchctl stop com.apple.SpringBoard; sleep 20
 since "teclado ligado"
 wait $V
+[ "${LAB_CASES:-}" ] && cp "$W"/www/{foto.jpg,som.m4a,5.mp4} "$GRUPO/"
 python3 "$HERE/servidor.py" "$W/www" 8099 > "$OUT/servidor.log" 2>&1 & WEB=$!
 
 # Uma foto da tela a cada 10 s, para ver depois
@@ -112,7 +118,7 @@ python3 "$HERE/servidor.py" "$W/www" 8099 > "$OUT/servidor.log" 2>&1 & WEB=$!
 testa() {
   # O trabalho da CI acaba aos 60 min e leva o resultado junto: termina antes
   local resta=$((3200 - SECONDS))
-  TEST_RUNNER_GRUPO="$GRUPO" TEST_RUNNER_APPDATA="$APPDATA" limite $((resta < 2100 ? resta : 2100)) xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
+  TEST_RUNNER_GRUPO="$GRUPO" TEST_RUNNER_APPDATA="$APPDATA" TEST_RUNNER_OUT="$OUT" TEST_RUNNER_LAB_CASES="${LAB_CASES:-}" limite $((resta < 2100 ? resta : 2100)) xcodebuild test-without-building -project "$HERE/Lab.xcodeproj" -scheme Lab -destination "id=$UDID" -derivedDataPath "$W/dd" \
     -collect-test-diagnostics never -only-testing:LabUITests/$TEST > "$OUT/teste.log" 2>&1
   since "teste terminado ($?)"
 }
@@ -126,6 +132,8 @@ kill $SHOTS $WEB 2>/dev/null; wait $SHOTS $WEB 2>/dev/null
 # Tudo sobre o processo do teclado, para saber por que ele fechou (o sistema registra o motivo)
 xcrun simctl spawn "$UDID" log show --last 25m --style compact --info \
   --predicate 'process == "'$PROCESS'" OR eventMessage CONTAINS "'$KEYBOARD'" OR eventMessage CONTAINS "'$PROCESS'"' 2>/dev/null | cut -c1-400 | tail -8000 > "$OUT/teclado.log"
+# O serviço da Apple que guarda o que foi copiado: se ele quebrar, nenhum app cola
+xcrun simctl spawn "$UDID" log show --last 25m --style compact --info --predicate 'process == "pasted"' 2>/dev/null | cut -c1-500 | tail -6000 > "$OUT/pasted.log"
 find ~/Library/Logs/DiagnosticReports -newer "$W/udid" -type f 2>/dev/null | while read -r f; do echo "      falha registrada: $(basename "$f")"; cp "$f" "$OUT/"; done
 cp "$DATA"/Containers/Shared/AppGroup/*/Library/Caches/smart-video-report.json "$OUT/" 2>/dev/null
 
@@ -135,6 +143,7 @@ echo "== Resultado"; grep -oE "LAB\|.*" "$OUT/teste.log" | sed 's/^LAB|//'
 echo "== Internet ruim (servidor)"; grep -vE "bytes=0-1$" "$OUT/servidor.log" | head -45
 echo "== Pedaços de downloads no disco (o \"velho\" tem de ter saído; de envio cancelado não pode sobrar nada)"
 find "$DATA/Containers/Data" -name 'CFNetworkDownload_*' -exec stat -f '%z bytes, %Sm, %N' {} + 2>/dev/null | sed -E "s#$DATA/Containers/Data/##" | head -20
+echo "== A área de transferência do iPhone quebrou?"; grep -iE "assert|exception|invalid parameter|fault" "$OUT/pasted.log" | cut -c1-460 | sort -u -k4 | head -12
 echo "== O teclado fechou?"; grep -iE "exited|terminat|killed|crash|jetsam|watchdog|exit reason" "$OUT/teclado.log" | cut -c1-330 | head -25
 grep -E "error:|XCTAssert|failed" "$OUT/teste.log" | sort -u | head -20
 grep -q "LAB|fim" "$OUT/teste.log" && echo "LAB: TERMINADO" || { echo "LAB: NÃO TERMINOU"; tail -40 "$OUT/teste.log"; }

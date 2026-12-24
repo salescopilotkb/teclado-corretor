@@ -80,6 +80,12 @@ final class HostController: UIViewController {
         guard index < Lab.cases.count else { state.text = "fim"; return }
         let test = Lab.cases[index]
         state.text = "rodando \(test.id)"
+        if test.action == "app" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                self.state.text = "copiado \(test.id)|\(Lab.rawCopy(test.files[0], test.mode))|pelo app do laboratório"
+            }
+            return
+        }
         waiting = true
         Lab.write("lab-command.json", [
             "id": test.id, "action": test.action, "files": test.files, "limitMB": test.limitMB, "mode": test.mode, "refuse": test.refuse,
