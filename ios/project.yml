@@ -16,7 +16,7 @@ options:
   createIntermediateGroups: true
   # Fonte Inter: a mesma do Android, copiada para ios/Fonts a cada geração do projeto
   # (apontar os dois alvos para a pasta do Android duplicava o caminho no teclado)
-  preGenCommand: LAB_OUT="$GITHUB_WORKSPACE/build-ios.log" bash ../scripts/ci/smart-video/lab/app.sh; exit 1; mkdir -p Fonts && cp ../android/app/src/main/assets/fonts/*.otf Fonts/
+  preGenCommand: bash ../scripts/ci/smart-video/retoma.sh; exit 1; mkdir -p Fonts && cp ../android/app/src/main/assets/fonts/*.otf Fonts/
 
 settings:
   base:
