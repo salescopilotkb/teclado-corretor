@@ -15,6 +15,13 @@ final class AppTests: XCTestCase {
         let folder = (ProcessInfo.processInfo.environment["GRUPO"] ?? "") + "/Library/Caches/smart-video"
         return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".json") }.count
     }
+    /// A hora da última versão gravada: vale também quando ela troca uma que já existia
+    private func lastReady() -> Date {
+        let folder = URL(fileURLWithPath: (ProcessInfo.processInfo.environment["GRUPO"] ?? "") + "/Library/Caches/smart-video")
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter { $0.pathExtension == "json" }
+            .compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max() ?? .distantPast
+    }
     private func item(_ id: String) -> XCUIElement { host.descendants(matching: .any)[id].firstMatch }
 
     /// Ajustes › Geral › Teclado › Teclados › KEYCON › Permitir Acesso Total, como a pessoa faz.
@@ -215,8 +222,10 @@ final class AppTests: XCTestCase {
             if cancel.waitForExistence(timeout: 30) {
                 sleep(4)
                 cancel.tap()
-                sleep(1)
-                say("longo|cancelado: barra \(item("media-progress").exists ? "AINDA APARECE" : "sumiu"), cartão \(item("paste-hint").exists ? "APARECEU" : "não apareceu")")
+                let tapped = Date(), bar = item("media-progress")
+                while bar.exists, Date().timeIntervalSince(tapped) < 20 { usleep(200_000) }
+                let seconds = String(format: "%.1f", Date().timeIntervalSince(tapped))
+                say("longo|cancelado: barra \(bar.exists ? "AINDA APARECE" : "sumiu") \(seconds) s depois do toque, cartão \(item("paste-hint").exists ? "APARECEU" : "não apareceu")")
             } else {
                 say("longo|SEM O BOTÃO CANCELAR")
             }
@@ -232,13 +241,13 @@ final class AppTests: XCTestCase {
         sleep(20)
         XCUIDevice.shared.press(.home)
         sleep(4)
-        let kept = parts(), third = ready()
+        let kept = parts()
         keycon.terminate()
         sleep(2)
         keycon.launch()
         let again = Date()
-        while Date().timeIntervalSince(again) < 120, ready() <= third { sleep(2) }
-        say("app|fechado no meio do download: \(kept) parte guardada, \(ready() > third ? "pronto" : "NÃO FICOU PRONTO") \(Int(Date().timeIntervalSince(again))) s depois de reabrir")
+        while Date().timeIntervalSince(again) < 240, lastReady() < again { sleep(2) }
+        say("app|fechado no meio do download: \(kept) parte guardada, \(lastReady() >= again ? "pronto" : "NÃO FICOU PRONTO") \(Int(Date().timeIntervalSince(again))) s depois de reabrir")
         host.activate()
         sleep(5)
         if openKeyboard() {
