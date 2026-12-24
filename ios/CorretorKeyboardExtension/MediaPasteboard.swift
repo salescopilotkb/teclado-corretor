@@ -6,14 +6,13 @@ import os
 /**
  * MediaPasteboard — envio de fotos, vídeos e áudios pelo teclado do iPhone.
  * ---------------------------------------------------------------------------
- * A Apple não deixa um teclado colocar imagem no campo da conversa nem abrir
- * o compartilhamento. A saída: o teclado baixa o arquivo e COPIA (área de
+ * A Apple não deixa um teclado colocar imagem no campo da conversa. A saída: o teclado baixa o arquivo e COPIA (área de
  * transferência); a pessoa toca e segura no campo e escolhe "Colar".
  *
  * O "Colar" do campo só aparece quando o app da conversa aceita o TIPO que foi
  * copiado. Por isso o tipo é descoberto pelos primeiros bytes do arquivo (o
  * servidor às vezes diz "application/octet-stream", e sites mandam WebP/AVIF com
- * nome .jpg). Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
+ * nome .jpg). O áudio dos atalhos e do Locker não passa por aqui: vai pelo AudioShare. Formato que nenhum app cola não é copiado: o teclado avisa o motivo.
  *
  * Vídeos (KeyconSmartVideo): o que já está pronto no App Group nem é baixado; o que
  * não serve ou passa do limite ganha uma versão menor, feita aqui mesmo. Nada acima do
@@ -88,6 +87,8 @@ enum MediaPasteboard {
         case tooBig
         case noSpace
         case unsupported
+        case notAudio
+        case share
         case pasteboard
         case cancelled
 
@@ -100,6 +101,8 @@ enum MediaPasteboard {
             case .tooBig: return "Arquivo grande demais para colar na conversa (máximo de 2 GB)."
             case .noSpace: return "Falta espaço no iPhone para baixar o arquivo."
             case .unsupported: return "Este formato de arquivo não pode ser colado na conversa."
+            case .notAudio: return "Este arquivo não é um áudio que dá para enviar na conversa."
+            case .share: return "Não foi possível abrir o compartilhamento."
             case .pasteboard: return "Não foi possível copiar o arquivo. Tente de novo."
             case .cancelled: return "Envio cancelado."
             }
@@ -871,7 +874,8 @@ enum MediaPasteboard {
             let renamed = file.appendingPathExtension(ext)
             if (try? FileManager.default.moveItem(at: file, to: renamed)) != nil { named = renamed }
         }
-        // Áudio: o WhatsApp não cola nenhum formato de som. Vai dentro de um vídeo leve, com uma capa
+        // Áudio misturado com fotos e vídeos num envio só: o WhatsApp não cola som, então ele vai dentro
+        // de um vídeo leve, com uma capa. Sozinho, o áudio vai como áudio (AudioShare)
         if type.conforms(to: .audio), !item.original {
             prepareVideo(named, item, completion: completion)
             return
@@ -972,7 +976,7 @@ enum MediaPasteboard {
      * O tipo pelo conteúdo (primeiros bytes); sem reconhecer, o que o servidor ou o nome
      * dizem. nil = um formato que nenhum app de conversa cola (WebM, Ogg/Opus, desconhecido).
      */
-    private static func detectType(_ head: Data, declared: UTType) -> UTType? {
+    static func detectType(_ head: Data, declared: UTType) -> UTType? {
         let b = [UInt8](head)
         func has(_ text: String, at offset: Int) -> Bool {
             let bytes = Array(text.utf8)
@@ -1025,7 +1029,7 @@ enum MediaPasteboard {
         return declared
     }
 
-    private static func utType(mime: String?, url: URL) -> UTType {
+    static func utType(mime: String?, url: URL) -> UTType {
         if let mime = mime?.lowercased(), mime != "application/octet-stream", mime != "binary/octet-stream",
            let type = UTType(mimeType: mime), !type.isDynamic {
             return type

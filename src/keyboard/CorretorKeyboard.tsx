@@ -85,8 +85,6 @@ interface PasteHint {
 interface MediaProgress {
   phase: 'download' | 'optimize';
   pct: number;
-  /** O texto fala do áudio, e não do vídeo. */
-  audio?: boolean;
 }
 /** Uma foto baixa num instante: a barra só aparece quando demora mais que isto. */
 const PROGRESS_AFTER_MS = 700;
@@ -649,10 +647,10 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
    * iPhone: mostra a porcentagem e o Cancelar enquanto o teclado baixa o arquivo e prepara o
    * vídeo. Para de ouvir antes do resultado: um andamento atrasado não cobre o cartão de colar.
    */
-  const withProgress = useCallback(async <T,>(work: () => Promise<T>, audio = false): Promise<T> => {
+  const withProgress = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     const start = Date.now();
     let shown = false;
-    let now: MediaProgress = { phase: 'download', pct: 0, audio };
+    let now: MediaProgress = { phase: 'download', pct: 0 };
     const show = () => {
       // Troca o "Baixando..." pela barra; os avisos que vierem depois ficam
       if (!shown) setToast(null);
@@ -660,7 +658,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       setMediaProgress(now);
     };
     const stop = KeyboardBridge.onMediaProgress(({ phase, progress }) => {
-      now = { phase, pct: Math.round(progress * 100), audio };
+      now = { phase, pct: Math.round(progress * 100) };
       if (phase === 'download' && Date.now() - start < PROGRESS_AFTER_MS) return;
       show();
     });
@@ -719,7 +717,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
    * avisa o motivo: nunca manda um link no lugar do arquivo.
    */
   const shareMedia = useCallback(
-    async (urls: string[], kind?: MediaKind) => {
+    async (urls: string[], kind?: MediaKind, names: string[] = []) => {
       if (sending.current) {
         showToast(t('Aguarde o envio anterior'));
         return;
@@ -727,26 +725,24 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       sending.current = true;
       showToast(urls.length > 1 ? t('Baixando {length} arquivos...', { length: urls.length }) : t('Baixando arquivo...'), 60000);
       try {
-        const result = await withProgress(() => KeyboardBridge.shareMedia(urls), kind === 'audio');
+        const { shareAudio } = KeyboardBridge;
+        if (kind === 'audio' && shareAudio) {
+          // iPhone: abre o compartilhamento por cima do teclado, e o áudio chega como áudio
+          await withProgress(() => shareAudio(urls, names));
+          showToast(t('Toque no WhatsApp e escolha a conversa'), 2500);
+          return;
+        }
+        const result = await withProgress(() => KeyboardBridge.shareMedia(urls));
         if (isCopied(result)) {
-          if (kind === 'audio') {
-            // O WhatsApp não cola áudio: ele vai dentro de um vídeo leve (KeyconSmartVideo.m)
-            showPasteHint(
-              result,
-              urls.length > 1 ? t('Arquivos copiados: agora cole na conversa') : t('Áudio copiado: agora cole na conversa'),
-              t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar. O áudio chega como um vídeo com uma capa.'),
-            );
-          } else {
-            showPasteHint(
-              result,
-              urls.length > 1
-                ? t('Arquivos copiados: agora cole na conversa')
-                : kind === 'video'
-                  ? t('Vídeo copiado: agora cole na conversa')
-                  : t('Arquivo copiado: agora cole na conversa'),
-              t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
-            );
-          }
+          showPasteHint(
+            result,
+            urls.length > 1
+              ? t('Arquivos copiados: agora cole na conversa')
+              : kind === 'video'
+                ? t('Vídeo copiado: agora cole na conversa')
+                : t('Arquivo copiado: agora cole na conversa'),
+            t('Toque e segure no campo da mensagem, aqui em cima, e escolha Colar.'),
+          );
         } else showToast(t('Escolha a conversa para enviar'), 2500);
       } catch (e) {
         showFailure(e, urls.length);
@@ -980,9 +976,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             <View style={styles.progressTexts}>
               <Text numberOfLines={1} style={[styles.toastText, styles.progressText]}>
                 {mediaProgress.phase === 'optimize'
-                  ? mediaProgress.audio
-                    ? t('Preparando o áudio... {pct}%', { pct: mediaProgress.pct })
-                    : t('Preparando o vídeo... {pct}%', { pct: mediaProgress.pct })
+                  ? t('Preparando o vídeo... {pct}%', { pct: mediaProgress.pct })
                   : t('Baixando... {pct}%', { pct: mediaProgress.pct })}
               </Text>
               <View style={styles.progressTrack}>

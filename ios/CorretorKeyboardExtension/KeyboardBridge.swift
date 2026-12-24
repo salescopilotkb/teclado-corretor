@@ -13,6 +13,8 @@ import UIKit
  *     ("copied-large" se é grande e demora a aparecer); o JS pede para
  *     a pessoa tocar e segurar no campo e escolher Colar. O texto da ficha do
  *     produto (shareWithCaption) entra no campo na hora do toque.
+ *   • shareAudio encaminha o áudio pelo compartilhamento do iPhone, aberto por cima do
+ *     teclado (AudioShare): o WhatsApp não cola áudio.
  *   • Não há galeria, câmera nem microfone (pickMedia e requestMicPermission
  *     não existem aqui). openUrl e openApp abrem o WhatsApp e o app KEYCON
  *     enquanto KeyboardViewController.opensApps for true (ver o aviso lá).
@@ -254,6 +256,7 @@ final class KeyboardBridge: RCTEventEmitter {
                            rejecter reject: @escaping RCTPromiseRejectBlock) {
         DispatchQueue.main.async {
             MediaPasteboard.cancel()
+            AudioShare.cancel()
             resolve(true)
         }
     }
@@ -269,6 +272,28 @@ final class KeyboardBridge: RCTEventEmitter {
                           resolver resolve: @escaping RCTPromiseResolveBlock,
                           rejecter reject: @escaping RCTPromiseRejectBlock) {
         copyMedia(urls, caption: nil, resolve, reject)
+    }
+
+    /// Áudios: baixa e abre o compartilhamento do iPhone por cima do teclado. Responde quando ele abriu.
+    @objc func shareAudio(_ urls: [String],
+                          names: [String],
+                          resolver resolve: @escaping RCTPromiseResolveBlock,
+                          rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let vc = KeyboardViewController.shared else {
+            reject("E_IME_INACTIVE", "O teclado KEYCON não está ativo.", nil)
+            return
+        }
+        guard vc.hasFullAccess else {
+            reject("E_FULL_ACCESS", MediaPasteboard.Failure.noFullAccess.errorDescription, nil)
+            return
+        }
+        AudioShare.share(urls, names: names, progress: { phase, fraction in
+            KeyboardBridge.emit("onMediaProgress", body: ["phase": phase, "progress": fraction])
+        }, completion: { error in
+            guard let error = error else { resolve("opened"); return }
+            let cancelled = (error as? MediaPasteboard.Failure) == .cancelled
+            reject(cancelled ? "E_CANCELLED" : "E_COPY", error.localizedDescription, error)
+        })
     }
 
     /// Fotos e vídeos como arquivo: os bytes originais, sem converter nem otimizar.

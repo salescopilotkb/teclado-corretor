@@ -21,7 +21,7 @@ export type AppLinkTab = 'files' | 'products' | 'agenda' | 'clients' | 'shortcut
 export type AppLinkAction =
   /** Abre o cadastro de um produto novo (opcional: já na pasta). */
   | { type: 'new-product'; folderId?: string }
-  /** Abre os Atalhos para gravar ou escolher um áudio. */
+  /** Abre os Áudios já gravando; ao parar, o áudio salva sozinho. */
   | { type: 'audio-shortcut' }
   /**
    * iPhone: envia arquivos (e o texto junto) pelo compartilhamento, com o WhatsApp à mão.

@@ -84,6 +84,8 @@ final class KeyboardViewController: UIInputViewController {
 
     private var keyboardHeight: CGFloat {
         let screen = UIScreen.main.bounds.height
+        // O WhatsApp aberto pelo compartilhamento do áudio aparece dentro da área do teclado
+        if AudioShare.isOpen { return maxHeight }
         if customHeight > 0 { return min(max(customHeight, normalHeight), maxHeight) }
         switch heightMode {
         case .normal: return normalHeight
@@ -238,6 +240,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         // Ao reabrir, o teclado volta no tamanho normal (o JS pede de novo o da tela aberta)
+        AudioShare.close()
         customHeight = 0
         if heightMode != .normal { setHeightMode(.normal) } else { heightConstraint?.constant = keyboardHeight }
         // replaced: o iPhone já abriu outro no lugar deste, e o teclado continua na tela
@@ -347,6 +350,13 @@ final class KeyboardViewController: UIInputViewController {
 
     func setHeightMode(_ mode: HeightMode) {
         heightMode = mode
+        heightConstraint?.constant = keyboardHeight
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    /// A folha do áudio abriu ou fechou (AudioShare).
+    func refreshHeight() {
         heightConstraint?.constant = keyboardHeight
         view.setNeedsLayout()
         view.layoutIfNeeded()

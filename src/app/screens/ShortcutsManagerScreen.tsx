@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -10,7 +10,7 @@ import {
 import type { StyleProp, ViewStyle } from 'react-native';
 import { Repo } from '../../storage/storage';
 import type { AudioShortcut, LinkShortcut, ShortcutsData, TextShortcut } from '../../types';
-import { deleteShortcut, saveLinkShortcut } from '../../shortcuts/shortcuts';
+import { deleteShortcut, saveAudioShortcut, saveLinkShortcut } from '../../shortcuts/shortcuts';
 import { limitError } from '../../plans/plan';
 import { alertPlanLimit } from '../components/planAlert';
 import { normalizeUrl } from '../../utils/formatters';
@@ -66,8 +66,17 @@ function confirmDelete(title: string, onConfirm: () => void) {
   ]);
 }
 
-/** `initialTab`: abre direto numa aba (ex.: "Áudios" no Início abre os áudios). */
-export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: ShortcutTab } = {}) {
+/** "Áudio 24/12 12:55": o nome de quem gravou às pressas, no meio da conversa. */
+function quickTitle(now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return t('Áudio {when}', { when: `${two(now.getDate())}/${two(now.getMonth() + 1)} ${two(now.getHours())}:${two(now.getMinutes())}` });
+}
+
+/**
+ * `initialTab`: abre direto numa aba (ex.: "Áudios" no Início abre os áudios).
+ * `recordNow`: veio do teclado do iPhone para gravar. Começa na hora e, ao parar, salva sozinho.
+ */
+export function ShortcutsManagerScreen({ initialTab = 'text', recordNow = false }: { initialTab?: ShortcutTab; recordNow?: boolean } = {}) {
   const colors = useColors();
   const styles = useStyles();
   const [shortcuts, setShortcuts] = useState<ShortcutsData>(() => Repo.getShortcuts());
@@ -91,6 +100,25 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
     return () => clearInterval(timer);
   }, [recordingSince]);
 
+  /** Gravação pedida pelo teclado: salva sem passar pelo formulário. */
+  const quick = useRef(false);
+  /** O nome que está no formulário agora (a pessoa pode escrever enquanto o áudio sobe). */
+  const titleNow = useRef('');
+  titleNow.current = audioForm?.title ?? '';
+  useEffect(() => {
+    if (!recordNow || !canRecord) return;
+    const tooMany = limitError('audio');
+    if (tooMany) {
+      alertPlanLimit(tooMany);
+      return;
+    }
+    quick.current = true;
+    setAudioForm({ ...EMPTY_AUDIO_FORM, title: quickTitle() });
+    handleStartRecording();
+    // Só ao abrir a tela
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Saiu da tela no meio da gravação: descarta
   useEffect(() => () => {
     cancelRecording();
@@ -101,6 +129,21 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
       () => Promise.resolve(local),
       uploaded => {
         if (pendingUpload) deleteUploadedMedia(pendingUpload);
+        if (quick.current) {
+          quick.current = false;
+          const saved = saveAudioShortcut(null, titleNow.current.trim() || quickTitle(), {
+            audioUrl: uploaded.url,
+            storagePath: uploaded.storagePath,
+            duration: formatDuration(local.durationMs),
+          });
+          if (saved.ok) {
+            refreshShortcuts();
+            setPendingUpload(null);
+            setAudioForm(null);
+            Alert.alert(t('Áudio salvo'), t('Volte para a conversa pelo nome do app no canto de cima da tela. O áudio já está no teclado, em Atalhos › Áudio.'));
+            return;
+          }
+        }
         setPendingUpload(uploaded.storagePath);
         setAudioForm(f =>
           f && {
@@ -154,6 +197,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text' }: { initialTab?: S
 
   /** Fecha o formulário de áudio; o que foi enviado e não salvo sai da nuvem. */
   const closeAudioForm = () => {
+    quick.current = false;
     if (recordingSince !== null) handleCancelRecording();
     if (pendingUpload) deleteUploadedMedia(pendingUpload);
     setPendingUpload(null);

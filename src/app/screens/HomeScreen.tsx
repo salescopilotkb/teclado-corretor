@@ -27,7 +27,7 @@ import { TeamsInfoScreen } from './TeamsInfoScreen';
 import { isTeamsOwner, openCompany } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
 
-export type HomeSection = 'root' | 'install' | 'steps' | 'test' | 'shortcuts' | 'audios' | 'keyboard' | 'teams';
+export type HomeSection = 'root' | 'install' | 'steps' | 'test' | 'shortcuts' | 'audios' | 'record' | 'keyboard' | 'teams';
 type OpenSection = Exclude<HomeSection, 'keyboard'>;
 
 /** Destinos fora do Início (outras abas do app). */
@@ -64,13 +64,13 @@ export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root' }: P
   };
 
   if (section === 'install') return <KeyboardSetupScreen onBack={back} />;
-  if (section === 'shortcuts' || section === 'audios') {
+  if (section === 'shortcuts' || section === 'audios' || section === 'record') {
     return (
       <View style={styles.flexOnly}>
         <View style={styles.subHeaderBar}>
-          <SubHeader title={section === 'audios' ? t('Áudios') : t('Atalhos')} onBack={back} />
+          <SubHeader title={section === 'shortcuts' ? t('Atalhos') : t('Áudios')} onBack={back} />
         </View>
-        <ShortcutsManagerScreen initialTab={section === 'audios' ? 'audio' : 'text'} />
+        <ShortcutsManagerScreen initialTab={section === 'shortcuts' ? 'text' : 'audio'} recordNow={section === 'record'} />
       </View>
     );
   }

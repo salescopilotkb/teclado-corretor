@@ -82,7 +82,7 @@ interface Props {
   /** Foto direto na conversa (cai no link se o app não aceitar). */
   onSendImage: (url: string, title: string) => void;
   /** Vídeo, áudio e documentos (Android: compartilhamento; iPhone: copiar e colar). Nunca vira link. */
-  onShare: (urls: string[], kind?: MediaKind) => void;
+  onShare: (urls: string[], kind?: MediaKind, names?: string[]) => void;
   /** Fotos e vídeos como arquivo (documento), na qualidade original. */
   onShareFiles?: (urls: string[], names: string[]) => void;
   onInsert: (text: string) => void;
@@ -178,14 +178,14 @@ export function FilesTab({ files, onSendImage, onShare, onShareFiles, onInsert, 
 
   const send = (file: SavedFile) => {
     if (file.type === 'image') onSendImage(file.url, file.title);
-    else onShare([file.url], file.type === 'audio' || file.type === 'video' ? file.type : 'file');
+    else onShare([file.url], file.type === 'audio' || file.type === 'video' ? file.type : 'file', [file.title]);
   };
 
   /** Vários arquivos juntos (seleção): um envio só. */
   const sendMany = (list: SavedFile[]) => {
     if (!list.length) return;
     if (list.length === 1) send(list[0]);
-    else onShare(list.map(f => f.url), list.every(f => f.type === 'audio') ? 'audio' : undefined);
+    else onShare(list.map(f => f.url), list.every(f => f.type === 'audio') ? 'audio' : undefined, list.map(f => f.title));
   };
 
   if (screen.name === 'name') {

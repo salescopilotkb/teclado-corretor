@@ -43,9 +43,8 @@ interface Props {
   shortcuts: ShortcutsData;
   seller: SellerProfile;
   onInsert: (text: string) => void;
-  /** Compartilhamento do Android; fallbackText é inserido se falhar. */
-  /** Áudio: Android, compartilhamento; iPhone, copiar e colar. Nunca vira link. */
-  onShare: (urls: string[], kind?: MediaKind) => void;
+  /** Áudio: abre o compartilhamento (no iPhone, por cima do teclado). Nunca vira link. */
+  onShare: (urls: string[], kind?: MediaKind, names?: string[]) => void;
   /**
    * Tamanho do teclado: a lista abre um pouco mais alta (para ver mais
    * atalhos); busca e formulários em tela grande (o teclado de letras escreve neles).
@@ -86,7 +85,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
     list();
   };
   const sendText = (item: TextShortcut) => onInsert(applyTemplate(item.text, seller));
-  const sendAudio = (item: AudioShortcut) => onShare([item.audioUrl], 'audio');
+  const sendAudio = (item: AudioShortcut) => onShare([item.audioUrl], 'audio', [item.title]);
   const sendLink = (item: LinkShortcut) => onInsert(linkMessage(item));
 
   if (screen.name === 'form') {
@@ -175,6 +174,8 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
     link: shortcuts.links.length,
   };
   const edit = (id: string) => setScreen({ name: 'form', kind: filter, id });
+  // iPhone: a Apple não dá microfone a teclados. Um toque abre o app já gravando; ele salva sozinho
+  const recordInApp = filter === 'audio' && !(canRecord && KeyboardBridge.canUseMic) && canOpenInApp;
   /** Segurou e arrastou um atalho: grava a ordem nova. */
   const reorder = (field: keyof ShortcutsData, next: ShortcutsData[keyof ShortcutsData]) => {
     Repo.reorderShortcuts(field, next);
@@ -211,10 +212,10 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
         <BarButton
           testID="shortcuts-new"
           icon="adicionar"
-          label={filter === 'text' ? t('Novo texto') : filter === 'audio' ? t('Novo áudio') : t('Novo link')}
+          label={filter === 'text' ? t('Novo texto') : recordInApp ? t('Gravar áudio') : filter === 'audio' ? t('Novo áudio') : t('Novo link')}
           primary
           showLabel
-          onPress={() => setScreen({ name: 'form', kind: filter, id: null })}
+          onPress={() => (recordInApp ? openRecorder() : setScreen({ name: 'form', kind: filter, id: null }))}
         />
       </View>
 
@@ -414,6 +415,9 @@ function LinkForm({ item, onCancel, onSaved, onDelete }: FormProps<LinkShortcut>
   );
 }
 
+/** iPhone: o app abre gravando um áudio novo, que aparece aqui quando a pessoa volta. */
+const openRecorder = () => openInApp({ tab: 'shortcuts', action: { type: 'audio-shortcut' } });
+
 const AUDIO_FIELDS: FormFieldSpec[] = [{ key: 'title', label: 'Título', placeholder: 'Ex: Boas-vindas, Explicação do serviço' }];
 
 function AudioForm({ item, onCancel, onSaved, onDelete }: FormProps<AudioShortcut>) {
@@ -551,7 +555,7 @@ function AudioForm({ item, onCancel, onSaved, onDelete }: FormProps<AudioShortcu
               testID="audio-app-only"
               text={t('No iPhone, a Apple não deixa o teclado usar o microfone nem abrir os arquivos. Grave ou escolha o áudio pelo app KEYCON: ele aparece aqui na hora.')}
               actionLabel={canOpenInApp ? t('Gravar no app') : undefined}
-              onAction={() => openInApp({ tab: 'shortcuts', action: { type: 'audio-shortcut' } })}
+              onAction={openRecorder}
             />
           )}
         </>
