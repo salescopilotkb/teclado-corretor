@@ -46,7 +46,7 @@ import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
 import { ConfirmBox } from './components/KeyboardButtons';
-import { Icon } from './components/Icon';
+import { Icon, type IconName } from './components/Icon';
 import { Aurora } from './components/Glass';
 import { useKeyboardData } from './hooks/useKeyboardData';
 import { buildLexicon } from './typing/lexicon';
@@ -79,8 +79,8 @@ const PASTE_HINT_MS = 90000;
 interface PasteHint {
   title: string;
   body: string;
-  /** Só um aviso, não há o que colar: sem a seta e sem o "Não avisar novamente". */
-  notice?: boolean;
+  /** Só um aviso (com este desenho), não há o que colar: sem a seta e sem o "Não avisar novamente". */
+  notice?: IconName;
   /** A saída pelo app KEYCON (o "Colar" não apareceu, ou o vídeo é pesado demais para o teclado). */
   action?: { label: string; request: AppLinkRequest };
 }
@@ -505,6 +505,32 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     return () => clearTimeout(t);
   }, []);
 
+  /**
+   * iPhone: um envio pode terminar (ou falhar) com o teclado fechado, enquanto a pessoa lê a
+   * conversa. O tempo do aviso só corre com ele aberto: senão, ela voltava e não via nada.
+   */
+  const hidden = useRef(false);
+  const startOnShow = useRef<(() => void) | null>(null);
+  const whenShown = useCallback((start: () => void) => {
+    startOnShow.current = hidden.current ? start : null;
+    if (!hidden.current) start();
+  }, []);
+  useEffect(() => {
+    if (!KeyboardBridge.isIosKeyboard) return undefined;
+    const offHide = KeyboardBridge.onKeyboardHide(e => {
+      hidden.current = !e?.replaced;
+    });
+    const offShow = KeyboardBridge.onKeyboardShow(() => {
+      hidden.current = false;
+      startOnShow.current?.();
+      startOnShow.current = null;
+    });
+    return () => {
+      offHide();
+      offShow();
+    };
+  }, []);
+
   const showToast = useCallback(
     (msg: string, durationMs = 1200) => {
       // Um aviso novo (outro envio) tira o cartão de colar
@@ -513,13 +539,15 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       setToast(msg);
       if (toastTimer.current) clearTimeout(toastTimer.current);
       Animated.timing(toastOpacity, { toValue: 1, duration: 120, useNativeDriver: true }).start();
-      toastTimer.current = setTimeout(() => {
-        Animated.timing(toastOpacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(() =>
-          setToast(null),
-        );
-      }, durationMs);
+      whenShown(() => {
+        toastTimer.current = setTimeout(() => {
+          Animated.timing(toastOpacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(() =>
+            setToast(null),
+          );
+        }, durationMs);
+      });
     },
-    [toastOpacity],
+    [toastOpacity, whenShown],
   );
 
   useEffect(() => () => {
@@ -541,9 +569,11 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       if (pasteTimer.current) clearTimeout(pasteTimer.current);
       setPasteHintOff(Repo.isPasteHintOff());
       setPasteHint(hint);
-      pasteTimer.current = setTimeout(() => setPasteHint(null), PASTE_HINT_MS);
+      whenShown(() => {
+        pasteTimer.current = setTimeout(() => setPasteHint(null), PASTE_HINT_MS);
+      });
     },
-    [toastOpacity],
+    [toastOpacity, whenShown],
   );
 
   /**
@@ -579,7 +609,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       showCard({
         title: t('Abra o KEYCON para preparar este vídeo'),
         body,
-        notice: true,
+        notice: 'video',
         action: { label: t('Abrir o KEYCON'), request: { tab: 'files' } },
       }),
     [showCard],
@@ -597,13 +627,13 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           showCard({
             title: t('O vídeo não ficou pronto'),
             body: t('O iPhone fechou o teclado no meio. Toque no vídeo de novo: ele já está baixado.'),
-            notice: true,
+            notice: 'video',
           });
         } else if (left === 'stopped') {
           showCard({
             title: t('O envio não terminou'),
             body: t('O iPhone fechou o teclado no meio. Toque no arquivo de novo: ele continua de onde parou.'),
-            notice: true,
+            notice: 'info',
           });
         }
       })
@@ -1107,7 +1137,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
             {!pasteHint.notice && <PasteArrow />}
             <View style={styles.pasteRow}>
               <View style={styles.pasteIcon}>
-                <Icon name={pasteHint.notice ? 'video' : 'foto'} size={20} color={colors.primary} />
+                <Icon name={pasteHint.notice ?? 'foto'} size={20} color={colors.primary} />
               </View>
               <View style={styles.pasteTexts}>
                 <Text style={styles.pasteTitle}>{pasteHint.title}</Text>

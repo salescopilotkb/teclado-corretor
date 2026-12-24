@@ -600,6 +600,7 @@ enum MediaPasteboard {
                 return
             }
             if let source = KeyconSmartVideo.keptSource(for: item.url) {
+                item.turn.end()
                 prepareVideo(source, item, completion: done)
                 return
             }

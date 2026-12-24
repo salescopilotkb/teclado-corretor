@@ -306,7 +306,7 @@ export const KeyboardBridge = {
       showListeners.delete(cb);
     };
   },
-  onKeyboardHide(cb: () => void) {
+  onKeyboardHide(cb: (e?: { replaced?: boolean } | null) => void) {
     hideListeners.add(cb);
     return () => {
       hideListeners.delete(cb);
