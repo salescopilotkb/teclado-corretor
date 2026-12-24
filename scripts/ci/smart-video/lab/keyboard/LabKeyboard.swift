@@ -23,6 +23,10 @@ final class LabKeyboard: UIInputViewController {
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         label.text = "Teclado do laboratório"
+        if MediaPasteboard.takeStopped() {
+            label.text = "AVISO: o envio anterior parou"
+            Lab.write("lab-stopped.json", ["count": (Lab.read("lab-stopped.json")?["count"] as? Int ?? 0) + 1])
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
         tick()
     }
@@ -40,6 +44,12 @@ final class LabKeyboard: UIInputViewController {
     private func run(_ id: String, _ command: [String: Any]) {
         let action = command["action"] as? String ?? "copy"
         if action == "die" { exit(0) }
+        if action == "text" {
+            let start = Date()
+            UIPasteboard.general.string = "oi"
+            Lab.write("lab-result.json", ["id": id, "message": "ok", "seconds": round(Date().timeIntervalSince(start) * 10) / 10])
+            return
+        }
         let defaults = UserDefaults(suiteName: Lab.group)
         defaults?.set(command["limitMB"] as? Int ?? 24, forKey: "smartVideo.limitMB")
         defaults?.set(command["mode"] as? String ?? "auto", forKey: "smartVideo.copyMode")

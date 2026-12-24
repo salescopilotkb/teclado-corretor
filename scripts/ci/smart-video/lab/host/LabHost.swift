@@ -36,7 +36,7 @@ final class HostController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        for name in ["lab-alive.json", "lab-command.json", "lab-result.json", "lab-started.json"] {
+        for name in ["lab-alive.json", "lab-command.json", "lab-result.json", "lab-started.json", "lab-stopped.json"] {
             try? FileManager.default.removeItem(at: Lab.file(name))
         }
         for (label, id) in [(state, "estado"), (alive, "vivo")] {
@@ -93,7 +93,7 @@ final class HostController: UIViewController {
     private func tick() {
         let beat = Lab.read("lab-alive.json")
         let age = Date().timeIntervalSince1970 - (beat?["at"] as? Double ?? 0)
-        alive.text = age < 2 ? "vivo \(beat?["pid"] ?? 0) acesso total: \(beat?["full"] ?? false)" : "parado"
+        alive.text = (age < 2 ? "vivo \(beat?["pid"] ?? 0)" : "parado") + " avisos: \(Lab.read("lab-stopped.json")?["count"] ?? 0)"
         guard waiting, let result = Lab.read("lab-result.json"), result["id"] as? String == Lab.cases[index].id else { return }
         waiting = false
         func text(_ key: String) -> String { "\(result[key] ?? "?")" }

@@ -3,7 +3,7 @@ import Foundation
 /// Um passo do teste. O app grava o pedido no App Group; o teclado faz e grava o resultado.
 struct LabCase {
     var id: String
-    /// copy = copiar · cancel = copiar e tocar em Cancelar · die = o teclado fecha · leave = sair do app no meio
+    /// text = copiar um texto (o iPhone, sem o nosso código) · copy = copiar · cancel = copiar e tocar em Cancelar · die = o teclado fecha · leave = sair do app no meio
     var action = "copy"
     var files: [String] = []
     /// Limite dos ajustes (2000 = nada é convertido)
@@ -33,7 +33,8 @@ enum Lab {
     }
 
     static let cases: [LabCase] = {
-        var list = [LabCase(id: "auto-5", files: ["5.mp4"])]
+        // A primeira cópia de um simulador recém-ligado demora: um texto mostra quanto é dele
+        var list = [LabCase(id: "texto", action: "text", paste: false, timeout: 90), LabCase(id: "auto-5", files: ["5.mp4"])]
         // Vários de uma vez, foto e áudio
         list.append(LabCase(id: "tres-juntos", files: ["5.mp4", "10.mp4", "foto.jpg"]))
         list.append(LabCase(id: "audio", files: ["som.m4a"]))
@@ -44,7 +45,9 @@ enum Lab {
         list.append(LabCase(id: "sem-resposta", files: ["mudo/5.mp4"], paste: false, timeout: 120))
         // Sai do app durante o download: um termina com a pessoa fora; o outro, só na volta
         list.append(LabCase(id: "sai-e-termina", action: "leave", files: ["lento/10.mp4"], timeout: 120))
-        list.append(LabCase(id: "sai-baixando", action: "leave", files: ["arrasta/15.mp4"], away: 50, timeout: 180))
+        list.append(LabCase(id: "sai-baixando", action: "leave", files: ["arrasta/15.mp4"], away: 50, timeout: 100))
+        // Se o iPhone fechou o teclado nesse tempo: tocar de novo continua de onde parou
+        list.append(LabCase(id: "sai-baixando-denovo", files: ["arrasta/15.mp4"], timeout: 120))
         // Convertendo de verdade
         list.append(LabCase(id: "converte-33", files: ["02-33mb.mp4"], limitMB: 24, timeout: 240))
         list.append(LabCase(id: "converte-33-denovo", files: ["02-33mb.mp4"], limitMB: 24))

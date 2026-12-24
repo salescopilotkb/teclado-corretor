@@ -74,7 +74,10 @@ final class LabTests: XCTestCase {
                 XCUIDevice.shared.press(.home)
                 sleep(test.away)
                 app.activate()
+                // Enquanto o app cresce na tela, um toque cai no botão errado
+                sleep(5)
                 _ = openKeyboard()
+                say("\(test.id)|na volta: \(app.staticTexts["vivo"].label)")
             }
             guard wait(state, "copiado \(test.id)", test.timeout) else {
                 say("\(test.id)|SEM RESPOSTA|\(state.label)|\(app.staticTexts["vivo"].label)")
