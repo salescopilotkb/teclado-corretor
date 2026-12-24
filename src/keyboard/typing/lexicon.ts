@@ -826,7 +826,7 @@ function editsOf(key: string): Array<[string, number]> {
         const near = NEIGHBORS[tail[0]]?.includes(c) || PHONETIC_EQUIVALENTS[tail[0]]?.includes(c);
         out.push([head + c + tail.slice(1), near ? 0.9 : 2.5]); // tecla errada / fonética
       }
-      out.push([head + c + tail, 1.8]); // letra faltando
+      out.push([head + c + tail, 0.9]); // letra faltando
     }
   }
   return out;
@@ -1034,10 +1034,19 @@ function learnedPart(key: string): SplitPart | undefined {
  * A parte existe como está? Primeiro o dicionário, depois as palavras da pessoa
  * ("obrigadolindeusa" → "obrigado Lindeusa"). Partes de 1 ou 2 letras só as da lista do idioma.
  */
-function exactPart(lex: Lexicon, key: string): SplitPart | undefined {
+function exactPart(lex: Lexicon, key: string, typed?: string): SplitPart | undefined {
   if (key.length === 1 && !(VALID_1_LETTER[currentLexiconLang] ?? VALID_1_LETTER.pt).has(key)) return undefined;
   if (key.length === 2 && !(VALID_2_LETTER[currentLexiconLang] ?? VALID_2_LETTER.pt).has(key)) return undefined;
-  const e = lex.byKey.get(key);
+  let e = lex.byKey.get(key);
+  // A pessoa pôs o acento ("àsdez", "quedá"): vale a forma dela, não a mais comum
+  if (e && typed && typed !== key) {
+    for (let f: Entry | undefined = e; f; f = f.next) {
+      if (f.word === typed) {
+        e = f;
+        break;
+      }
+    }
+  }
   if (e) {
     // Palavra que a pessoa usa vale como uma comum ("pastel" é rara na língua, não para quem vende pastel)
     const uses = userCount(currentLexiconLang, e.word);
@@ -1083,6 +1092,9 @@ function findSplitWordCandidate(
 ): SplitCandidate | null {
   if (typed.length < 5) return null;
   const key = toKey(typed);
+  const lower = typed.toLowerCase();
+  // Mesmo tamanho: dá para saber que pedaço digitado corresponde a cada parte
+  const slice = (from: number, to?: number) => (lower.length === key.length ? lower.slice(from, to) : undefined);
 
   // 1. Frases comuns pré-mapeadas
   const common = own(splitPhrasesFor(currentLexiconLang), key);
@@ -1102,7 +1114,7 @@ function findSplitWordCandidate(
     if (i === 1 && !linked) continue;
 
     // Busca correspondência para a primeira palavra
-    let e1 = exactPart(lex, p1Key);
+    let e1 = exactPart(lex, p1Key, slice(0, i));
     // "evocê" é "e você"; "é" só quando a pessoa digitou o acento
     if (e1 && i === 1) e1 = { word: typed[0].toLowerCase(), rank: e1.rank };
     let p1Cost = 0;
@@ -1119,7 +1131,7 @@ function findSplitWordCandidate(
     if (!e1) continue;
 
     // Busca correspondência para a segunda palavra
-    let e2 = exactPart(lex, p2Key);
+    let e2 = exactPart(lex, p2Key, slice(i));
     let p2Cost = 0;
     if (!e2 && !exact && p2Key.length >= 3) {
       for (const [cand, cost] of editsOf(p2Key)) {
@@ -1619,6 +1631,11 @@ const LEARNED_MIN = 2;
 /** Risadas de conversa: nunca são erro. */
 const LAUGH = /^(?:k{2,}|(?:rs){2,}r?|(?:h[aeiu]){2,}h?|(?:j[aeiou]){2,}j?|(?:hue){2,})$/i;
 
+/** A forma com acento é tantas vezes mais usada: é a que a pessoa quer ("duvida" → "dúvida"). */
+const ACCENT_RATIO = 5;
+/** Existem mesmo sem acento e são comuns na conversa: só mudam pelo contexto. */
+const PLAIN_OK = new Set(['sos', 'pos', 'faca', 'mare', 'bebe']);
+
 /**
  * Acento pelo contexto numa palavra que existe com e sem acento ("pao/pão",
  * "esta/está", "e/é"): só troca quando a frase pede claramente a acentuada ou
@@ -1643,7 +1660,7 @@ function contextualAccent(lex: Lexicon, typed: string, prev?: string, contextWor
     // "e/é" pede contexto bem forte ("isso é"): "ele e ela" é comum demais
     const bothCommon = f.rank < 600 && typedRank < 600;
     const byContext = ctxA - ctxT >= (key.length === 1 ? 4 : 2);
-    const byFrequency = !bothCommon && ctxA >= ctxT && typedRank >= f.rank * 8;
+    const byFrequency = !bothCommon && !PLAIN_OK.has(lower) && ctxA >= ctxT && typedRank >= f.rank * ACCENT_RATIO;
     if (!byContext && !byFrequency) continue;
     const score = ctxA - ctxT + Math.log(typedRank / f.rank);
     if (!best || score > best.score) best = { word: f.word, score, kind: 'accent', context: ctxA };
@@ -1686,9 +1703,87 @@ function pickAutocorrect(
   // Vale mais que trocar por uma palavra só, salvo quando faltava só o acento
   if (single?.kind !== 'accent' && toKey(typed).length >= 5) {
     const glued = findSplitWordCandidate(lex, typed, prev, contextWords, true, true);
-    if (glued && autoSplitOk(glued, single, typed, prev)) return { word: glued.text, score: glued.score, kind: 'fix', context: 0 };
+    const slip = spaceKeySplit(lex, typed, single, prev);
+    // "vocêcestá" lê "você cesta" ou, com o "c" no lugar do espaço, "você está": vale a que a língua usa
+    const better = !!glued && !!slip && slip.pair > 0 && slip.score > glued.score + SPACE_KEY_COST;
+    if (glued && !better && autoSplitOk(glued, single, typed, prev)) return { word: glued.text, score: glued.score, kind: 'fix', context: 0 };
+    const other = slip?.text ?? lastLetterSplit(lex, typed, single);
+    if (other) return { word: other, score: 0, kind: 'fix', context: 0 };
   }
   return single;
+}
+
+/** Letras em cima da barra de espaço: o dedo que quis o espaço cai numa delas. */
+const SPACE_NEIGHBORS = 'cvbnm';
+/** Placar mínimo das duas partes, e com uma parte de até 3 letras (mais fácil de ser acaso). */
+const SPACE_KEY_MIN = 5;
+const SPACE_KEY_SHORT_MIN = 6.5;
+/** Quanto a leitura com a letra a mais tem de ganhar da separação simples. */
+const SPACE_KEY_COST = 3;
+
+/**
+ * O dedo pegou uma letra de baixo em vez do espaço ("muitonbom" → "muito bom", "tebligar" →
+ * "te ligar"): tirando a letra, sobram duas palavras comuns. Só quando não há uma correção
+ * de uma palavra só que explique melhor o que foi digitado.
+ */
+function spaceKeySplit(lex: Lexicon, typed: string, single: Candidate | null, prev?: string): SpaceSlip | null {
+  if (single && single.kind !== 'fuzzy') return null;
+  if (prev && prev !== '^' && MID_SENTENCE_NAME.test(typed)) return null;
+  const key = toKey(typed);
+  const lower = typed.toLowerCase();
+  const n = key.length;
+  if (n < 6 || lower.length !== n) return null;
+  const never = NEVER_SUGGEST_BY_LANG[currentLexiconLang] ?? NEVER_SUGGEST_BY_LANG.pt;
+  let best: SpaceSlip | null = null;
+  for (let i = 1; i <= n - 3; i++) {
+    if (!SPACE_NEIGHBORS.includes(key[i])) continue;
+    const a = exactPart(lex, key.slice(0, i), lower.slice(0, i));
+    if (!a) continue;
+    const b = exactPart(lex, key.slice(i + 1), lower.slice(i + 1));
+    if (!b) continue;
+    const w1 = a.word.toLowerCase();
+    const w2 = b.word.toLowerCase();
+    if (never.has(w1) || never.has(w2) || w1 === w2) continue;
+    const pair = contextStrength(w1, w2) + Math.min(9, pairCount(currentLexiconLang, w1, w2) * 2);
+    // Uma letra só na frente ("o", "a", "e"): só com uma palavra inteira depois
+    if (i === 1 && (w2.length < 5 || b.rank > THREE_WAY_RANK)) continue;
+    const short = Math.min(w1.length, w2.length) <= 3;
+    const score = 22 - Math.log(a.rank + 10) - Math.log(b.rank + 10) + pair * 1.6 + (prev ? contextStrength(prev, w1) * 0.8 : 0);
+    if (score < (short ? SPACE_KEY_SHORT_MIN : SPACE_KEY_MIN)) continue;
+    if (!best || score > best.score) best = { text: `${i === 1 ? lower[0] : a.word} ${b.word}`, score, pair };
+  }
+  return best;
+}
+
+interface SpaceSlip {
+  text: string;
+  score: number;
+  /** Força do par na língua (0 = nunca visto junto). */
+  pair: number;
+}
+
+/** Até esta posição a palavra é comum o bastante para a letra que sobrou ser outra palavra. */
+const LAST_LETTER_RANK = 9000;
+
+/**
+ * Palavra inteira + "e", "o", "a" ou "é" colados no fim ("piscinae" → "piscina e",
+ * "dúvidaé" → "dúvida é"). Letra repetida ou vizinha da última é o dedo que escorregou.
+ */
+function lastLetterSplit(lex: Lexicon, typed: string, single: Candidate | null): string | null {
+  if (currentLexiconLang !== 'pt') return null;
+  const lower = typed.toLowerCase();
+  const key = toKey(typed);
+  if (key.length < 5 || lower.length !== key.length) return null;
+  const head = key.slice(0, -1);
+  const tail = lower.slice(-1);
+  if (!'aeoéà'.includes(tail)) return null;
+  // Outra correção que não é só apagar essa letra ("mulhere" → "mulheres")
+  if (single && single.kind !== 'fuzzy' && toKey(single.word) !== head) return null;
+  const last = codeIndex(key.charCodeAt(key.length - 2));
+  const letter = codeIndex(key.charCodeAt(key.length - 1));
+  if (tail === key[key.length - 1] && (last === letter || costTable(currentLexiconLang)[letter * 27 + last] <= 0.7)) return null;
+  const word = exactPart(lex, head, lower.slice(0, -1));
+  return word && word.rank <= LAST_LETTER_RANK ? `${word.word} ${tail}` : null;
 }
 
 /**
@@ -1753,6 +1848,8 @@ function singleFix(lex: Lexicon, typed: string, all: Candidate[]): Candidate | n
     // Flexão que só precisava do acento ("comprassemos" → "comprássemos") de uma palavra
     // nada rara: é certeira ("tecas" não vira "teças": "tecer" é raro demais)
     if (c.kind === 'accent' && c.morphRank !== undefined && c.morphRank <= morphRank(MORPH_AUTO_BASE_RANK)) return true;
+    // Está na lista e só faltou o acento ("documentacao", "condominio"): certeira, mesmo sendo rara
+    if (c.kind === 'accent' && rankIn(lex, c.word) !== undefined) return true;
     const rank = c.morphRank ?? rankIn(lex, c.word) ?? Infinity;
     if (rank > COMMON_RANK && !seenInSentences(c.word)) return false;
     if (c.kind === 'accent' || c.kind === 'fix' || c.kind === 'fuzzy') return true;

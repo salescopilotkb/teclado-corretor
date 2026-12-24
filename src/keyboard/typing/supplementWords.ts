@@ -40,7 +40,13 @@ const PT =
   'perfume perfumes cosmético cosméticos maquiagem skincare semijoia semijoias bijuteria acessório acessórios ' +
   'roupa roupas calçado calçados sapato sapatos tênis bolsa bolsas ' +
   'seguro seguros apólice apólices sinistro consórcio consórcios carta contemplada contemplado ' +
-  'veículo veículos seminovo seminovos zero quilômetro quilometragem revisão revisões';
+  'veículo veículos seminovo seminovos zero quilômetro quilometragem revisão revisões ' +
+  'quitinete quitinetes kitnet kitnets geminado geminada geminados rufo rufos porcelanato porcelanatos drywall ' +
+  'edícula mezanino marcenaria rejunte laminado laminados vinílico alvenaria sanca esquadria esquadrias persiana persianas ' +
+  'blindex averbação usucapião brinquedoteca coworking bicicletário permuta permutas amortização indexador incorporadora ' +
+  'incorporadoras mobiliado mobiliada semimobiliado poente reajuste reajustes pós-venda crediário carnê carnês ipva ' +
+  'licenciamento micropigmentação preenchimento harmonização marmita marmitas açaí funilaria mentoria mentorias ' +
+  'engajamento ortodontia clareamento sextou';
 
 const EN =
   'invoice invoices quote quotes quotation checkout cart refund refunds refunded shipping shipment tracking ' +
