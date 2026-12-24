@@ -33,11 +33,12 @@ interface PreparedVideo {
 
 /**
  * Um passo anotado para os testes: vídeo preparado (no app ou no teclado), copiado, entregue
- * (served: o iPhone pediu o arquivo ao teclado) ou o teclado fechado no meio (closed).
+ * (served: o iPhone pediu o arquivo ao teclado), o teclado fechado no meio (closed) ou a conversão
+ * que o iPhone não deixou o teclado fazer (refused).
  */
 export interface VideoReportEntry {
   at: number;
-  step: 'app' | 'keyboard' | 'copy' | 'served' | 'closed';
+  step: 'app' | 'keyboard' | 'copy' | 'served' | 'closed' | 'refused';
   source?: VideoFacts;
   result?: VideoFacts;
   limitMB?: number;

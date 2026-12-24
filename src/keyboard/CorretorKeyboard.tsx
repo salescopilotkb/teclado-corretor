@@ -100,6 +100,9 @@ const wasCancelled = (error: unknown) => (error as { code?: string } | null)?.co
 /** iPhone: o teclado não tem memória para preparar este vídeo; só o app KEYCON prepara. */
 const isTooHeavy = (error: unknown) => (error as { code?: string } | null)?.code === 'E_MEMORY';
 
+/** iPhone: falhou depois de o envio começar (e não por falta do Acesso Total, por exemplo). */
+const isLateFailure = (error: unknown) => (error as { code?: string } | null)?.code === 'E_COPY';
+
 /** O motivo da falha e, com vários arquivos, qual deles falhou. */
 function failureText(error: unknown, total: number): string {
   const reason = t(describeError(error));
@@ -455,12 +458,13 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   // continua onde estava (o ProductsTab pede a tela grande de novo)
   useEffect(
     () =>
-      KeyboardBridge.onKeyboardHide(() => {
+      KeyboardBridge.onKeyboardHide(e => {
         if (KeyboardBridge.isPickingMedia() || bigRef.current) return;
         if (tabRef.current === 'products' && isProductFormOpen()) return;
         setTranslating(false);
         setConfirmSwitch(false);
-        setPasteHint(null);
+        // iPhone, `replaced`: o teclado continua na tela, com o cartão que acabou de aparecer
+        if (!e?.replaced) setPasteHint(null);
         setTab('keyboard');
         setScheduleFor(null);
         setCrmForAgenda(false);
@@ -518,7 +522,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   useEffect(() => {
     if (!KeyboardBridge.isIosKeyboard) return undefined;
     const offHide = KeyboardBridge.onKeyboardHide(e => {
-      hidden.current = !e?.replaced;
+      if (!e?.replaced) hidden.current = true;
     });
     const offShow = KeyboardBridge.onKeyboardShow(() => {
       hidden.current = false;
@@ -860,7 +864,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
           return;
         }
         const reason = failureText(e, urls.length);
-        const ok = await KeyboardBridge.insertText(caption).catch(() => false);
+        // iPhone: o texto entrou no toque, antes de a foto baixar
+        const ok = isLateFailure(e) || (await KeyboardBridge.insertText(caption).catch(() => false));
         showToast(ok ? t('{v} Texto inserido sem a foto.', { v: sentence(reason) }) : reason, 4000);
       } finally {
         sending.current = false;
