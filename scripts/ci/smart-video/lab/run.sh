@@ -36,14 +36,15 @@ for mb in map(int, sys.argv[2:]):
             f.write(noise[:left]); left -= len(noise)
 PY
   # Estes o teclado converte de verdade. Poucos quadros por segundo: o Mac da CI não tem placa de
-  # vídeo, e o que pesa na conversão são os quadros, não os MB. O longo (3 min) dá tempo de sair no meio
+  # vídeo, e o que pesa na conversão são os quadros, não os MB. O longo (3 min) dá tempo de sair no meio.
+  # Imagem comum, e o resto do bitrate é enchimento (CBR), como num vídeo de verdade
   cheio() { # tamanho, quadros por segundo, segundos, ruído, bits por segundo, saída
     ff -f lavfi -i "testsrc2=size=$1:rate=$2:duration=$3,noise=alls=$4:allf=t" -f lavfi -i "sine=frequency=440:duration=$3:sample_rate=48000" \
-      -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v $5 -minrate $5 -maxrate $5 -bufsize $5 -c:a aac "$6"
+      -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v $5 -minrate $5 -maxrate $5 -bufsize $5 -x264-params nal-hrd=cbr:force-cfr=1 -c:a aac "$6"
   }
-  cheio 1920x1080 15 8 60 34M 02-33mb.mp4 &
-  ( cheio 1280x720 15 20 30 6M "$W/a.mp4"; ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-longo.mp4 ) &
-  if [ "${LAB_APP:-}" ]; then ( cheio 1920x1080 10 10 100 146M "$W/b.mp4"; ff -stream_loop 6 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) & fi
+  cheio 1920x1080 15 8 30 34M 02-33mb.mp4 &
+  ( cheio 1280x720 15 20 10 6M "$W/a.mp4"; ff -stream_loop 8 -i "$W/a.mp4" -c copy 06-longo.mp4 ) &
+  if [ "${LAB_APP:-}" ]; then ( cheio 1920x1080 10 10 12 146M "$W/b.mp4"; ff -stream_loop 6 -i "$W/b.mp4" -c copy 07-1gb.mp4 ) & fi
   wait
   ls -l | awk 'NR > 1 { printf "      %-14s %8.1f MB\n", $9, $5 / 1048576 }'
   shasum -a 256 [0-9]*.mp4 foto.jpg som.m4a | awk '{ print substr($1, 1, 12), $2 }' > "$OUT/arquivos.txt"
