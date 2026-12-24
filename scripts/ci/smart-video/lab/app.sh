@@ -13,21 +13,26 @@ export LAB_OUT="${LAB_OUT:-$(mktemp -d)}"; mkdir -p "$LAB_OUT"
 cd "$ROOT" || exit 1
 
 sed -i '' 's/DEMO_MODE = false/DEMO_MODE = true/' src/config/demo.ts
+# Para fingir a falta de memória e a conversão recusada (AppTests/testVideoPesado)
+cp "$HERE/keyboard/Falhas.m" ios/CorretorKeyboardExtension/
 cat >> index.js <<'JS'
 
-// Laboratório (scripts/ci/smart-video/lab/app.sh): os vídeos de teste no Locker
+// Laboratório (scripts/ci/smart-video/lab/app.sh): os arquivos de teste no Locker
 const { Repo } = require('./src/storage/storage');
 if (!Repo.isLoggedIn()) {
-  const video = (id, name, mb, n) => ({
-    id, folderId: null, type: 'video', title: id, url: `http://127.0.0.1:8099/${name}`, mime: 'video/mp4', size: mb * 1048576,
-    duration: '0:30', createdAt: new Date(Date.now() - n * 60000).toISOString(), shareToken: id.padEnd(32, '0'), inKeyboard: true,
+  const file = (id, type, mime, name, mb, n) => ({
+    id, folderId: null, type, title: id, url: `http://127.0.0.1:8099/${name}`, mime, size: mb * 1048576,
+    createdAt: new Date(Date.now() - n * 60000).toISOString(), shareToken: id.padEnd(32, '0'), inKeyboard: true,
   });
+  const video = (id, name, mb, n) => ({ ...file(id, 'video', 'video/mp4', name, mb, n), duration: '0:30' });
   Repo.setAuthToken('test-web-token');
   Repo.setFiles({
     folders: [],
     files: [video('pequeno', '5.mp4', 5, 1), video('v33', '02-33mb.mp4', 33, 2), video('longo', '06-longo.mp4', 130, 3), video('gigante', '07-1gb.mp4', 1130, 4),
       // Leva uns 70 s para baixar: o app sai da frente e é fechado no meio
-      video('devagar', 'arrasta/30.mp4', 30, 5)],
+      video('devagar', 'arrasta/30.mp4', 30, 5),
+      file('foto', 'image', 'image/jpeg', 'foto.jpg', 1, 6), file('pdf', 'pdf', 'application/pdf', 'folheto.pdf', 1, 7),
+      file('audio', 'audio', 'audio/mp4', 'som.m4a', 1, 8)],
   });
   // A foto leva uns 2 min (servidor.py): o texto do produto tem de entrar antes
   Repo.setFolders([{ id: 'pasta1', name: 'Pasta', products: [{ id: 'p1', title: 'Produto azul', price: 10, shortDescription: 'Leve', datasheetUrl: '',

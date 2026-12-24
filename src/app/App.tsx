@@ -38,7 +38,6 @@ import { GlassTestScreen } from './screens/GlassTestScreen';
 import { LiquidTabBar } from './components/LiquidTabBar';
 import { ProfilePhoto } from './components/ProfilePhoto';
 import { StatusBanner } from './components/StatusBanner';
-import { VideoPrepBanner } from './components/VideoPrepBanner';
 import { flushPendingAvatar } from '../profile/avatar';
 import { t } from '../i18n';
 import { applyProfileLanguages } from '../i18n/profile';
@@ -200,7 +199,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   useEffect(() => {
     if (!isAuthenticated || showTutorial) return;
     return onAppLink(({ tab, action }) => {
-      // iPhone: o teclado pediu para enviar arquivos (áudio, foto do produto): o
+      // iPhone: o áudio que não colou na conversa (foto e vídeo saem sempre pelo teclado): o
       // compartilhamento abre por cima do app, com o WhatsApp à mão
       if (action?.type === 'share') {
         // O que já está no iPhone abre na hora: o aviso só aparece se demorar
@@ -511,7 +510,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       </View>
 
       {fetchingShare && <StatusBanner testID="share-fetching" text={t('Baixando o arquivo para enviar...')} />}
-      <VideoPrepBanner />
 
       {/* Área da Tela Ativa: vai até o fim da tela; a barra de baixo flutua por cima
           e o que rola por trás dela aparece deformado no vidro */}
