@@ -65,7 +65,7 @@ const ICONS = {
     { circle: [8, 8, 1.6], fill: true },
   ],
   estatisticas: [{ rect: [4, 13, 4, 8, 2] }, { rect: [10, 8, 4, 13, 2] }, { rect: [16, 3, 4, 18, 2] }],
-  mais: [{ circle: [5, 12, 1.5] }, { circle: [12, 12, 1.5] }, { circle: [19, 12, 1.5] }],
+  mais: [{ circle: [4.5, 12, 1.1], fill: true }, { circle: [12, 12, 1.1], fill: true }, { circle: [19.5, 12, 1.1], fill: true }],
   novaPasta: [
     { d: 'M2 6a2 2 0 0 1 2-2h5l2 2.5h9a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z' },
     { d: 'M12 10.5v6M9 13.5h6' },
@@ -134,8 +134,14 @@ const ICONS = {
   nuvem: [{ d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z' }],
   link: [{ d: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' }, { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' }],
   enter: [{ d: 'M9 10l-5 5 5 5' }, { d: 'M20 4v7a4 4 0 0 1-4 4H4' }],
-  // Tecla de emojis: rosto só no traço, como os outros ícones (não o emoji colorido)
-  emoji: [{ circle: [12, 12, 9.5] }, { d: 'M8.5 14.5a4.5 4.5 0 0 0 7 0' }, { d: 'M9 9.5h.01M15 9.5h.01' }],
+  // Tecla de emojis: rosto cheio, com os olhos e o sorriso vazados (não o emoji colorido).
+  // Os furos giram ao contrário do círculo: é o que os deixa vazados
+  emoji: [
+    {
+      d: 'M12 3a9 9 0 0 1 0 18a9 9 0 0 1 0-18zM9 6.7a2.2 2.2 0 0 0 0 4.4a2.2 2.2 0 0 0 0-4.4zM15 6.7a2.2 2.2 0 0 0 0 4.4a2.2 2.2 0 0 0 0-4.4zM6.6 12.6a5.5 5.5 0 0 0 10.8 0z',
+      fill: true,
+    },
+  ],
 
   // ── Ramos de negócio (cadastro) ─────────────────────────────────────
   casa: [{ d: 'M3 10.5 12 3l9 7.5' }, { d: 'M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9' }, { d: 'M10 21v-6h4v6' }],

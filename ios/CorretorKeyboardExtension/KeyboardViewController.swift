@@ -57,12 +57,26 @@ final class KeyboardViewController: UIInputViewController {
     /// Topo do teclado (setinha de esconder o menu): a faixa da setinha a mais e, com o
     /// menu escondido, a altura dele a menos. Igual ao setTopAdjust do Android.
     private var topAdjust = CGFloat(UserDefaults.standard.double(forKey: "keycon.topAdjust"))
+    /// Largura do teclado na tela, para saber se o iPhone está deitado (0 = ainda não medida).
+    private var laidOutWidth: CGFloat = 0
+    /**
+     * O tamanho da tela na posição em que o teclado está. Girando com ele aberto, o iPhone
+     * demora a atualizar `UIScreen.main.bounds` na extensão, e o teclado ficava com a altura
+     * da posição anterior: no iPhone, quem diz se está deitado é a largura do próprio teclado.
+     */
+    private var screenSize: CGSize {
+        let bounds = UIScreen.main.bounds.size
+        guard laidOutWidth > 0, UIDevice.current.userInterfaceIdiom == .phone else { return bounds }
+        let short = min(bounds.width, bounds.height)
+        let long = max(bounds.width, bounds.height)
+        return laidOutWidth > short + 1 ? CGSize(width: long, height: short) : CGSize(width: short, height: long)
+    }
     /// Teclado de letras: em pé, 350 (+ o tamanho das teclas; iPad um pouco mais).
     /// Deitado, 60% da tela (com piso e teto): antes ficava com 350 e cobria a conversa.
     private var normalHeight: CGFloat {
         let pad: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 60 : 0
         let portrait = max(200, baseNormalHeight + pad + keySizeExtra + topAdjust)
-        let bounds = UIScreen.main.bounds
+        let bounds = screenSize
         guard bounds.width > bounds.height else { return portrait }
         let wanted = bounds.height * 0.6 + keySizeExtra * 0.5 + topAdjust
         let cap = max(200, min(portrait, bounds.height * 0.72))
@@ -86,11 +100,11 @@ final class KeyboardViewController: UIInputViewController {
 
     /// O maior que o teclado pode ficar (deixa uma faixa do app visível em cima).
     private var maxHeight: CGFloat {
-        max(normalHeight, UIScreen.main.bounds.height * expandedScreenFraction)
+        max(normalHeight, screenSize.height * expandedScreenFraction)
     }
 
     private var keyboardHeight: CGFloat {
-        let screen = UIScreen.main.bounds.height
+        let screen = screenSize.height
         // O WhatsApp aberto pelo compartilhamento do áudio aparece dentro da área do teclado
         if AudioShare.isOpen { return maxHeight }
         if customHeight > 0 { return min(max(customHeight, normalHeight), maxHeight) }
@@ -166,6 +180,13 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             heightConstraint?.constant = keyboardHeight
         }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard view.bounds.width != laidOutWidth else { return }
+        laidOutWidth = view.bounds.width
+        heightConstraint?.constant = keyboardHeight
     }
 
     /// Girou o celular: a altura muda junto (deitado o teclado é mais baixo).

@@ -11,13 +11,14 @@
  * rola normalmente). Leitor de tela: cada aba tem "mover para a esquerda/direita".
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, Text, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 import { t } from '../../i18n';
 import { Icon } from '../../keyboard/components/Icon';
 import { KeyconMark } from '../../keyboard/components/KeyconLogo';
-import { MENU_BUTTON_HEIGHT, MENU_BUTTONS, MENU_GAP, MENU_HEIGHT, MENU_PAD_X, MENU_PAD_Y } from '../../keyboard/components/SystemMenuBar';
-import { brand, makeStyles, radius } from '../../keyboard/theme';
+import { MENU_ICON_DARK, MenuCard } from '../../keyboard/components/MenuCard';
+import { MENU_BUTTONS, MENU_CARD_HEIGHT, MENU_CARD_RADIUS, MENU_HEIGHT, MENU_PAD_X, MENU_PAD_Y, menuLabelSize } from '../../keyboard/components/SystemMenuBar';
+import { makeStyles, radius } from '../../keyboard/theme';
 import type { MenuTab } from '../../types';
 import type { DragScroll } from '../../keyboard/components/Reorder';
 import { KeyboardTabPanel } from './KeyboardTabPanel';
@@ -37,6 +38,8 @@ interface Props {
 
 export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, scroll }: Props) {
   const styles = useStyles();
+  // A prévia é mais estreita que o teclado: a tela menos as margens da tela e do cartão
+  const labelSize = menuLabelSize(useWindowDimensions().width - 80);
   // A ordem na tela acompanha o dedo; grava ao soltar
   const [items, setItems] = useState<MenuTab[]>(order);
   useEffect(() => setItems(order), [order]);
@@ -127,12 +130,14 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, 
 
   return (
     <View style={styles.keyboard} testID="menu-order-preview">
-      {/* O menu: o K e as abas, cada um no seu botão */}
+      {/* O menu: o cartão com o K e as abas, como no teclado */}
       <View style={styles.menu}>
-        <View style={styles.pill}>
-          <View style={styles.tab}>
-            <KeyconMark size={25} />
+        <View style={styles.card}>
+          <MenuCard dark radius={MENU_CARD_RADIUS} />
+          <View style={styles.logo}>
+            <KeyconMark size={23} />
           </View>
+          <View style={styles.divider} />
           <View
             ref={tabsRef}
             style={styles.tabs}
@@ -168,7 +173,10 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, 
                     lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
                     !!dragging && !lifted && styles.tabWaiting,
                   ]}>
-                  <Icon name={btn.icon} size={24} color="#FFFFFF" strokeWidth={1.7} />
+                  <Icon name={btn.icon} size={24} color={MENU_ICON_DARK} strokeWidth={1.6} />
+                  <Text style={[styles.tabLabel, { fontSize: labelSize }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} allowFontScaling={false}>
+                    {label}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -204,7 +212,7 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, 
               </View>
               <View style={[styles.key, styles.space]} />
               <View style={[styles.key, styles.keyWide, styles.keyCoral]}>
-                <Icon name="seta" size={16} color="#FFFFFF" strokeWidth={2} />
+                <Icon name="enter" size={17} color={MENU_ICON_DARK} strokeWidth={2} />
               </View>
             </View>
           </View>
@@ -225,9 +233,12 @@ const useStyles = makeStyles(() => ({
     borderColor: 'rgba(255,255,255,0.08)',
   },
   menu: { height: MENU_HEIGHT, paddingHorizontal: MENU_PAD_X, paddingTop: MENU_PAD_Y },
-  pill: { flexDirection: 'row', height: MENU_BUTTON_HEIGHT, gap: MENU_GAP },
-  tabs: { flexGrow: 6, flexShrink: 1, flexBasis: MENU_GAP * 5, flexDirection: 'row', gap: MENU_GAP },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: 'rgba(255, 255, 255, 0.075)' },
+  card: { flexDirection: 'row', alignItems: 'center', height: MENU_CARD_HEIGHT, paddingRight: 5 },
+  logo: { width: 46, alignItems: 'center', justifyContent: 'center' },
+  divider: { width: 1, height: 27, marginRight: 3, backgroundColor: 'rgba(255, 220, 210, 0.3)' },
+  tabs: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', paddingVertical: 4 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 1, borderRadius: 14 },
+  tabLabel: { color: '#F5F6F8', fontSize: 11, lineHeight: 14, fontWeight: '500' },
   tabLifted: {
     zIndex: 10,
     backgroundColor: '#4A3A38',
@@ -237,15 +248,15 @@ const useStyles = makeStyles(() => ({
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
-  tabOpen: { backgroundColor: 'rgba(241, 120, 96, 0.36)' },
+  tabOpen: { backgroundColor: 'rgba(241, 120, 96, 0.24)' },
   tabWaiting: { opacity: 0.6 },
   suggestions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8 },
   suggestion: { color: '#F5F6F8', fontSize: 13 },
   keys: { paddingHorizontal: 4, gap: 6 },
   keyRow: { flexDirection: 'row', justifyContent: 'center', gap: 4 },
-  key: { flex: 1, maxWidth: 34, height: 36, borderRadius: 7, backgroundColor: '#3B3C40', alignItems: 'center', justifyContent: 'center' },
+  key: { flex: 1, maxWidth: 34, height: 36, borderRadius: 7, backgroundColor: '#35373A', borderWidth: StyleSheet.hairlineWidth, borderColor: '#66686C', alignItems: 'center', justifyContent: 'center' },
   keyLabel: { color: '#F5F6F8', fontSize: 14 },
   keyWide: { maxWidth: 64 },
-  keyCoral: { backgroundColor: brand.coral },
+  keyCoral: { backgroundColor: '#3B3234', borderColor: '#8E7672' },
   space: { maxWidth: 999, flex: 4 },
 }));

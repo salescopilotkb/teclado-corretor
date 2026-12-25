@@ -77,6 +77,8 @@ final class KeyconKeysView: UIView {
     private struct Face {
         let top: UIColor
         let bottom: UIColor
+        /// Borda fina da tecla (de cima e de baixo); sem ela, a tecla é lisa.
+        var edge: (top: UIColor, bottom: UIColor)?
     }
 
     private struct Style {
@@ -87,6 +89,8 @@ final class KeyconKeysView: UIView {
         var text: UIColor = .white
         var textSecondary: UIColor = .lightGray
         var onPrimary: UIColor = .white
+        /// A seta do retorno.
+        var enterText: UIColor = .white
         var primary: UIColor = .systemOrange
         /// Fundo do balão e dos acentos (a cor da tecla).
         var popup: UIColor = .darkGray
@@ -309,7 +313,11 @@ final class KeyconKeysView: UIView {
             if let faces = s["faces"] as? NSDictionary {
                 for case let (name as String, value as NSDictionary) in faces {
                     if let top = Self.color(value["top"]), let bottom = Self.color(value["bottom"]) {
-                        st.faces[name] = Face(top: top, bottom: bottom)
+                        var face = Face(top: top, bottom: bottom)
+                        if let edgeTop = Self.color(value["edgeTop"]), let edgeBottom = Self.color(value["edgeBottom"]) {
+                            face.edge = (edgeTop, edgeBottom)
+                        }
+                        st.faces[name] = face
                     }
                 }
             }
@@ -321,6 +329,7 @@ final class KeyconKeysView: UIView {
             st.text = Self.color(s["text"]) ?? st.text
             st.textSecondary = Self.color(s["textSecondary"]) ?? st.textSecondary
             st.onPrimary = Self.color(s["onPrimary"]) ?? st.onPrimary
+            st.enterText = Self.color(s["enterText"]) ?? st.onPrimary
             st.primary = Self.color(s["primary"]) ?? st.primary
             st.popup = Self.color(s["popup"]) ?? st.popup
             st.keyRadius = Self.number(s["keyRadius"], st.keyRadius)
@@ -445,8 +454,9 @@ final class KeyconKeysView: UIView {
     }
 
     /// Os símbolos da própria Apple nas teclas que o teclado do iPhone também tem.
+    /// O rosto dos emojis não está aqui: o cheio é o nosso (Icon.tsx); o da Apple é só contorno.
     private static let symbols = ["shift": "shift", "shiftOn": "shift.fill", "capsLock": "capslock.fill", "apagar": "delete.left",
-                                  "enter": "return", "emoji": "face.smiling"]
+                                  "enter": "return"]
 
     private func icon(_ name: String, color: UIColor) -> CALayer? {
         let name = name == "shift" && shift == .once ? "shiftOn" : name
@@ -481,8 +491,8 @@ final class KeyconKeysView: UIView {
         let active = key.isShift && shift != .off
         if let face = style.faces[active ? "\(kind).active" : kind] ?? style.faces[kind] {
             cell.gradient.colors = [face.top.cgColor, face.bottom.cgColor]
+            cell.setEdge(face.edge.map { [$0.top.cgColor, $0.bottom.cgColor] }, radius: style.keyRadius)
         }
-        cell.gradient.cornerRadius = style.keyRadius
         cell.alpha = trackpad ? style.blankOpacity : 1
 
         let scale = style.fontScale
@@ -497,7 +507,7 @@ final class KeyconKeysView: UIView {
             cell.label.font = font(.regular, round(14 * scale))
             cell.label.textColor = style.textSecondary
         } else if let name = iconName(key) {
-            let color = key.kind == .enter ? style.onPrimary : style.text
+            let color = key.kind == .enter ? style.enterText : style.text
             let iconKey = "\(name)-\(key.isShift ? shift.rawValue : "")-\(scale)-\(color.hash)"
             if cell.iconKey != iconKey { cell.setIcon(icon(name, color: color), key: iconKey) }
             cell.label.text = nil
@@ -598,7 +608,7 @@ final class KeyconKeysView: UIView {
         press.frame = a.rect
         press.backgroundColor = style.pressed[key.kind == .space ? "space" : kind] ?? style.popup
         press.layer.cornerRadius = style.keyRadius
-        if let name = iconName(key), let icon = icon(name, color: key.kind == .enter ? style.onPrimary : style.text) {
+        if let name = iconName(key), let icon = icon(name, color: key.kind == .enter ? style.enterText : style.text) {
             press.setIcon(icon)
             press.label.text = nil
         } else {
@@ -1188,6 +1198,9 @@ private final class KeyTouchRecognizer: UIGestureRecognizer {
 private final class KeyCell: UIView {
     let key: KeyconKeysView.Key
     let gradient = CAGradientLayer()
+    /// A borda: um degradê por trás, que aparece só na beirada do fundo.
+    private let edge = CAGradientLayer()
+    private static let edgeWidth: CGFloat = 2 / 3
     let label = UILabel()
     private(set) var iconLayer: CALayer?
     private(set) var iconKey: String?
@@ -1202,6 +1215,9 @@ private final class KeyCell: UIView {
         gradient.endPoint = CGPoint(x: 0.5, y: 1)
         // O degradê só fica dentro dos cantos arredondados com o corte ligado
         gradient.masksToBounds = true
+        edge.masksToBounds = true
+        edge.isHidden = true
+        layer.addSublayer(edge)
         layer.addSublayer(gradient)
         label.textAlignment = .center
         label.lineBreakMode = .byTruncatingTail
@@ -1211,6 +1227,14 @@ private final class KeyCell: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) não é usado")
+    }
+
+    func setEdge(_ colors: [CGColor]?, radius: CGFloat) {
+        edge.isHidden = colors == nil
+        edge.colors = colors
+        edge.cornerRadius = radius
+        gradient.cornerRadius = colors == nil ? radius : radius - Self.edgeWidth
+        setNeedsLayout()
     }
 
     func setIcon(_ layer: CALayer?, key: String?) {
@@ -1234,7 +1258,8 @@ private final class KeyCell: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let b = bounds
-        gradient.frame = b
+        edge.frame = b
+        gradient.frame = edge.isHidden ? b : b.insetBy(dx: Self.edgeWidth, dy: Self.edgeWidth)
         if let globe = globeLayer {
             // Globo + nome do idioma, juntos no meio da tecla
             let gap: CGFloat = 6

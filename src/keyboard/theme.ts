@@ -71,6 +71,8 @@ export interface Palette {
   glass: boolean;
   /** Fundo opaco por trás da aurora. */
   canvas: string;
+  /** Fundo do teclado em cima, quando ele escurece em degradê até `canvas` (iPhone). */
+  canvasTop?: string;
   auroraCoral: string;
   auroraPeach: string;
   auroraDusk: string;
@@ -277,13 +279,14 @@ export const lightGlassColors: Palette = {
 };
 
 /**
- * Teclado do iPhone com as teclas do iPhone: o fundo e as teclas têm as cores do teclado da
- * Apple (medidas na tela), para a pessoa não sentir que trocou de teclado. O menu do KEYCON
- * continua em cima, com o mesmo vidro e o coral.
+ * Teclado do iPhone com as teclas do iPhone. `canvas` é a cor da faixa do globo e do
+ * microfone, que é do sistema (medida na tela): o fundo vai de `canvasTop`, quase preto,
+ * até ela (KeyboardBackdrop), sem emenda. As cores das teclas ficam no KeyFace.
  */
 const iphoneDarkColors: Palette = {
   ...darkGlassColors,
-  canvas: '#202020',
+  canvas: '#202022',
+  canvasTop: '#131417',
   surface: 'rgba(255, 255, 255, 0.10)',
   key: '#444444',
 };

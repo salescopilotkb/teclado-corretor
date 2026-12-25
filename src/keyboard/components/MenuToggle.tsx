@@ -1,5 +1,5 @@
 /**
- * Setinha do menu do teclado: coral, sem fundo, na ponta direita da linha do corretor
+ * Setinha do menu do teclado: coral, num círculo discreto, na ponta direita da linha do corretor
  * (sugestões). Recolhe o menu (Locker, Produtos, Atalhos...) para o teclado ocupar menos
  * a tela; tocar de novo mostra o menu.
  *
@@ -11,7 +11,8 @@ import React, { createContext, memo, useContext, useEffect, useRef } from 'react
 import { Animated, Easing, Pressable } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { t } from '../../i18n';
-import { brand, makeStyles } from '../theme';
+import { makeStyles } from '../theme';
+import { MENU_ICON_DARK, MENU_ICON_LIGHT } from './MenuCard';
 
 /** Tempo do menu deslizando e aparecendo (animação nativa). */
 export const MENU_ANIMATION_MS = 260;
@@ -23,7 +24,7 @@ export const MENU_FADE_MS = 170;
 /** A mesma curva do Android (PathInterpolator 0.4, 0, 0.2, 1): sai e chega devagar, sem tranco. */
 export const MENU_EASING = Easing.bezier(0.4, 0, 0.2, 1);
 /** Tamanho da área da setinha. */
-export const MENU_TOGGLE_SIZE = 32;
+export const MENU_TOGGLE_SIZE = 30;
 
 /** A setinha do menu, para a linha do corretor (o teclado recolhe e mostra o menu). */
 export interface MenuToggleState {
@@ -51,20 +52,25 @@ export const MenuToggle = memo(({ hidden, onPress }: { hidden: boolean; onPress:
       onPress={onPress}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
       <Animated.View style={{ transform: [{ rotate }] }}>
-        <Svg width={18} height={11} viewBox="0 0 16 10">
-          <Path d="M2 8 L8 2.5 L14 8" stroke={brand.coral} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <Svg width={15} height={9.4} viewBox="0 0 16 10">
+          <Path d="M2 8 L8 2.5 L14 8" stroke={styles.arrow.color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </Svg>
       </Animated.View>
     </Pressable>
   );
 });
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeStyles(colors => ({
   button: {
     width: MENU_TOGGLE_SIZE,
     height: MENU_TOGGLE_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: MENU_TOGGLE_SIZE / 2,
+    borderWidth: 1,
+    backgroundColor: colors.scheme === 'dark' ? '#322B2B' : '#FFEDE8',
+    borderColor: colors.scheme === 'dark' ? '#514848' : '#F3C6BB',
   },
+  arrow: { color: colors.scheme === 'dark' ? MENU_ICON_DARK : MENU_ICON_LIGHT },
   pressed: { opacity: 0.75, transform: [{ scale: 0.94 }] },
 }));

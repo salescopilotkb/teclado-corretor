@@ -1,13 +1,14 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, View } from 'react-native';
+import { Animated, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { t } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { MainSystemTab, MenuTab } from '../../types';
-import { makeStyles } from '../theme';
+import { makeStyles, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyconMark } from './KeyconLogo';
+import { MENU_ICON_DARK, MENU_ICON_LIGHT, MenuCard } from './MenuCard';
 import { MENU_ANIMATION_MS, MENU_EASING, MENU_FADE_MS } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 
@@ -27,20 +28,30 @@ const DRAG_HOLD_MS = 1000;
 /** Mexeu o dedo mais que isso antes de segurar: não é toque nem arrasto. */
 const TAP_SLOP = 12;
 
-/** Altura dos botões do menu (o K e as seis abas). */
-export const MENU_BUTTON_HEIGHT = 44;
-/** Respiro entre a borda de cima do teclado e os botões, e embaixo deles. */
+/** Altura do cartão do menu (o K e as seis abas, com o nome embaixo do ícone). */
+export const MENU_CARD_HEIGHT = 58;
+export const MENU_CARD_RADIUS = 20;
+/** Largura do K, antes da linha que o separa das abas. */
+export const MENU_LOGO_WIDTH = 56;
+/** Respiro entre a borda de cima do teclado e o cartão, e embaixo dele. */
 export const MENU_PAD_Y = 3;
-/** Folga dos lados e entre um botão e outro. */
-export const MENU_PAD_X = 5;
-export const MENU_GAP = 6;
-/** Altura do menu em pé: os botões e o respiro. */
-export const MENU_HEIGHT = MENU_BUTTON_HEIGHT + MENU_PAD_Y * 2;
+/** Folga dos lados do cartão. */
+export const MENU_PAD_X = 3;
+/** Altura do menu em pé: o cartão e o respiro. */
+export const MENU_HEIGHT = MENU_CARD_HEIGHT + MENU_PAD_Y * 2;
+/**
+ * Tamanho do nome das abas para a largura do cartão: o mesmo em todas, menor nas telas
+ * estreitas, para "Shortcuts" (o mais comprido) caber sem reticências.
+ */
+export function menuLabelSize(width: number): number {
+  const tab = (width - MENU_PAD_X * 2 - MENU_LOGO_WIDTH - 10) / 6 - 2;
+  return Math.max(9, Math.min(11.5, Math.floor((tab / 4.65) * 2) / 2));
+}
 /** Menu recolhido: some (a setinha para abrir fica na linha do corretor). */
 const MENU_HEIGHT_HIDDEN = 0;
 /** Celular deitado: tudo numa linha baixa. */
 const MENU_HEIGHT_COMPACT = 40;
-const BUTTON_HEIGHT_COMPACT = 32;
+const CARD_HEIGHT_COMPACT = 34;
 /**
  * Altura do menu antigo (linha do logotipo 34 + abas 48 + borda 1): a altura do teclado
  * no Android e no iPhone foi calculada com ela. O menu novo é mais baixo, então o teclado
@@ -77,10 +88,10 @@ interface Props {
 }
 
 /**
- * Menu do teclado, SEMPRE VISÍVEL no topo, numa linha só: sete botões iguais, só com o ícone
- * (o nome fica para o leitor de tela): o K do KEYCON e as seções (Locker, Produtos, Atalhos,
- * Agenda, CRM, Mais). O aberto tem o fundo mais claro, com um toque de coral. Tocar de novo
- * nele volta para as letras.
+ * Menu do teclado, SEMPRE VISÍVEL no topo, num cartão só: o K do KEYCON, uma linha fina e as
+ * seções (Locker, Produtos, Atalhos, Agenda, CRM, Mais), ícone coral com o nome embaixo.
+ * A aberta tem o fundo com um toque de coral. Tocar de novo nela volta para as letras.
+ * Celular deitado: o nome vai para o lado do ícone.
  * A setinha coral que recolhe e mostra o menu fica na linha do corretor, à direita.
  * Tocar no K abre a janela do KEYCON: idioma de digitação, tradutor e ditado por voz.
  * "Trocar de teclado" fica na aba Mais.
@@ -90,7 +101,9 @@ interface Props {
  */
 export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, fluid = false, onLogoPress, logoOpen }: Props) => {
   const styles = useStyles();
+  const dark = useColors().scheme === 'dark';
   const compact = useCompactKeyboard();
+  const labelSize = menuLabelSize(useWindowDimensions().width);
   // Recolher/mostrar: a linha NÃO muda de tamanho, só desliza e esmaece (animação nativa,
   // fora do JS). A altura da área não é animada aqui: enquanto o menu anda (`fluid`), ela
   // ocupa o que sobra entre o teclado (que muda de altura no nativo) e as teclas (travadas)
@@ -255,13 +268,17 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
             onAccessibilityAction={() => onChange(key)}
             style={[
               styles.tab,
+              compact && styles.tabCompact,
               selected && styles.tabActive,
               lifted && styles.tabLifted,
               lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
               pressedKey === key && !dragging && styles.pressed,
               !!dragging && !lifted && styles.tabWaiting,
             ]}>
-            <Icon name={btn.icon} size={compact ? 19 : 24} color={selected || lifted ? styles.iconOn.color : styles.icon.color} strokeWidth={1.7} />
+            <Icon name={btn.icon} size={compact ? 18 : 25} color={styles.icon.color} strokeWidth={1.6} />
+            <Text style={[styles.label, { fontSize: labelSize }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} allowFontScaling={false}>
+              {label}
+            </Text>
           </View>
         );
       })}
@@ -274,8 +291,8 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     : fluid
       ? { flex: 1, minHeight: 0, maxHeight: MENU_HEIGHT }
       : { height: menuHidden ? MENU_HEIGHT_HIDDEN : MENU_HEIGHT };
-  const buttonHeight = compact ? BUTTON_HEIGHT_COMPACT : MENU_BUTTON_HEIGHT;
-  const padY = compact ? (MENU_HEIGHT_COMPACT - BUTTON_HEIGHT_COMPACT) / 2 : MENU_PAD_Y;
+  const cardHeight = compact ? CARD_HEIGHT_COMPACT : MENU_CARD_HEIGHT;
+  const padY = compact ? (MENU_HEIGHT_COMPACT - CARD_HEIGHT_COMPACT) / 2 : MENU_PAD_Y;
   // Menu recolhido (em pé): some de vez; a setinha para abrir fica na linha do corretor
   const gone = !compact && !tabsMounted;
   // Recolhendo: a linha sobe um pouco e esmaece (sem mudar de tamanho)
@@ -300,7 +317,8 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
           importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
           accessibilityElementsHidden={gone}
           style={[styles.stage, { height: compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT }, slide]}>
-          <View style={[styles.row, { height: buttonHeight, marginTop: padY }]}>
+          <View style={[styles.card, { height: cardHeight, marginTop: padY }]}>
+            <MenuCard dark={dark} radius={compact ? CARD_HEIGHT_COMPACT / 2 : MENU_CARD_RADIUS} />
             {/* O K do KEYCON: abre a janela com o idioma, o tradutor e o ditado */}
             <Pressable
               testID="system-btn-keyboard"
@@ -309,9 +327,10 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
               accessibilityState={{ expanded: !!logoOpen }}
               hitSlop={{ top: 6, left: 6 }}
               onPress={() => (onLogoPress ? onLogoPress() : onChange('keyboard'))}
-              style={({ pressed }) => [styles.tab, logoOpen && styles.tabActive, pressed && styles.pressed]}>
+              style={({ pressed }) => [styles.logo, logoOpen && styles.tabActive, pressed && styles.pressed]}>
               <KeyconMark size={compact ? 18 : 25} />
             </Pressable>
+            <View style={[styles.divider, compact && styles.dividerCompact]} />
             {tabs}
           </View>
         </Animated.View>
@@ -328,18 +347,26 @@ const useStyles = makeStyles(colors => {
       overflow: 'hidden',
     },
     stage: { paddingHorizontal: MENU_PAD_X },
-    row: { flexDirection: 'row', gap: MENU_GAP },
-    /** As seis abas: a largura delas (6 botões e 5 vãos) deixa o K do mesmo tamanho. */
-    tabs: { flexGrow: 6, flexShrink: 1, flexBasis: MENU_GAP * 5, flexDirection: 'row', gap: MENU_GAP },
-    tab: {
-      flex: 1,
+    card: { flexDirection: 'row', alignItems: 'center', paddingRight: 5 },
+    logo: {
+      width: MENU_LOGO_WIDTH - 8,
+      marginLeft: 5,
+      marginRight: 3,
+      alignSelf: 'stretch',
+      marginVertical: 5,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 11,
-      backgroundColor: dark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.72)',
+      borderRadius: 14,
     },
-    /** Aba aberta: o fundo clareia, com um toque de coral. */
-    tabActive: { backgroundColor: dark ? 'rgba(241, 120, 96, 0.36)' : 'rgba(241, 120, 96, 0.30)' },
+    divider: { width: 1, height: 27, marginRight: 4, backgroundColor: dark ? 'rgba(255, 220, 210, 0.3)' : 'rgba(27, 30, 38, 0.16)' },
+    dividerCompact: { height: 18 },
+    /** As seis abas dividem o resto do cartão igualmente (a conta do arrasto depende disso). */
+    tabs: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', paddingVertical: 4 },
+    tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 1, borderRadius: 14 },
+    tabCompact: { flexDirection: 'row', gap: 6 },
+    label: { color: colors.text, fontSize: 11.5, lineHeight: 14, fontWeight: '500' },
+    /** Aba aberta: um toque de coral por trás. */
+    tabActive: { backgroundColor: dark ? 'rgba(241, 120, 96, 0.24)' : 'rgba(241, 120, 96, 0.18)' },
     /** Botão "descolado": mais alto, com sombra, por cima dos outros e seguindo o dedo. */
     tabLifted: {
       zIndex: 10,
@@ -353,7 +380,6 @@ const useStyles = makeStyles(colors => {
     /** Os outros botões ficam mais apagados enquanto um é arrastado. */
     tabWaiting: { opacity: 0.6 },
     pressed: { opacity: 0.7 },
-    icon: { color: colors.text },
-    iconOn: { color: dark ? '#FFFFFF' : colors.text },
+    icon: { color: dark ? MENU_ICON_DARK : MENU_ICON_LIGHT },
   };
 });

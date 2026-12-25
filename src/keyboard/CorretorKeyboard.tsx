@@ -39,7 +39,8 @@ import { isProductFormOpen, ProductsTab } from './components/ProductsTab';
 import { ShortcutsTab } from './components/ShortcutsTab';
 import { KeyconPopup } from './components/KeyconPopup';
 import { MENU_ANIMATION_MS, MENU_FADE_MS, MenuToggleContext } from './components/MenuToggle';
-import { menuTopAdjust, SystemMenuBar } from './components/SystemMenuBar';
+import { KeyboardBackdrop } from './components/KeyboardBackdrop';
+import { MENU_HEIGHT, menuTopAdjust, SystemMenuBar } from './components/SystemMenuBar';
 import { TranslatePanel } from './components/TranslatePanel';
 import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
@@ -166,6 +167,9 @@ interface ContentProps {
   onDataChanged: () => void;
 }
 
+/** Teclado mais largo que isto num iPhone: está deitado (em pé, o maior tem 440 pt). */
+const PORTRAIT_MAX_WIDTH = 500;
+
 function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged }: ContentProps) {
   // Locker: com login, os Arquivos sincronizam com a nuvem (e chegam na hora o que
   // mudou no app, em outro aparelho ou no Locker web); ao abrir o teclado, confere de novo
@@ -263,6 +267,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   const [confirmSwitch, setConfirmSwitch] = useState(false);
   /** Janela do KEYCON aberta (tocar no K do menu). */
   const [popupOpen, setPopupOpen] = useState(false);
+  /** Fundo em degradê do iPhone: só em pé. Deitado, a faixa do sistema fica nos lados e o fundo é da cor dela. */
+  const [backdrop, setBackdrop] = useState(true);
   /** CRM → "Agendar": a agenda abre já com o cliente. */
   const [scheduleFor, setScheduleFor] = useState<CRMLead | null>(null);
   /** "Novo" cliente na Agenda: o CRM abre no cadastro e devolve para a Agenda. */
@@ -949,7 +955,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
     <CompactKeyboardContext.Provider value={compact}>
     <MenuToggleContext.Provider value={menuToggleState}>
     <View
-      style={styles.root}
+      style={[styles.root, backdrop && !!colors.canvasTop && { backgroundColor: colors.canvasTop }]}
       testID="corretor-keyboard"
       // Todo toque no teclado (outra caixa, uma tecla, um botão) fecha o popup "Colar";
       // não pega o toque para si, ele segue para quem foi tocado
@@ -959,6 +965,8 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       }}
       onLayout={e => {
         keyboardSize.current.height = e.nativeEvent.layout.height;
+        const wide = e.nativeEvent.layout.width > PORTRAIT_MAX_WIDTH;
+        setBackdrop(!wide);
         // Celular deitado: menu numa linha só e teclas com a altura que sobra
         // Com o menu recolhido o teclado fica mais baixo: conta a altura do menu de volta,
         // senão o celular em pé passaria por deitado
@@ -966,9 +974,13 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         // Só com a tela deitada: enquanto o menu expande, o teclado ainda está baixo e
         // passaria por deitado (o menu ia para o layout errado e não voltava)
         const screen = Dimensions.get('screen');
-        const next = screen.width > screen.height && isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height + menuBack);
+        // iPhone: a largura do teclado; `screen` demora a mudar ao girar com ele aberto
+        const iphone = Platform.OS === 'ios' && !Platform.isPad;
+        const landscape = iphone ? wide : screen.width > screen.height;
+        const next = landscape && isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height + menuBack);
         setCompact(c => (c === next ? c : next));
       }}>
+      {backdrop && colors.canvasTop && <KeyboardBackdrop top={colors.canvasTop} bottom={colors.canvas} />}
       {/* Menu no topo, em todas as abas; a setinha antes do logotipo recolhe as abas */}
       {menu}
 
@@ -1155,7 +1167,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       {/* Janela do KEYCON: por cima de tudo, logo abaixo do menu */}
       {popupOpen && (
         <KeyconPopup
-          top={compact ? 42 : 52}
+          top={compact ? 42 : MENU_HEIGHT + 2}
           onClose={() => setPopupOpen(false)}
           onTranslate={openTranslate}
           onDictate={openDictate}

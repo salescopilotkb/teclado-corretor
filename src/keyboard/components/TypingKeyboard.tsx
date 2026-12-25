@@ -22,7 +22,7 @@ import { refreshSystemLexicon } from '../utils/systemLexiconSync';
 import { shortcutFor } from '../typing/systemLexicon';
 import type { IconName } from './Icon';
 import { Icon, iconShapes } from './Icon';
-import { KeyFace, iphoneKeyColors, pressedColor } from './KeyFace';
+import { enterIconColor, KeyFace, iphoneKeyColors, pressedColor } from './KeyFace';
 import { NativeKeys, nativeKeysAvailable } from './NativeKeys';
 import type { NativeKeysConfig } from './NativeKeys';
 import { LANGUAGES, getTypingLanguage, t, onTypingLanguageChange } from '../../i18n';
@@ -1617,7 +1617,7 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
   const colors = useColors();
   const nativeConfig = useMemo((): NativeKeysConfig | null => {
     if (!nativeKeys) return null;
-    const { faces, pressed } = iphoneKeyColors(colors.scheme === 'dark');
+    const { faces, pressed, popup } = iphoneKeyColors(colors.scheme === 'dark');
     const layer = (m: Mode) =>
       buildIphoneRows(m, typingLang).map(row =>
         row.map(k => ({ id: k.id, label: k.label, icon: k.icon, kind: k.kind, flex: k.flex, action: k.action, letter: k.letter })),
@@ -1635,8 +1635,9 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         onPrimary: colors.onPrimary,
         primary: colors.primary,
         // O balão é da cor da tecla (no escuro, um pouco mais claro, como no iPhone)
-        popup: colors.scheme === 'dark' ? '#6B6B6B' : '#FFFFFF',
-        keyRadius: radius.key,
+        popup,
+        enterText: enterIconColor(colors.scheme === 'dark'),
+        keyRadius: radius.key + 1.5,
         popupRadius: radius.sm,
         optionRadius: radius.key,
         rowGap: compact ? 5 : 11,
@@ -1770,7 +1771,7 @@ const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyView
       ) : icon ? (
         // Dentro de uma View: na web o fundo (svg absoluto) passaria por cima do ícone
         <View>
-          <Icon name={icon} size={Math.round(22 * scale)} color={kind === 'enter' ? colors.onPrimary : colors.text} />
+          <Icon name={icon} size={Math.round(22 * scale)} color={kind === 'enter' ? enterIconColor(colors.scheme === 'dark') : colors.text} />
         </View>
       ) : (
         <Text
@@ -1885,7 +1886,7 @@ const PressFeedback = memo(
                 ]}>
                 {key.icon ? (
                   <View>
-                    <Icon name={key.icon} size={Math.round(22 * scale)} color={key.kind === 'enter' ? colors.onPrimary : colors.text} />
+                    <Icon name={key.icon} size={Math.round(22 * scale)} color={key.kind === 'enter' ? enterIconColor(colors.scheme === 'dark') : colors.text} />
                   </View>
                 ) : (
                   <Text style={[styles.label, sized(20, scale), key.kind === 'space' && [styles.labelSpace, sized(13, scale)]]}>{key.label}</Text>
