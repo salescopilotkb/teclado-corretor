@@ -2,7 +2,9 @@
  * Cartão do app (layout novo): fundo sólido em degradê e borda fina com brilho.
  *  - `neutral`: cinza, um pouco mais claro no canto de cima (os cards comuns e os atalhos);
  *  - `coral`: a luz coral entra pela esquerda e escurece até o cinza (o card do teclado);
- *  - `ember`: coral mais fraco, vindo de baixo à esquerda (o card da organização).
+ *  - `ember`: coral mais fraco, vindo de baixo à esquerda (o card da organização);
+ *  - `hero` e `scene`: os cards com peças 3D do Início (Locker; Teams e Produtos), com a luz
+ *    coral embaixo da peça.
  *
  * A borda acende em cima (e em coral nos cards coral) e solta um halo leve para fora,
  * desenhado em SVG (igual no Android, no iPhone e na web; a sombra colorida do Android
@@ -15,7 +17,7 @@ import type { AccessibilityRole, AccessibilityState, StyleProp, ViewStyle } from
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { brand, useColors } from '../../keyboard/theme';
 
-export type GlowVariant = 'neutral' | 'coral' | 'ember';
+export type GlowVariant = 'neutral' | 'coral' | 'ember' | 'hero' | 'scene';
 
 /** Quanto o halo passa da borda. */
 const HALO = 10;
@@ -214,6 +216,35 @@ const FILLS: Record<'dark' | 'light', Record<GlowVariant, Fill>> = {
       ],
       spot: { cx: '0.8', cy: '0.6', r: 0.35, opacity: 0.3 },
     },
+    hero: {
+      dir: ['0', '0', '1', '1'],
+      stops: [
+        ['0', '#4A2A23', 1],
+        ['0.35', '#231B1C', 1],
+        ['0.65', '#141518', 1],
+        ['1', '#241A1B', 1],
+      ],
+      edge: [
+        ['0', '#FF9C80', 0.95],
+        ['0.5', '#F17860', 0.5],
+        ['1', '#FF9C80', 0.85],
+      ],
+      spot: { cx: '0.8', cy: '0.85', r: 0.42, opacity: 0.38 },
+    },
+    scene: {
+      dir: ['0', '0', '1', '1'],
+      stops: [
+        ['0', '#252327', 1],
+        ['0.55', '#18191D', 1],
+        ['1', '#251C1E', 1],
+      ],
+      edge: [
+        ['0', '#FFFFFF', 0.2],
+        ['0.45', '#F17860', 0.4],
+        ['1', '#FF9C80', 0.6],
+      ],
+      spot: { cx: '0.55', cy: '0.95', r: 0.5, opacity: 0.32 },
+    },
   },
   light: {
     neutral: {
@@ -248,6 +279,29 @@ const FILLS: Record<'dark' | 'light', Record<GlowVariant, Fill>> = {
       edge: [
         ['0', '#F17860', 0.5],
         ['1', '#F17860', 0.3],
+      ],
+    },
+    hero: {
+      dir: ['0', '0', '1', '1'],
+      stops: [
+        ['0', '#FFE3DA', 1],
+        ['0.5', '#FFF6F3', 1],
+        ['1', '#FFD9CD', 1],
+      ],
+      edge: [
+        ['0', '#F17860', 0.7],
+        ['1', '#F17860', 0.45],
+      ],
+    },
+    scene: {
+      dir: ['0', '0', '0', '1'],
+      stops: [
+        ['0', '#FFFFFF', 1],
+        ['1', '#FFE6DE', 1],
+      ],
+      edge: [
+        ['0', '#1B1E26', 0.1],
+        ['1', '#F17860', 0.5],
       ],
     },
   },

@@ -6,7 +6,8 @@ import type { MarketId } from '../../i18n/markets';
 import { applyProfileLanguages } from '../../i18n/profile';
 import { forgetTypingLanguage } from '../../keyboard/keyboardSettings';
 import { ProfilePhoto } from '../components/ProfilePhoto';
-import { chooseAvatar, removeAvatar, saveAvatar } from '../../profile/avatar';
+import { ProfilePhotoEditor } from '../components/ProfilePhotoEditor';
+import { GlowCard } from '../components/GlowCard';
 import { AudiencePicker, CountryPicker, CurrencyPicker, LanguagePicker, marketSummary } from '../components/LanguagePickers';
 /**
  * Conta — perfil e configurações, cada assunto no seu submenu.
@@ -179,7 +180,14 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
     <Page>
       <ScreenTitle title={t('Ajustes')} />
 
-      <ProfileCard seller={seller} email={email} />
+      <ProfileCard
+        seller={seller}
+        email={email}
+        onPhoto={s => {
+          setSeller(s);
+          onProfileChange?.(s);
+        }}
+      />
 
       <MenuGroup>
         <MenuRow testID="account-data" icon="clientes" title={t('Seus dados')} subtitle={t('Nome, negócio e WhatsApp')} onPress={() => setSection('data')} />
@@ -332,30 +340,43 @@ function DeleteAccountButton({ onDeleted }: { onDeleted: () => void }) {
   );
 }
 
-function ProfileCard({ seller, email }: { seller: SellerProfile; email: string | null }) {
+/** Foto, nome e e-mail. Tocar no cartão abre (e fecha) as opções da foto. */
+function ProfileCard({ seller, email, onPhoto }: { seller: SellerProfile; email: string | null; onPhoto: (s: SellerProfile) => void }) {
+  const colors = useColors();
   const styles = useStyles();
-  const initials =
-    seller.name
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((p, i, all) => (i === 0 || i === all.length - 1 ? p[0] : ''))
-      .join('')
-      .toUpperCase() || 'K';
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const action = seller.avatarUrl ? t('Trocar foto') : t('Adicionar foto');
   return (
-    <Card style={styles.profileCard}>
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{initials}</Text>
-      </View>
-      <View style={styles.flex}>
-        <Text style={styles.profileName} numberOfLines={1}>
-          {seller.name || t('Seu nome')}
-        </Text>
-        <Text style={styles.profileSub} numberOfLines={1}>
-          {email ?? ' '}
-        </Text>
-      </View>
-    </Card>
+    <GlowCard variant="hero" glow={0.8} contentStyle={styles.profileCard}>
+      <Pressable
+        testID="profile-card"
+        accessibilityRole="button"
+        accessibilityLabel={`${seller.name || t('Seu nome')}. ${action}`}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(o => !o)}
+        style={({ pressed }) => [styles.profileRow, pressed && styles.profilePressed]}>
+        <View style={[styles.photoRing, busy && styles.photoBusy]}>
+          <ProfilePhoto uri={seller.avatarUrl} name={seller.name} size={68} />
+          <View style={styles.photoBadge}>
+            <Icon name="camera" size={14} color="#FFFFFF" strokeWidth={2} />
+          </View>
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.profileName} numberOfLines={1}>
+            {seller.name || t('Seu nome')}
+          </Text>
+          <Text style={styles.profileSub} numberOfLines={1}>
+            {email ?? ' '}
+          </Text>
+          <Text style={styles.profileAction}>{action}</Text>
+        </View>
+        <View style={open && styles.chevronOpen}>
+          <Icon name="chevronBaixo" size={18} color={colors.textMuted} />
+        </View>
+      </Pressable>
+      {open ? <ProfilePhotoEditor photo={seller.avatarUrl} onBusy={setBusy} onChange={onPhoto} /> : null}
+    </GlowCard>
   );
 }
 
@@ -377,34 +398,6 @@ function DataSection({
   const [business, setBusiness] = useState(seller.business);
   const [phone, setPhone] = useState(seller.phone);
   const [photo, setPhoto] = useState(seller.avatarUrl);
-  const [busy, setBusy] = useState(false);
-  const pickPhoto = async () => {
-    const media = await chooseAvatar().catch(() => null);
-    if (!media) return;
-    setBusy(true);
-    try {
-      const next = await saveAvatar(media);
-      setPhoto(next.avatarUrl);
-      onPhoto?.(next);
-    } catch (e) {
-      Alert.alert(t('Atenção'), e instanceof Error ? e.message : t('Não foi possível enviar a foto.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const dropPhoto = async () => {
-    setBusy(true);
-    try {
-      const next = await removeAvatar();
-      setPhoto(undefined);
-      onPhoto?.(next);
-    } catch {
-      Alert.alert(t('Atenção'), t('Não foi possível tirar a foto agora. Tente de novo.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const save = () => {
     if (!name.trim()) {
       Alert.alert(t('Atenção'), t('Preencha seu nome.'));
@@ -434,18 +427,16 @@ function DataSection({
         <CardTitle>{t('Foto de perfil')}</CardTitle>
         <View style={styles.photoRow}>
           <ProfilePhoto uri={photo} name={name} size={64} />
-          <View style={styles.photoActions}>
-            <Button
-              testID="data-photo"
-              label={busy ? t('Enviando…') : photo ? t('Trocar foto') : t('Adicionar foto')}
-              variant="secondary"
-              disabled={busy}
-              onPress={pickPhoto}
+          <View style={styles.flex}>
+            <ProfilePhotoEditor
+              photo={photo}
+              onChange={next => {
+                setPhoto(next.avatarUrl);
+                onPhoto?.(next);
+              }}
             />
-            {photo && !busy ? <Button testID="data-photo-remove" label={t('Remover foto')} variant="secondary" onPress={dropPhoto} /> : null}
           </View>
         </View>
-        <CardText>{t('Aparece no topo do app e nos links das pastas que você envia aos clientes.')}</CardText>
       </Card>
       <Card>
         <CardText>{t('Usados nas mensagens prontas: {{nome}}, {{empresa}} e {{telefone}}.')}</CardText>
@@ -735,24 +726,34 @@ function MarketSection({
 }
 
 const useStyles = makeStyles(colors => ({
-  photoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  photoActions: { flex: 1, gap: spacing.xs },
+  photoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   deleteAccount: { alignSelf: 'center', paddingVertical: spacing.md, paddingHorizontal: spacing.lg, marginBottom: spacing.lg },
   deleteAccountText: { fontSize: 14, fontWeight: '600', color: colors.danger, textDecorationLine: 'underline' },
   aboutCard: { gap: spacing.sm },
   version: { fontSize: 22, fontWeight: '700', color: colors.text },
   legalText: { fontSize: 14, lineHeight: 21, color: colors.textSecondary },
   flex: { flex: 1 },
-  profileCard: { flexDirection: 'row', alignItems: 'center' },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primary,
+  profileCard: { padding: spacing.lg, gap: spacing.md },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  profilePressed: { opacity: 0.8 },
+  /** Foto com anel coral e a câmera no canto, como nas redes sociais. */
+  photoRing: { padding: 3, borderRadius: 40, borderWidth: 2, borderColor: colors.primary },
+  photoBusy: { opacity: 0.5 },
+  photoBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.surface,
   },
-  avatarText: { color: colors.onPrimary, fontSize: 18, fontWeight: '700', ...onCoralText },
+  profileAction: { fontSize: 13, fontWeight: '600', color: colors.primaryText, marginTop: 6 },
+  chevronOpen: { transform: [{ rotate: '180deg' }] },
   profileName: { ...typography.title, color: colors.text },
   profileSub: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   field: { gap: spacing.xs },

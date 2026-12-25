@@ -1932,4 +1932,8 @@ export const ES: Record<string, string> = {
   "As teclas nos mesmos lugares e com a mesma resposta do teclado do iPhone. Desligado, volta o teclado clássico do KEYCON. Vale na próxima vez que o teclado abrir.": "Las teclas en los mismos lugares y con la misma respuesta que el teclado del iPhone. Desactivado, vuelve el teclado clásico de KEYCON. Vale la próxima vez que se abra el teclado.",
   "Medido no teclado novo (teste).": "Medido en el teclado nuevo (prueba).",
   "Medido no teclado clássico.": "Medido en el teclado clásico.",
+  "Seus arquivos e mídias sempre à mão.": "Tus archivos y contenidos siempre a mano.",
+  "Acessar Locker": "Abrir Locker",
+  "Sua equipe no teclado.": "Tu equipo en el teclado.",
+  "Catálogo e materiais.": "Catálogo y materiales.",
 };

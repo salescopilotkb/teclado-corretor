@@ -555,6 +555,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
             onNavigate={navigateFromHome}
             onOpenApp={openApp}
             hidden={hiddenApps}
+            visible={!showPlans}
           />
         )}
         {/* key: trocar de ramo recarrega a tela com os novos campos */}
