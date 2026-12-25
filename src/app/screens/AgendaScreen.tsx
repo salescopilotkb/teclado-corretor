@@ -1,10 +1,13 @@
 /**
  * Agenda no app — o mesmo calendário do teclado (mesmos compromissos).
  * Tela principal: calendário + compromissos do dia; cadastro em submenu.
+ * Com equipe: duas abas no alto, a agenda privada e a da equipe (src/agenda/scope.ts).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { TIME_SLOTS, addDays, busyDays, confirmationMessage, formatDayLong, itemsOn, newAgendaId, todayISO } from '../../agenda/agenda';
+import { AGENDA_SCOPES, SCOPE_HINT, SCOPE_LABEL, scopeOf, useAgendaRole } from '../../agenda/scope';
+import type { AgendaScope } from '../../agenda/scope';
 import { DEFAULT_REMINDER, ensureReminderPermission } from '../../agenda/reminders';
 import { phoneInputDigits, whatsappLink } from '../../crm/crm';
 import { orderAgenda } from '../../storage/order';
@@ -13,11 +16,11 @@ import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../ty
 import { Icon } from '../../keyboard/components/Icon';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { MonthCalendar, monthOf } from '../../keyboard/components/MonthCalendar';
-import { glassField } from '../components/GlassBits';
+import { glassField, glassSelected } from '../components/GlassBits';
 import { ReminderPicker } from '../../keyboard/components/ReminderPicker';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Button, Card, CardText, CardTitle, Page, ScreenTitle, SubHeader } from '../components/ui';
-import { CompanyBadge, TeamSectionCard, TeamSwitch, useCanShareWithTeam } from '../components/TeamShare';
+import { CompanyBadge } from '../components/TeamShare';
 import { useStoredList } from '../hooks/useStoredList';
 import { t } from '../../i18n';
 
@@ -30,8 +33,10 @@ interface Props {
 const readAgenda = () => Repo.getAllAgenda();
 
 export function AgendaScreen({ presetClientId }: Props) {
-  const [agenda, reload] = useStoredList(readAgenda);
-  const own = agenda.filter(a => !a.fromCompany);
+  const [all, reload] = useStoredList(readAgenda);
+  const role = useAgendaRole();
+  const [scope, setScope] = useState<AgendaScope>('mine');
+  const agenda = useMemo(() => (role ? all.filter(a => scopeOf(a) === scope) : all), [all, role, scope]);
   const [selected, setSelected] = useState(todayISO());
   const [view, setView] = useState(() => monthOf(todayISO()));
   const [form, setForm] = useState<{ item: ScheduleItem | null } | null>(() => (presetClientId ? { item: null } : null));
@@ -46,6 +51,7 @@ export function AgendaScreen({ presetClientId }: Props) {
       <AgendaForm
         item={form.item}
         date={form.item?.date ?? selected}
+        scope={role === 'owner' ? scope : null}
         leads={Repo.getAllCRM()}
         presetClientId={form.item ? null : presetClientId ?? null}
         onBack={() => setForm(null)}
@@ -56,6 +62,8 @@ export function AgendaScreen({ presetClientId }: Props) {
           reload();
           setSelected(item.date);
           setView(monthOf(item.date));
+          // Mostra a agenda em que o compromisso ficou
+          setScope(scopeOf(item));
           setForm(null);
         }}
         onDelete={id => {
@@ -73,6 +81,7 @@ export function AgendaScreen({ presetClientId }: Props) {
   return (
     <Page>
       <ScreenTitle icon="calendario" title={t('Agenda')} subtitle={t('Reuniões e tarefas, também no teclado.')} />
+      {role ? <ScopeTabs value={scope} onChange={setScope} /> : null}
       <Card>
         <MonthCalendar view={view} onViewChange={setView} selected={selected} onSelect={setSelected} busy={busy} />
       </Card>
@@ -92,10 +101,41 @@ export function AgendaScreen({ presetClientId }: Props) {
             onPress={() => (item.fromCompany ? showCompanyItem(item) : setForm({ item }))}
           />
         ))}
-        <Button label={t('Novo compromisso')} icon="adicionar" onPress={() => setForm({ item: null })} />
+        {/* Na agenda da equipe, só a conta principal marca */}
+        {role === 'member' && scope === 'team' ? (
+          <CardText>{t('Quem marca aqui é a conta principal.')}</CardText>
+        ) : (
+          <Button label={t('Novo compromisso')} icon="adicionar" onPress={() => setForm({ item: null })} />
+        )}
       </Card>
-      <TeamSectionCard section="agenda" items={own} onChanged={reload} />
     </Page>
+  );
+}
+
+/** "Privada" e "Da equipe": no alto da Agenda e, no cadastro, onde o compromisso fica. */
+function ScopeTabs({ value, onChange, inForm }: { value: AgendaScope; onChange: (scope: AgendaScope) => void; inForm?: boolean }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.scopes} accessibilityRole={inForm ? 'radiogroup' : 'tablist'}>
+      {AGENDA_SCOPES.map(s => {
+        const on = s === value;
+        return (
+          <Pressable
+            key={s}
+            testID={`agenda-${inForm ? 'in' : 'scope'}-${s}`}
+            accessibilityRole={inForm ? 'radio' : 'tab'}
+            accessibilityState={{ selected: on }}
+            style={[styles.scope, on && styles.scopeOn]}
+            onPress={() => onChange(s)}>
+            <Icon name={s === 'team' ? 'clientes' : 'escudo'} size={17} color={on ? colors.primaryText : colors.textMuted} />
+            <Text style={[styles.scopeText, on && styles.scopeTextOn]} numberOfLines={1}>
+              {t(SCOPE_LABEL[s])}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -127,7 +167,6 @@ function AgendaRow({
   const colors = useColors();
   const styles = useStyles();
 
-  const canShare = useCanShareWithTeam();
   // WhatsApp do compromisso (o digitado ou o do cliente do CRM)
   const phone = item.clientPhone || (item.clientId ? leads.find(l => l.id === item.clientId)?.phone : undefined);
   /** Com WhatsApp: o ícone abre direto a conversa com a pessoa (como no CRM). */
@@ -176,7 +215,6 @@ function AgendaRow({
             {item.time ? ` · ${item.time}` : t(' · dia todo')}
             {item.clientName ? ` · ${item.clientName}` : ''}
             {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
-            {canShare && item.team ? ` · ${t('Equipe vê')}` : ''}
           </Text>
           {item.fromCompany ? <CompanyBadge /> : null}
           {/* O assunto embaixo do horário: para saber do que se trata */}
@@ -217,6 +255,7 @@ function AgendaRow({
 function AgendaForm({
   item,
   date: initialDate,
+  scope,
   leads,
   presetClientId,
   onBack,
@@ -225,6 +264,8 @@ function AgendaForm({
 }: {
   item: ScheduleItem | null;
   date: string;
+  /** Conta principal: a agenda aberta, onde o compromisso novo entra. null = sem equipe. */
+  scope: AgendaScope | null;
   leads: CRMLead[];
   presetClientId: string | null;
   onBack: () => void;
@@ -247,7 +288,7 @@ function AgendaForm({
   const [reminder, setReminder] = useState<ReminderOption>(item ? item.reminder ?? 'none' : DEFAULT_REMINDER);
   const [reminderAt, setReminderAt] = useState<string | undefined>(item?.reminderAt);
 
-  const [team, setTeam] = useState(item ? !!item.team : Repo.getTeamDefaults().includes('agenda'));
+  const [team, setTeam] = useState(item ? !!item.team : scope === 'team');
 
   const save = () => {
     if (!title.trim()) {
@@ -278,6 +319,13 @@ function AgendaForm({
   return (
     <Page>
       <SubHeader title={item ? t('Editar compromisso') : t('Novo compromisso')} onBack={onBack} />
+      {scope ? (
+        <Card>
+          <CardTitle>{t('Em qual agenda?')}</CardTitle>
+          <ScopeTabs inForm value={team ? 'team' : 'mine'} onChange={s => setTeam(s === 'team')} />
+          <CardText>{t(SCOPE_HINT[team ? 'team' : 'mine'])}</CardText>
+        </Card>
+      ) : null}
       <Card>
         <ChoiceRow
           onCard
@@ -381,7 +429,6 @@ function AgendaForm({
         </Card>
       )}
 
-      <TeamFormCard on={team} onChange={setTeam} />
 
       <Button label={t('Salvar')} onPress={save} />
       {item && (
@@ -400,22 +447,13 @@ function AgendaForm({
   );
 }
 
-function TeamFormCard({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  if (!useCanShareWithTeam()) return null;
-  return (
-    <Card>
-      <TeamSwitch
-        testID="agenda-team"
-        on={on}
-        onChange={onChange}
-        text={t('A equipe vê título, dia, hora, assunto e nome do cliente. O telefone do cliente só aparece se ele também estiver visível para a equipe.')}
-      />
-    </Card>
-  );
-}
-
 const useStyles = makeStyles(colors => ({
   flex: { flex: 1 },
+  scopes: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, ...glassField(colors) },
+  scope: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', minHeight: 42, borderRadius: radius.sm },
+  scopeOn: glassSelected(colors),
+  scopeText: { fontSize: 15, fontWeight: '600', color: colors.textSecondary },
+  scopeTextOn: { color: colors.primaryText },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

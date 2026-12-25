@@ -5,7 +5,8 @@ import { t } from '../../i18n';
  * do mês, sem dia escolhido). Cadastro de reunião ou tarefa: cliente no topo (com
  * "Novo", que abre o cadastro do CRM e volta com o cliente escolhido), título,
  * WhatsApp (só com cliente), assunto, a mensagem para o cliente, dia, horário e o
- * aviso (notificação). Grava no mesmo lugar que a Agenda do app.
+ * aviso (notificação). Com equipe, duas abas no alto: a agenda privada e a da equipe
+ * (src/agenda/scope.ts). Grava no mesmo lugar que a Agenda do app.
  */
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -21,6 +22,8 @@ import {
   newAgendaId,
   todayISO,
 } from '../../agenda/agenda';
+import { AGENDA_SCOPES, SCOPE_LABEL, scopeOf, useAgendaRole } from '../../agenda/scope';
+import type { AgendaScope } from '../../agenda/scope';
 import { DEFAULT_REMINDER, syncReminders } from '../../agenda/reminders';
 import { whatsappLink } from '../../crm/crm';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
@@ -64,6 +67,7 @@ interface AgendaDraft {
   clientId: string;
   reminder: ReminderOption;
   reminderAt: string | undefined;
+  team: boolean;
   values: Record<string, string>;
 }
 let agendaDraft: AgendaDraft | null = null;
@@ -78,10 +82,13 @@ function newItemDate(view: CalendarMonth): string {
 /** O que vai para o cliente: a mensagem escrita para o compromisso ou, sem ela, a confirmação. */
 const messageFor = (item: ScheduleItem) => item.message?.trim() || confirmationMessage(item);
 
-export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onChanged, presetClient, onNewClient, onCollapse }: Props) {
+export function KeyboardAgenda({ agenda: all = [], leads = [], onInsert, onClose, onChanged, presetClient, onNewClient, onCollapse }: Props) {
   // null = o mês inteiro (ao abrir a aba); um dia = só os compromissos dele
   const [day, setDay] = useState<string | null>(null);
   const [view, setView] = useState(() => monthOf(todayISO()));
+  const role = useAgendaRole();
+  const [scope, setScope] = useState<AgendaScope>('mine');
+  const agenda = useMemo(() => (role ? (all || []).filter(a => scopeOf(a) === scope) : all || []), [all, role, scope]);
   // Volta do CRM com um cadastro guardado: reabre ele
   const [form, setForm] = useState<{ item: ScheduleItem | null } | null>(() =>
     agendaDraft ? { item: agendaDraft.item } : presetClient ? { item: null } : null,
@@ -94,6 +101,7 @@ export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onC
       <AgendaForm
         item={form.item}
         date={draft?.date ?? form.item?.date ?? day ?? newItemDate(view)}
+        scope={role === 'owner' ? scope : null}
         leads={leads || []}
         presetClient={form.item && !draft ? null : presetClient ?? null}
         draft={draft}
@@ -111,6 +119,8 @@ export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onC
           onChanged();
           if (day) setDay(item.date);
           setView(monthOf(item.date));
+          // Mostra a agenda em que o compromisso ficou
+          setScope(scopeOf(item));
           setForm(null);
         }}
       />
@@ -122,7 +132,10 @@ export function KeyboardAgenda({ agenda = [], leads = [], onInsert, onClose, onC
     <View style={{ flex: 1 }}>
       {onCollapse && <ResizeHandle id="agenda" mode="drawer" onCollapse={onCollapse} />}
       <AgendaCalendar
-        agenda={agenda || []}
+        agenda={agenda}
+        scope={role ? scope : null}
+        onScope={setScope}
+        canAdd={!(role === 'member' && scope === 'team')}
         leads={leads || []}
         day={day}
         onSelectDay={iso => setDay(d => (d === iso ? null : iso))}
@@ -155,6 +168,9 @@ type ListTab = 'month' | AgendaKind;
 
 function AgendaCalendar({
   agenda = [],
+  scope,
+  onScope,
+  canAdd,
   leads = [],
   day,
   onSelectDay,
@@ -169,6 +185,11 @@ function AgendaCalendar({
   onReorder,
 }: {
   agenda: ScheduleItem[];
+  /** A aba aberta; null = conta sem equipe (uma agenda só, sem abas). */
+  scope: AgendaScope | null;
+  onScope: (scope: AgendaScope) => void;
+  /** Funcionário na agenda da equipe: só para ver. */
+  canAdd: boolean;
   leads: CRMLead[];
   day: string | null;
   onSelectDay: (iso: string) => void;
@@ -195,15 +216,16 @@ function AgendaCalendar({
   const ordered = useMemo(() => orderAgenda(safeAgenda), [safeAgenda]);
   const monthPrefix = `${view.year}-${String(view.month + 1).padStart(2, '0')}-`;
   const monthItems = ordered.filter(i => i.date.startsWith(monthPrefix));
-  const scope = day ? itemsOn(ordered, day) : monthItems;
+  const listed = day ? itemsOn(ordered, day) : monthItems;
   const count: Record<ListTab, number> = {
     month: monthItems.length,
-    meeting: scope.filter(i => i.kind === 'meeting').length,
-    task: scope.filter(i => i.kind === 'task').length,
+    meeting: listed.filter(i => i.kind === 'meeting').length,
+    task: listed.filter(i => i.kind === 'task').length,
   };
-  const shown = tab === 'month' ? monthItems : scope.filter(i => i.kind === tab);
-  const empty =
-    tab === 'month'
+  const shown = tab === 'month' ? monthItems : listed.filter(i => i.kind === tab);
+  const empty = !canAdd
+    ? t('Nada por aqui. Quem marca na agenda da equipe é a conta principal.')
+    : tab === 'month'
       ? t('Nada neste mês. Toque em "Novo" para agendar.')
       : day
         ? tab === 'task'
@@ -232,7 +254,8 @@ function AgendaCalendar({
 
   return (
     <View style={styles.flex}>
-      <Header title={t('Agenda')} onBack={onClose} actionLabel={t('Novo')} onAction={onNew} />
+      <Header title={t('Agenda')} onBack={onClose} actionLabel={canAdd ? t('Novo') : undefined} onAction={onNew} />
+      {scope ? <ScopeTabs value={scope} onChange={onScope} /> : null}
       <ReorderFlatList
         data={shown}
         onReorder={onReorder}
@@ -343,6 +366,33 @@ function AgendaCalendar({
   );
 }
 
+/** "Privada" e "Da equipe": no alto da Agenda e, no cadastro, onde o compromisso fica. */
+function ScopeTabs({ value, onChange, inForm }: { value: AgendaScope; onChange: (scope: AgendaScope) => void; inForm?: boolean }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={[styles.scopes, inForm && styles.scopesInForm]} accessibilityRole={inForm ? 'radiogroup' : 'tablist'}>
+      {AGENDA_SCOPES.map(s => {
+        const on = s === value;
+        return (
+          <Pressable
+            key={s}
+            testID={`agenda-${inForm ? 'in' : 'scope'}-${s}`}
+            accessibilityRole={inForm ? 'radio' : 'tab'}
+            accessibilityState={{ selected: on }}
+            style={[styles.scope, on && styles.scopeOn]}
+            onPress={() => onChange(s)}>
+            <Icon name={s === 'team' ? 'clientes' : 'escudo'} size={15} color={on ? colors.primaryText : colors.textMuted} />
+            <Text style={[styles.scopeText, on && styles.scopeTextOn]} numberOfLines={1}>
+              {t(SCOPE_LABEL[s])}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const TITLE: FormFieldSpec = { key: 'title', label: 'Título', placeholder: 'Ex.: Reunião de apresentação' };
 const PHONE: FormFieldSpec = { key: 'clientPhone', label: 'WhatsApp', placeholder: 'Ex.: +55 11 99999-9999', kind: 'phone' };
 const NOTES: FormFieldSpec = { key: 'notes', label: 'Assunto', placeholder: 'Opcional' };
@@ -356,6 +406,7 @@ const MESSAGE: FormFieldSpec = {
 function AgendaForm({
   item,
   date: initialDate,
+  scope,
   leads,
   presetClient,
   draft,
@@ -366,6 +417,8 @@ function AgendaForm({
 }: {
   item: ScheduleItem | null;
   date: string;
+  /** Conta principal: a agenda aberta, onde o compromisso novo entra. null = sem equipe. */
+  scope: AgendaScope | null;
   leads: CRMLead[];
   presetClient: CRMLead | null;
   /** Voltou do "Novo" cliente: o cadastro como estava. */
@@ -386,6 +439,7 @@ function AgendaForm({
   // Compromisso antigo sem o campo: sem aviso; novo: o padrão (30 min antes)
   const [reminder, setReminder] = useState<ReminderOption>(draft?.reminder ?? (item ? item.reminder ?? 'none' : DEFAULT_REMINDER));
   const [reminderAt, setReminderAt] = useState<string | undefined>(draft ? draft.reminderAt : item?.reminderAt);
+  const [team, setTeam] = useState(draft?.team ?? (item ? !!item.team : scope === 'team'));
   const client = leads.find(l => l.id === clientId) ?? (presetClient && presetClient.id === clientId ? presetClient : undefined);
   // WhatsApp só com cliente escolhido (ou num compromisso antigo que já tinha número)
   const showPhone = !!client || !!item?.clientPhone || !!draft?.values.clientPhone;
@@ -412,7 +466,7 @@ function AgendaForm({
 
   const newClient = () => {
     // Guarda o cadastro como está: volta do CRM com o cliente novo já escolhido
-    agendaDraft = { item, kind, date, time, clientId, reminder, reminderAt, values: { ...form.values } };
+    agendaDraft = { item, kind, date, time, clientId, reminder, reminderAt, team, values: { ...form.values } };
     onNewClient?.();
   };
 
@@ -434,6 +488,7 @@ function AgendaForm({
       reminder,
       reminderAt: reminder === 'custom' ? reminderAt : undefined,
       done: item?.done ?? false,
+      team,
     });
   };
 
@@ -445,6 +500,9 @@ function AgendaForm({
     <View style={styles.flex}>
       <Header title={item ? t('Editar compromisso') : t('Novo compromisso')} onBack={onCancel} actionLabel={t('Salvar')} onAction={save} disabled={!title} />
       <ScrollView style={styles.flex} contentContainerStyle={styles.form} keyboardShouldPersistTaps="always">
+        {/* Em qual agenda fica (compacto: o título precisa aparecer sem rolar) */}
+        {scope ? <ScopeTabs inForm value={team ? 'team' : 'mine'} onChange={s => setTeam(s === 'team')} /> : null}
+
         {/* Reunião ou tarefa: em destaque, numa área à parte, no centro */}
         <View style={styles.kindBox}>
           {(['meeting', 'task'] as AgendaKind[]).map(k => {
@@ -563,6 +621,32 @@ const useStyles = makeStyles(colors => ({
   calendarBox: { backgroundColor: colors.surface, ...glassBorder(colors), borderRadius: radius.lg, padding: spacing.sm, marginBottom: spacing.xs },
   dayTitle: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
   scopeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, minHeight: 28 },
+  scopes: {
+    flexDirection: 'row',
+    gap: 4,
+    padding: 3,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...glassBorder(colors),
+  },
+  scopesInForm: { marginHorizontal: 0, marginBottom: 0 },
+  // A borda existe nas duas: só a cor muda ao trocar de aba
+  scope: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  scopeOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  scopeText: { fontSize: 14, fontWeight: '600', color: colors.textMuted },
+  scopeTextOn: { color: colors.primaryText },
   tabs: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm, padding: 3, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
   tab: { flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   tabOn: { backgroundColor: colors.primary },

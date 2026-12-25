@@ -19,14 +19,13 @@ import { Card } from './ui';
 /** A conta principal de um plano com equipe (só ela escolhe o que a equipe vê). */
 export const useCanShareWithTeam = (): boolean => hasCompany(usePlan());
 
-const SHARE_ALL: Record<TeamSection, { title: string; text: string }> = {
+/** Atalhos e clientes; a agenda separa por abas (src/agenda/scope.ts). */
+type ShareAllSection = Exclude<TeamSection, 'agenda'>;
+
+const SHARE_ALL: Record<ShareAllSection, { title: string; text: string }> = {
   shortcuts: {
     title: 'Mostrar todos os atalhos para a equipe?',
     text: 'A equipe passa a ver e enviar todos os seus textos, áudios e links, inclusive os que você criar depois.',
-  },
-  agenda: {
-    title: 'Mostrar a agenda toda para a equipe?',
-    text: 'A equipe passa a ver título, dia, hora, assunto e nome do cliente de todos os seus compromissos, inclusive os que você marcar depois. O telefone do cliente só aparece se ele também estiver visível para a equipe.',
   },
   crm: {
     title: 'Mostrar todos os clientes para a equipe?',
@@ -35,7 +34,7 @@ const SHARE_ALL: Record<TeamSection, { title: string; text: string }> = {
 };
 
 /** No alto da lista: quantos a equipe vê e o "tudo de uma vez". */
-export function TeamSectionCard({ section, items, onChanged }: { section: TeamSection; items: Array<{ team?: boolean }>; onChanged: () => void }) {
+export function TeamSectionCard({ section, items, onChanged }: { section: ShareAllSection; items: Array<{ team?: boolean }>; onChanged: () => void }) {
   const styles = useStyles();
   const colors = useColors();
   const can = useCanShareWithTeam();
