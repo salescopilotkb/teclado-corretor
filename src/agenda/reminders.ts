@@ -9,6 +9,7 @@
  */
 import { AppState } from 'react-native';
 import { t } from '../i18n';
+import { formatClock } from '../i18n/clock';
 import {
   canScheduleExactReminders,
   openExactAlarmSettings,
@@ -88,7 +89,7 @@ export function reminderTime(item: ScheduleItem): number | null {
 /** Texto do aviso: "Reunião · quinta, 24/10 às 14:00 · Ana Souza". */
 function reminderBody(item: ScheduleItem): string {
   const day = formatDayMedium(item.date);
-  const when = item.time ? t('{day} às {time}', { day, time: item.time }) : t('{day}, dia todo', { day });
+  const when = item.time ? t('{day} às {time}', { day, time: formatClock(item.time) }) : t('{day}, dia todo', { day });
   return [kindLabel(item), when, item.clientName].filter(Boolean).join(' · ');
 }
 

@@ -4,6 +4,7 @@
  */
 import { getLanguage, getSellingLanguage, t, tIn } from '../i18n';
 import type { Lang } from '../i18n';
+import { formatClock } from '../i18n/clock';
 import { currentMarketInfo } from '../i18n/markets';
 import type { AgendaKind, ScheduleItem } from '../types';
 
@@ -131,7 +132,7 @@ export function confirmationMessage(item: ScheduleItem): string {
   const when = `${lang === 'en' ? day.replace(/^(Today|Tomorrow|Yesterday)$/, w => w.toLowerCase()) : day.toLowerCase()}${
     item.date !== todayISO() ? ` (${formatDayShort(item.date)})` : ''
   }`;
-  const at = item.time ? tIn(lang, ' às {time}', { time: item.time }) : '';
+  const at = item.time ? tIn(lang, ' às {time}', { time: formatClock(item.time, lang) }) : '';
   const base = tIn(lang, 'Olá{who}! Passando para confirmar: {title}, {when}{at}. Tudo certo?', { who, title: item.title, when, at });
   if (item.meetUrl) {
     return `${base}\n${tIn(lang, 'Link da reunião: {url}', { url: item.meetUrl })}`;

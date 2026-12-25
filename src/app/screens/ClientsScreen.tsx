@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { formatClock } from '../../i18n/clock';
 /**
  * Clientes (CRM) no app — mesmos dados do CRM do teclado.
  * Tela principal: busca, funil por etapa, etiquetas e lista; ficha e cadastro
@@ -470,7 +471,7 @@ function LeadDetail({
           next.map(a => (
             <Text key={a.id} style={styles.agendaLine}>
               {formatDayLong(a.date)}
-              {a.time ? ` · ${a.time}` : ''} — {a.title}
+              {a.time ? ` · ${formatClock(a.time)}` : ''} — {a.title}
             </Text>
           ))
         ) : (

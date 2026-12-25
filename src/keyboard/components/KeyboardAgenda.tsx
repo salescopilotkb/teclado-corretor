@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { formatClock } from '../../i18n/clock';
 /**
  * Agenda no teclado expandido: calendário do mês e, embaixo, as abas Mês, Reuniões,
  * Tarefas e Outros (o que tem etiqueta da pessoa). "Mês" mostra tudo do mês; as outras, o do dia tocado (ou
@@ -335,7 +336,7 @@ function AgendaCalendar({
                 <Text style={styles.itemMeta} numberOfLines={openId === item.id ? undefined : 1}>
                   {item.fromCompany ? `${t('Da empresa')} · ` : ''}
                   {day && tab !== 'month' ? '' : `${formatDayShort(item.date)} · `}
-                  {item.time ? item.time : t('Dia todo')}
+                  {item.time ? formatClock(item.time) : t('Dia todo')}
                   {tab === 'month' || tab === 'other' ? ` · ${kindLabel(item)}` : ''}
                   {item.clientName ? ` · ${item.clientName}` : ''}
                   {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}

@@ -4,6 +4,7 @@
  */
 import type { SellerProfile } from '../types';
 import { setLanguage, setSellingLanguage, setTypingLanguage } from './index';
+import { setClockCountry } from './clock';
 import { savedTypingLanguage } from '../keyboard/keyboardSettings';
 import { buildCustomMarket, deduceFromMarketId, setActiveCustomMarket, setCurrentMarket } from './markets';
 
@@ -18,6 +19,7 @@ export function applyProfileLanguages(
   const customMarket = buildCustomMarket(country, currency, audience);
   setActiveCustomMarket(customMarket);
   setCurrentMarket(customMarket.id);
+  setClockCountry(country);
 
   // Idioma das mensagens enviadas ao cliente (catálogo, WhatsApp, CRM, IA)
   setSellingLanguage(customMarket.language);

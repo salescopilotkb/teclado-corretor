@@ -6,6 +6,7 @@
 import { PHONE_COUNTRIES, countryName, detectPhoneCountry, joinPhone, refineByAreaCode, splitPhone } from '../../crm/phoneCountry';
 import type { PhoneCountry } from '../../crm/phoneCountry';
 import { t } from '../../i18n';
+import { formatClock } from '../../i18n/clock';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { formatDayLong, upcoming } from '../../agenda/agenda';
@@ -411,7 +412,7 @@ function LeadDetail({
                 <Icon name="calendario" size={16} />
                 <Text style={styles.agendaText} numberOfLines={1}>
                   {formatDayLong(a.date)}
-                  {a.time ? ` · ${a.time}` : ''} — {a.title}
+                  {a.time ? ` · ${formatClock(a.time)}` : ''} — {a.title}
                 </Text>
               </View>
             ))}

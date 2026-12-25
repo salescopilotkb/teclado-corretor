@@ -1,12 +1,14 @@
 /**
  * Horário em rodinhas, como no iPhone: gira a hora e os minutos (de 1 em 1) e o do meio
  * vale. As duas dão a volta (59 → 00). Usado na Agenda do app e do teclado, e no aviso
- * personalizado. Cada rodinha desenha só os números perto do meio.
+ * personalizado. Nos Estados Unidos, 12 horas com a rodinha AM/PM: passar das 12 vira
+ * AM/PM sozinho, como no iPhone. O valor é sempre "HH:MM" em 24 horas. Cada rodinha desenha só os números perto do meio.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, Text, View } from 'react-native';
 import type { GestureResponderEvent, NativeScrollEvent, NativeSyntheticEvent, ScrollView } from 'react-native';
 import { t } from '../../i18n';
+import { formatClock, uses12h } from '../../i18n/clock';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { glassBorder, makeStyles, radius, spacing } from '../theme';
 import { ChoiceRow } from './KeyboardForm';
@@ -19,6 +21,8 @@ const STEP = 6;
 const IDLE_MS = 110;
 
 const pad = (n: number) => String(n).padStart(2, '0');
+const hour12 = (h: number) => String(h % 12 || 12);
+const period = (p: number) => (p ? 'PM' : 'AM');
 
 function WheelColumn({
   count,
@@ -27,6 +31,7 @@ function WheelColumn({
   rows,
   label,
   testID,
+  text = pad,
   onChange,
 }: {
   count: number;
@@ -35,6 +40,8 @@ function WheelColumn({
   rows: number;
   label: string;
   testID: string;
+  /** Como o número aparece. */
+  text?: (value: number) => string;
   onChange: (value: number) => void;
 }) {
   const styles = useStyles();
@@ -100,7 +107,7 @@ function WheelColumn({
       accessible={Platform.OS !== 'web'}
       accessibilityRole="adjustable"
       accessibilityLabel={label}
-      accessibilityValue={{ text: pad(value) }}
+      accessibilityValue={{ text: text(value) }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={e => goTo(index.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1), true)}>
       <Animated.ScrollView
@@ -126,7 +133,7 @@ function WheelColumn({
         scrollsToTop={false}
         keyboardShouldPersistTaps="always">
         {numbers.map(i => (
-          <WheelNumber key={i} i={i} top={(i + (rows - 1) / 2) * ROW} text={pad(i % count)} y={y} onPress={goTo} />
+          <WheelNumber key={i} i={i} top={(i + (rows - 1) / 2) * ROW} text={text(i % count)} y={y} onPress={goTo} />
         ))}
       </Animated.ScrollView>
     </View>
@@ -167,6 +174,7 @@ const KEEP_FINGER = {
 export function TimeWheel({ value, onChange, rows = 3, onCard }: { value: string; onChange: (time: string) => void; rows?: 3 | 5; onCard?: boolean }) {
   const styles = useStyles();
   const [hour, minute] = value.split(':').map(Number);
+  const ampm = uses12h();
   // As duas podem girar juntas: cada uma parte do último valor, não do que está na tela
   const now = useRef({ hour, minute });
   now.current = { hour, minute };
@@ -177,9 +185,12 @@ export function TimeWheel({ value, onChange, rows = 3, onCard }: { value: string
   return (
     <View style={[styles.wheel, onCard && styles.wheelOnCard]} {...KEEP_FINGER}>
       <View pointerEvents="none" style={[styles.middle, { top: ((rows - 1) / 2) * ROW + spacing.xs }]} />
-      <WheelColumn testID="time-hour" label={t('Hora')} count={24} loops={21} rows={rows} value={hour || 0} onChange={h => set({ hour: h })} />
+      <WheelColumn testID="time-hour" label={t('Hora')} count={24} loops={21} rows={rows} value={hour || 0} text={ampm ? hour12 : pad} onChange={h => set({ hour: h })} />
       <Text style={styles.colon}>:</Text>
       <WheelColumn testID="time-minute" label={t('Minutos')} count={60} loops={9} rows={rows} value={minute || 0} onChange={m => set({ minute: m })} />
+      {ampm ? (
+        <WheelColumn testID="time-period" label="AM / PM" count={2} loops={1} rows={rows} value={hour < 12 ? 0 : 1} text={period} onChange={p => set({ hour: (now.current.hour % 12) + p * 12 })} />
+      ) : null}
     </View>
   );
 }
@@ -196,7 +207,7 @@ export function TimeField({ value, onChange, start, rows, onCard }: { value: str
         onCard={onCard}
         options={[
           { value: 'all', label: t('Dia todo') },
-          { value: 'time', label: value ? t('Horário: {time}', { time: value }) : t('Escolher horário') },
+          { value: 'time', label: value ? t('Horário: {time}', { time: formatClock(value) }) : t('Escolher horário') },
         ]}
         value={value ? 'time' : 'all'}
         onChange={v => onChange(v === 'all' ? '' : value || last.current || start())}

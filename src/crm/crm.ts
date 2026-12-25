@@ -1,7 +1,8 @@
 /**
  * Regras do CRM usadas pelo app e pelo teclado.
  */
-import { getLanguage, t } from '../i18n';
+import { t } from '../i18n';
+import { formatClock } from '../i18n/clock';
 import { currentMarketInfo, DIALING } from '../i18n/markets';
 import type { SegmentProfile } from '../segments/segments';
 import { orderLeads } from '../storage/order';
@@ -31,10 +32,7 @@ export function phoneInputDigits(value: string, allowPlus = true): string {
 
 /** Hora do contato no jeito do idioma: "14:32" (pt, es) ou "2:32 PM" (en). */
 function contactTime(d: Date): string {
-  const h = d.getHours();
-  const m = String(d.getMinutes()).padStart(2, '0');
-  if (getLanguage() === 'en') return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
-  return `${String(h).padStart(2, '0')}:${m}`;
+  return formatClock(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
 }
 
 /**

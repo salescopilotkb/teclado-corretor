@@ -26,6 +26,7 @@ import { Button, Card, CardText, CardTitle, Page, ScreenTitle, SubHeader } from 
 import { CompanyBadge } from '../components/TeamShare';
 import { useStoredList } from '../hooks/useStoredList';
 import { t } from '../../i18n';
+import { formatClock } from '../../i18n/clock';
 
 interface Props {
   /** Veio da ficha do cliente ("Agendar"): abre o cadastro já com ele. */
@@ -144,7 +145,7 @@ function ScopeTabs({ value, onChange, inForm }: { value: AgendaScope; onChange: 
 
 /** Compromisso da empresa: só para ver (quem muda é a conta principal). */
 function showCompanyItem(item: ScheduleItem) {
-  const lines = [`${formatDayLong(item.date)}${item.time ? ` · ${item.time}` : t(' · dia todo')}`, item.clientName, item.notes, t('Da empresa: só a empresa muda ou exclui.')];
+  const lines = [`${formatDayLong(item.date)}${item.time ? ` · ${formatClock(item.time)}` : t(' · dia todo')}`, item.clientName, item.notes, t('Da empresa: só a empresa muda ou exclui.')];
   Alert.alert(item.title, lines.filter(Boolean).join('\n'));
 }
 
@@ -215,7 +216,7 @@ function AgendaRow({
           </Text>
           <Text style={styles.rowMeta} numberOfLines={2}>
             {kindLabel(item)}
-            {item.time ? ` · ${item.time}` : t(' · dia todo')}
+            {item.time ? ` · ${formatClock(item.time)}` : t(' · dia todo')}
             {item.clientName ? ` · ${item.clientName}` : ''}
             {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
           </Text>

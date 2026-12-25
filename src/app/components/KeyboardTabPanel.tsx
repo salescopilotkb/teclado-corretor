@@ -13,6 +13,7 @@ import { lastContactLabel, sortLeads } from '../../crm/crm';
 import { filesIn, folderPath, folderSummary, keyboardView, LOCKER_NAME, subfolders, withPositions } from '../../files/files';
 import { lockerSaveFile, lockerSaveFolder } from '../../files/locker';
 import { t } from '../../i18n';
+import { formatClock } from '../../i18n/clock';
 import { fileIcon, Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { liftProps, ReorderArea, ReorderHandle, ReorderItem, useDragScroll, useReorder } from '../../keyboard/components/Reorder';
@@ -177,7 +178,7 @@ export function KeyboardTabPanel({
         rows: shown.map(i => ({
           id: i.id,
           title: i.title,
-          subtitle: `${formatDayShort(i.date)} · ${i.time || t('Dia todo')}${i.clientName ? ` · ${i.clientName}` : ''}`,
+          subtitle: `${formatDayShort(i.date)} · ${i.time ? formatClock(i.time) : t('Dia todo')}${i.clientName ? ` · ${i.clientName}` : ''}`,
           icon: i.tag ? 'etiquetas' : i.kind === 'task' ? 'check' : 'calendario',
         })),
         onReorder: rows => Repo.reorderAgenda(pick(shown, rows)),
