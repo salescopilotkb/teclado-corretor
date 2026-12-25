@@ -50,10 +50,7 @@ function page(file: string, docs: Record<Lang, LegalDocument>) {
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://keyconapp.com/${file}">
   <link rel="icon" type="image/png" href="img/favicon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2026122501">
 </head>
 <body class="legal-page">
   <!-- Gerado por scripts/build_landing_legal.ts a partir de src/legal/legal.ts. Não edite aqui. -->

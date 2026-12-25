@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KEYCON · Media Kit 2026</title>
 <meta name="description" content="Media Kit do KEYCON: o kit de vendas que mora dentro do teclado do celular. Sobre o app, recursos, planos, fatos rápidos, identidade visual e contato.">
-<meta name="theme-color" content="#14161D">
+<meta name="theme-color" content="#0B0C10">
 <link rel="canonical" href="https://keyconapp.com/media-kit/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="KEYCON · Media Kit 2026">
@@ -14,10 +14,11 @@
 <meta property="og:image" content="https://keyconapp.com/img/og-keycon.png">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(../fonts/inter-regular.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(../fonts/inter-medium.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(../fonts/inter-semibold.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:700 900;font-display:swap;src:url(../fonts/inter-bold.woff2) format('woff2')}
   /* Identidade KEYCON (manual v1.0): grafite estrutural, coral só para marca/ação, Inter. */
   :root {
     --graphite: #242833; --coral: #F17860; --coral-strong: #E2654D; --coral-text: #D9573E;
@@ -183,6 +184,19 @@
     .nav .btn { padding: 11px 13px; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .contact .box { transition: none; } }
+
+  /* visual novo (dezembro de 2026): tudo em vidro escuro com luz coral */
+  :root { --canvas: #0B0C10; --text: #F5F6F8; --muted: #9AA0AC; --coral-text: #FFB4A3; color-scheme: dark; }
+  body, .light { background: #101115; } .dark { background: radial-gradient(90% 90% at 80% 20%, #1D1A1C 0%, #0B0C10 70%); }
+  .light .b1 { background: radial-gradient(circle, rgba(241,120,96,.2) 0%, transparent 68%); } .light .b2, .dark .b2 { background: radial-gradient(circle, rgba(59,74,107,.22) 0%, transparent 68%); } .dark .b1 { background: radial-gradient(circle, rgba(241,120,96,.24) 0%, transparent 66%); }
+  .lead, .card p, .plan li, .rules li { color: #C9CDD6; } h1, h2 { font-weight: 700; } .hi, .dark .hi { color: #FFB4A3; }
+  .glass, .dark .glass { background: linear-gradient(135deg, #33282A 0%, #232226 22%, #1C1E22 60%, #1A1B1F 100%); border: 1px solid #45434A; box-shadow: none; }
+  .plan.featured { background: linear-gradient(135deg, #4A2A23, #231B1C 45%, #1A1718); border-color: #F17860; box-shadow: none; } .plan.soft { background: #17181C; }
+  .chip { background: #232428; border-color: #3C3F47; color: #fff; } .btn, .chip.on, .dark .chip.on, .badge { background: linear-gradient(180deg, #FFA58F, #F17860 48%, #EA6B52); color: #21100C; } .btn { box-shadow: none; } .btn:hover { filter: brightness(1.07); } .btn.ghost { background: transparent; color: #fff; }
+  .icon { background: #35282A; border: 1px solid #664A45; box-shadow: none; } .icon svg { stroke: #FA9A84; }
+  .phone { aspect-ratio: 640 / 1391; border-radius: 34px; box-shadow: 0 0 0 1.5px #5D5F66, 0 40px 60px -20px #000; } .phone img { border-radius: 28px; }
+  .cover .kbig { opacity: 1; right: 0; top: 50%; transform: translateY(-50%); width: min(560px, 42vw); } @media (max-width: 960px) { .cover .kbig { opacity: .25; right: -120px; } }
+  .logo-box.glass { background: #F1F2F4; } .swatch[style*="cloud"], .swatch[style*="#fff;"] { color: #242833; } .swatch[style*="coral"] { color: #21100C !important; }
 </style>
 </head>
 <body>
@@ -204,7 +218,7 @@
 <!-- 1 · CAPA -->
 <section class="sec dark cover">
   <div class="blob b1"></div><div class="blob b2"></div>
-  <img class="kbig" src="img/icon-keycon.png" alt="">
+  <img class="kbig" src="img/cubos.webp" alt="">
   <div class="wrap">
     <span class="tag">Media Kit 2026</span>
     <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">KEYCON · Media Kit 2026</h1>
@@ -356,12 +370,12 @@
     </div>
     <div>
       <div class="eyebrow">Privacidade</div>
-      <h2 style="font-size: clamp(24px, 3vw, 32px);">O que acontece <span class="hi">dentro do celular</span> fica nele.</h2>
+      <h2 style="font-size: clamp(24px, 3vw, 32px);">O que você digita <span class="hi">fica no celular.</span></h2>
       <div class="glass card priv mt">
         <ul>
           <li><b>Digitação:</b> processada no próprio aparelho.</li>
-          <li><b>Catálogo, atalhos, clientes e agenda:</b> ficam guardados no celular.</li>
-          <li><b>Na nuvem:</b> a conta e os arquivos que o próprio vendedor envia ao Locker.</li>
+          <li><b>Catálogo, atalhos, clientes e agenda:</b> ficam no celular, com uma cópia privada na conta.</li>
+          <li><b>Na nuvem:</b> a conta, a cópia dos dados do app e os arquivos do Locker.</li>
           <li><b>Exclusão:</b> a conta pode ser apagada pelo próprio app, a qualquer momento.</li>
         </ul>
       </div>
@@ -396,7 +410,7 @@
         </div>
       </div>
       <div class="stack">
-        <div class="glass card"><p class="label">Tipografia</p><div style="font-size: 34px; font-weight: 800; letter-spacing: -.03em;">Inter</div><p class="muted" style="margin-top: 4px;">Regular 400 · Medium 500 · SemiBold 600 · Bold 700 · ExtraBold 800</p></div>
+        <div class="glass card"><p class="label">Tipografia</p><div style="font-size: 34px; font-weight: 800; letter-spacing: -.03em;">Inter</div><p class="muted" style="margin-top: 4px;">Regular 400 · Medium 500 · SemiBold 600 · Bold 700</p></div>
         <div class="glass card"><p class="label">Slogans</p><p style="font-size: 18px; font-weight: 700; margin-top: 8px;">Seu negócio na ponta dos dedos.</p><p style="font-size: 18px; font-weight: 700;">Smart keyboard. Organized sales.</p></div>
         <div class="glass card rules"><p class="label">Regras de uso</p>
           <ul>

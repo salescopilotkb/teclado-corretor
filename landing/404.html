@@ -7,18 +7,19 @@
   <!-- Página de erro (404): fora dos buscadores. Caminhos absolutos (/...) porque ela
        aparece em qualquer endereço do site (configurada no .htaccess: ErrorDocument). -->
   <meta name="robots" content="noindex, follow">
-  <meta name="theme-color" content="#14161D">
+  <meta name="theme-color" content="#0B0C10">
   <link rel="icon" type="image/png" href="/img/favicon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root { --canvas: #14161D; --graphite: #242833; --coral: #F17860; --coral-strong: #E2654D; --text-2: #C9CDD6; --text-3: #8C93A1; color-scheme: dark; }
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(/fonts/inter-regular.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(/fonts/inter-medium.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(/fonts/inter-semibold.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:700 900;font-display:swap;src:url(/fonts/inter-bold.woff2) format('woff2')}
+    :root { --canvas: #0B0C10; --graphite: #242833; --coral: #F17860; --coral-strong: #E2654D; --text-2: #C9CDD6; --text-3: #8C93A1; color-scheme: dark; }
     * { box-sizing: border-box; }
     html, body { height: 100%; }
     body { margin: 0; min-height: 100%; display: flex; flex-direction: column; background: radial-gradient(120% 90% at 70% 20%, var(--graphite) 0%, var(--canvas) 70%); color: #fff; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; position: relative; }
     .glow { position: absolute; width: 720px; height: 720px; right: -240px; top: -320px; border-radius: 50%; background: radial-gradient(circle, rgba(241,120,96,.38) 0%, transparent 66%); pointer-events: none; }
-    .glow.b { right: auto; top: auto; left: -320px; bottom: -400px; background: radial-gradient(circle, rgba(59,74,107,.7) 0%, transparent 66%); }
+    .glow.b { right: auto; top: auto; left: -320px; bottom: -400px; background: radial-gradient(circle, rgba(59,74,107,.35) 0%, transparent 66%); }
     header { position: relative; padding: 22px 24px; max-width: 1120px; width: 100%; margin: 0 auto; }
     header img { height: 26px; width: auto; display: block; }
     main { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 32px 24px 64px; }
@@ -26,9 +27,9 @@
     h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; letter-spacing: -.025em; margin: 12px 0 0; font-weight: 800; }
     p { color: var(--text-2); font-size: 18px; line-height: 1.6; margin: 14px auto 0; max-width: 480px; }
     .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 32px; }
-    .btn { display: inline-flex; align-items: center; padding: 13px 22px; border-radius: 999px; font-weight: 700; font-size: 16px; text-decoration: none; color: #fff; background: var(--coral); box-shadow: 0 8px 22px rgba(241,120,96,.3); transition: background .2s; }
+    .btn { display: inline-flex; align-items: center; padding: 13px 22px; border-radius: 999px; font-weight: 700; font-size: 16px; text-decoration: none; color: #21100C; background: linear-gradient(180deg, #FFA58F, #F17860 48%, #EA6B52); box-shadow: 0 8px 22px rgba(241,120,96,.3); transition: background .2s; }
     .btn:hover { background: var(--coral-strong); }
-    .btn.ghost { background: transparent; border: 1px solid rgba(255,255,255,.25); box-shadow: none; }
+    .btn.ghost { color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.25); box-shadow: none; }
     .btn.ghost:hover { background: rgba(255,255,255,.08); }
     .links { margin-top: 28px; font-size: 15px; color: var(--text-3); }
     .links a { color: var(--text-2); text-underline-offset: 3px; margin: 0 8px; }

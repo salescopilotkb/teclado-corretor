@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LANDING = path.join(ROOT, 'landing');
 const SITE = 'https://keyconapp.com';
 // Data da última mudança das páginas fixas (para o sitemap)
-const SITE_UPDATED = '2026-11-05';
+const SITE_UPDATED = '2026-12-25';
 
 const read = (p) => fs.readFileSync(p, 'utf8');
 const write = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
@@ -99,6 +99,9 @@ function seoBlock(lang) {
         description: m.appDesc,
         url: PAGE_URL[lang],
         image: `${SITE}/img/icone-keycon.png`,
+        installUrl: 'https://play.google.com/store/apps/details?id=com.keycon.app',
+        // Os mesmos planos do app (src/plans/billing.ts), por mês, em dólar
+        offers: [['Free', '0'], ['Basic', '24.99'], ['Plus', '49.99'], ['Pro', '99.99']].map(([name, price]) => ({ '@type': 'Offer', name, price, priceCurrency: 'USD' })),
         inLanguage: ['en', 'pt-BR', 'es'],
         publisher: { '@id': `${SITE}/#organization` },
       },
@@ -194,7 +197,7 @@ const ASSET_V = (scriptJs.match(/ASSET_VERSION = '(\d+)'/) || [])[1] || '1';
 const LOCALE = { en: 'en-US', pt: 'pt-BR', es: 'es-US' };
 const UI = {
   en: {
-    skip: 'Skip to content', app: 'The app', cta: 'Get early access', toc: 'In this article', by: 'By the KEYCON team',
+    skip: 'Skip to content', app: 'The app', cta: 'Get KEYCON', toc: 'In this article', by: 'By the KEYCON team',
     min: 'min read', more: 'Keep reading', home: 'Home', privacy: 'Privacy Policy', terms: 'Terms of Use',
     note: 'WhatsApp, Instagram and Messenger are trademarks of Meta. KEYCON is not affiliated with Meta.',
     ctaTitle: 'Sell from the keyboard you already type on',
@@ -206,7 +209,7 @@ const UI = {
     feed: 'Practical guides for people who sell by chat and text.', articles: 'Articles', langLabel: 'Language',
   },
   pt: {
-    skip: 'Pular para o conteúdo', app: 'O app', cta: 'Quero acesso antecipado', toc: 'Neste artigo', by: 'Por equipe KEYCON',
+    skip: 'Pular para o conteúdo', app: 'O app', cta: 'Quero o KEYCON', toc: 'Neste artigo', by: 'Por equipe KEYCON',
     min: 'min de leitura', more: 'Continue lendo', home: 'Início', privacy: 'Política de Privacidade', terms: 'Termos de Uso',
     note: 'WhatsApp, Instagram e Messenger são marcas da Meta. O KEYCON não é afiliado à Meta.',
     ctaTitle: 'Venda pelo teclado que você já usa',
@@ -218,7 +221,7 @@ const UI = {
     feed: 'Guias práticos para quem vende pelo celular.', articles: 'Artigos', langLabel: 'Idioma',
   },
   es: {
-    skip: 'Ir al contenido', app: 'La app', cta: 'Quiero acceso anticipado', toc: 'En este artículo', by: 'Por el equipo de KEYCON',
+    skip: 'Ir al contenido', app: 'La app', cta: 'Quiero KEYCON', toc: 'En este artículo', by: 'Por el equipo de KEYCON',
     min: 'min de lectura', more: 'Sigue leyendo', home: 'Inicio', privacy: 'Política de Privacidad', terms: 'Términos de Uso',
     note: 'WhatsApp, Instagram y Messenger son marcas de Meta. KEYCON no está afiliado a Meta.',
     ctaTitle: 'Vende desde el teclado que ya usas',
@@ -287,7 +290,7 @@ function layout({ lang, title, desc, pathRel, alts, ogType, ld, main }) {
   <meta name="description" content="${escAttr(desc)}">
   <link rel="canonical" href="${canonical}">
 ${hreflang}
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#0B0C10">
   <meta property="og:type" content="${ogType}">
   <meta property="og:site_name" content="KEYCON">
   <meta property="og:locale" content="${OG_LOCALE[lang]}">
@@ -299,9 +302,6 @@ ${hreflang}
   <link rel="icon" type="image/png" href="${up}img/favicon.png">
   <link rel="apple-touch-icon" href="${up}img/apple-touch-icon.png">
   <link rel="alternate" type="application/rss+xml" title="${escAttr(u.eyebrow)}" href="${SITE}/${blogBase(lang)}feed.xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="${up}blog/blog.css?v=${ASSET_V}">
   <script type="application/ld+json">
 ${jsonLd(ld)}
@@ -311,7 +311,7 @@ ${jsonLd(ld)}
   <a class="skip" href="#conteudo">${u.skip}</a>
   <header class="bh">
     <div class="bh-row">
-      <a class="bh-brand" href="${home}"><img src="${up}media-kit/img/logo-transp-without-slogan-dark.png" alt="KEYCON" width="132" height="28"></a>
+      <a class="bh-brand" href="${home}"><img src="${up}media-kit/img/logo-transp-without-slogan.png" alt="KEYCON" width="132" height="28"></a>
       <nav class="bh-nav" aria-label="Blog">
         <a href="${up}${blogBase(lang)}">Blog</a>
         <a href="${home}">${u.app}</a>
@@ -325,7 +325,7 @@ ${main}
   </main>
   <footer class="bf">
     <div class="bf-row">
-      <a href="${home}"><img src="${up}media-kit/img/logo-transp-without-slogan-dark.png" alt="KEYCON" width="110" height="23"></a>
+      <a href="${home}"><img src="${up}media-kit/img/logo-transp-without-slogan.png" alt="KEYCON" width="110" height="23"></a>
       <nav aria-label="Footer">
         <a href="${home}">${u.home}</a>
         <a href="${up}${blogBase(lang)}">Blog</a>

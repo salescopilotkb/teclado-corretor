@@ -2,7 +2,7 @@
 
 // Versão dos arquivos: troque a cada publicação para o navegador não usar imagens antigas
 // (a mesma usada no ?v= de index.html)
-var ASSET_VERSION = '2026110601';
+var ASSET_VERSION = '2026122501';
 
 // ── Preencha aqui quando tiver os links ────────────────────────────────
 // Enquanto um link das lojas estiver vazio, o botão mostra "Em breve".
@@ -30,319 +30,362 @@ var CONFIG = {
 // ── Textos em português e espanhol (o inglês está no próprio HTML) ─────
 var I18N = {
   pt: {
+    "store.soon": "Em breve na",
+    "m.locker": "Locker",
+    "m.products": "Produtos",
+    "m.shortcuts": "Atalhos",
+    "m.agenda": "Agenda",
+    "m.crm": "CRM",
+    "m.more": "Mais",
     "skip": "Pular para o conteúdo",
     "nav.features": "Recursos",
-    "nav.how": "Como funciona",
+    "nav.plans": "Planos",
+    "nav.privacy": "Privacidade",
     "nav.faq": "Perguntas",
-    "nav.cta": "Quero acesso antecipado",
-    "hero.eyebrow": "Teclado inteligente para vender",
+    "nav.cta": "Quero o KEYCON",
     "hero.title": "Seu negócio na ponta dos dedos.",
-    "hero.lead": "O KEYCON é o teclado do seu celular com seus produtos, mensagens prontas e clientes dentro dele. Responda e envie tudo sem sair da conversa, no WhatsApp ou em qualquer app.",
-    "store.soon": "Em breve na",
-    "hero.note": "Para Android e iPhone. Em português, inglês e espanhol.",
-    "strip.1a": "Funciona em qualquer app",
-    "strip.1b": "de conversa, e-mail ou rede social",
-    "strip.2a": "Um toque para enviar",
-    "strip.2b": "produto, foto, áudio ou texto",
-    "strip.3a": "Substitui o teclado do celular",
-    "strip.3b": "com correção e sugestões de palavras",
-    "feat.eyebrow": "Recursos",
-    "feat.title": "Tudo o que você usa para vender, a um toque do teclado",
-    "tab.products.t": "Produtos",
-    "tab.products.d": "Seu catálogo com fotos, preço e descrição. Toque em Usar e a ficha vai para a conversa.",
-    "tab.shortcuts.t": "Atalhos",
-    "tab.shortcuts.d": "Respostas prontas em texto, áudio e link: Pix, horário, entrega, trocas.",
-    "tab.crm.t": "Clientes (CRM)",
-    "tab.crm.d": "Cada cliente numa etapa da venda, com notas, etiquetas e o botão Conversar.",
-    "tab.translate.t": "Tradução",
-    "tab.translate.d": "Escreva no seu idioma e a mensagem entra traduzida. A tradução roda no próprio celular.",
-    "more.eyebrow": "E tem mais",
-    "more.title": "Um teclado completo, pensado para o dia a dia de quem atende",
-    "card.files.t": "Arquivos",
-    "card.files.d": "Fotos, vídeos e áudios organizados em pastas, prontos para mandar.",
-    "card.agenda.t": "Agenda",
-    "card.agenda.d": "Visitas, reuniões e retornos marcados sem sair do teclado.",
-    "card.spell.t": "Correção e sugestões",
-    "card.spell.d": "Corretor ortográfico e sugestões de palavras em português, inglês e espanhol, para usar o dia todo.",
-    "card.segment.t": "Do jeito do seu ramo",
-    "card.segment.d": "Escolha seu ramo e o KEYCON ajusta os campos dos produtos e as etapas do CRM.",
-    "card.privacy.t": "Seus dados com você",
-    "card.privacy.d": "O que você digita é processado no próprio celular. Catálogo, clientes e agenda ficam guardados no aparelho.",
-    "seg.eyebrow": "Para quem vende",
-    "seg.title": "Para qualquer produto ou serviço",
-    "seg.retail": "Lojas e varejo",
-    "seg.realestate": "Imobiliárias",
-    "seg.insurance": "Seguros",
-    "seg.food": "Restaurantes",
-    "seg.beauty": "Beleza e estética",
-    "seg.vehicles": "Veículos",
-    "seg.legal": "Advocacia",
-    "seg.general": "E qualquer outro negócio",
-    "how.eyebrow": "Como funciona",
-    "how.title": "Pronto em três passos",
+    "hero.lead": "O KEYCON é o teclado do seu celular com suas fotos, produtos, respostas prontas e clientes dentro dele. Responda e envie tudo sem sair da conversa.",
+    "hero.note": "Grátis para começar. Em português, inglês e espanhol.",
+    "demo.title": "Toque, envie e continue a conversa.",
+    "d.locker": "Fotos, vídeos e PDFs em pastas. Mande um arquivo ou o link da pasta inteira.",
+    "d.products": "Seu catálogo com foto, preço e detalhes. Toque em Usar e ele vai para a conversa.",
+    "d.shortcuts": "Respostas prontas em texto, áudio e link, para não digitar tudo de novo.",
+    "d.agenda": "Visitas e tarefas do dia, marcadas sem fechar a conversa.",
+    "d.crm": "Cada cliente na etapa certa da venda, com etiquetas e anotações.",
+    "demo.ios": "No iPhone, por regra da Apple, fotos e vídeos são copiados e você cola com um toque.",
+    "c.ask": "Oi! Você consegue me mandar as fotos da casa?",
+    "c.field": "Mensagem",
+    "a.locker": "Teclado KEYCON na aba Locker",
+    "a.products": "Teclado KEYCON na aba Produtos",
+    "a.shortcuts": "Teclado KEYCON na aba Atalhos",
+    "a.agenda": "Teclado KEYCON na aba Agenda",
+    "a.crm": "Teclado KEYCON na aba CRM",
+    "a.keys": "Teclado KEYCON com o menu acima das letras",
+    "c.send": "Enviar para a conversa",
+    "demo.pause": "Pausar",
+    "c.p1": "Casa moderna com piscina",
+    "c.l1": "3 arquivos · locker.keyconapp.com",
+    "c.s1": "Oi! Que bom falar com você. O que você procura?",
+    "lk.title": "Uma pasta inteira em um link.",
+    "lk.lead": "O Locker guarda suas fotos, vídeos e documentos por cliente, imóvel ou coleção. Quem recebe o link abre tudo no navegador, sem criar conta.",
+    "lk.1t": "Vídeo grande cabe",
+    "lk.1d": "O KEYCON prepara uma versão mais leve para a conversa, no próprio celular.",
+    "lk.2t": "Você escolhe quem vê",
+    "lk.2d": "Cada pasta é privada ou aberta só para quem tem o link.",
+    "lk.3t": "Também no computador",
+    "lk.3d": "Suba tudo em locker.keyconapp.com e encontre no teclado.",
+    "lk.note": "Pastas inteiras por link fazem parte do Plus e do Pro.",
+    "tm.title": "Sua equipe com o mesmo material.",
+    "tm.lead": "A conta principal organiza os arquivos e produtos. Eles aparecem no teclado de cada pessoa da equipe, sempre na versão atual.",
+    "tm.note": "Equipes de até 5 pessoas no plano Pro.",
+    "ap.title": "Organize no app. Use no teclado.",
+    "ap.lead": "Produtos, pastas, agenda e clientes ficam em um só app e já aparecem quando você abre qualquer conversa.",
+    "s.locker": "Tela do Locker com as pastas e o espaço usado",
+    "s.agenda": "Tela da Agenda com as visitas do dia",
+    "s.home": "Tela inicial do KEYCON",
+    "s.crm": "Tela de clientes por etapa da venda",
+    "s.products": "Tela do catálogo com as casas à venda",
+    "dd.title": "Um teclado para o dia todo.",
+    "dd.1t": "Correção e sugestões",
+    "dd.1d": "Em português, inglês e espanhol, processadas no celular.",
+    "dd.2t": "Tradução no teclado",
+    "dd.2d": "Escreva no seu idioma e a mensagem entra traduzida. Seis idiomas.",
+    "dd.3t": "Seus áudios prontos",
+    "dd.3d": "Grave uma vez e mande sempre que a mesma pergunta aparecer.",
+    "dd.4t": "Do jeito do seu ramo",
+    "dd.4d": "Imóveis, lojas, seguros, restaurantes, beleza, veículos, advocacia e outros. Os campos mudam com o seu negócio.",
+    "priv.title": "O que você digita fica no seu celular.",
+    "priv.lead": "Um teclado vê tudo o que você digita. Por isso, aqui está exatamente o que sai do seu celular e o que nunca sai.",
+    "priv.stayT": "Nunca sai",
+    "priv.stay1": "Tudo o que você digita. É usado no celular para corrigir e sugerir palavras, e nunca é guardado nem enviado.",
+    "priv.stay2": "As traduções, que rodam no próprio celular.",
+    "priv.goT": "Vai para a sua conta",
+    "priv.go1": "Seu e-mail e seu perfil.",
+    "priv.go2": "Uma cópia privada dos seus produtos, atalhos, clientes e agenda, para você não perder nada se trocar de celular.",
+    "priv.go3": "Os arquivos do Locker, que são privados até você compartilhar.",
+    "priv.go4": "Fotos, vídeos e áudios de produtos e atalhos, guardados como links para poderem ir às conversas.",
+    "priv.iosT": "Por que o iPhone pede Acesso Total?",
+    "priv.iosD": "O iOS pede Acesso Total a todo teclado que usa a internet e avisa que ele poderia enviar o que você digita. O KEYCON precisa dele para ler seu catálogo do app e para copiar fotos para você colar. O que você digita continua sendo processado só no celular.",
+    "priv.sell": "Nós nunca vendemos seus dados.",
+    "priv.link": "Ler a Política de Privacidade",
+    "pl.title": "Comece grátis.",
+    "pl.lead": "A primeira assinatura do Plus começa com 7 dias grátis. Preços em dólar, cobrados por mês pela loja de apps.",
+    "pl.free": "Grátis",
+    "pl.free.d": "Para testar o teclado na próxima venda.",
+    "pl.free.1": "3 produtos e 3 arquivos",
+    "pl.free.2": "1 atalho de texto, 1 de áudio e 1 de link",
+    "pl.free.3": "Teclado com correção e tradução",
+    "pl.basic": "Basic",
+    "pl.month": "/mês",
+    "pl.basic.d": "Para quem vende sozinho todos os dias.",
+    "pl.basic.1": "100 GB no Locker",
+    "pl.basic.2": "Produtos, atalhos e arquivos sem limite",
+    "pl.basic.3": "Agenda e CRM",
+    "pl.basic.4": "Locker no computador",
+    "pl.basic.5": "Compartilhe com até 3 pessoas",
+    "pl.plus": "Plus",
+    "pl.plus.d": "Para quem trabalha com muita foto e vídeo.",
+    "pl.plus.1": "500 GB no Locker",
+    "pl.plus.2": "Tudo do Basic",
+    "pl.plus.3": "Pastas inteiras por link",
+    "pl.plus.4": "Compartilhe com quantas pessoas quiser",
+    "pl.plus.5": "Vídeos de até 256 MB",
+    "pl.pro": "Pro",
+    "pl.pro.d": "Para equipes que vendem com o mesmo material.",
+    "pl.pro.1": "1 TB no Locker",
+    "pl.pro.2": "Tudo do Plus",
+    "pl.pro.3": "1 equipe com até 5 pessoas",
+    "pl.pro.4": "Vídeos de até 1 GB",
+    "pl.pro.5": "Suporte prioritário",
+    "how.title": "Pronto em três passos.",
     "how.1t": "Cadastre no app",
-    "how.1d": "Crie sua conta, escolha seu ramo e cadastre produtos, fotos, atalhos e clientes.",
+    "how.1d": "Crie sua conta, escolha seu ramo e coloque produtos, fotos e respostas.",
     "how.2t": "Ative o teclado",
-    "how.2d": "O próprio app mostra o caminho para ligar o KEYCON nos ajustes do celular.",
+    "how.2d": "O app leva você ao lugar certo nos ajustes do celular.",
     "how.3t": "Venda na conversa",
-    "how.3d": "Abra qualquer conversa, toque no menu do teclado e envie o que o cliente pediu.",
-    "faq.eyebrow": "Perguntas frequentes",
+    "how.3d": "Abra qualquer conversa, toque no menu e envie o que o cliente pediu.",
     "faq.title": "Dúvidas comuns",
     "faq.1q": "Funciona no WhatsApp?",
     "faq.1a": "Sim. O KEYCON é um teclado, então funciona em qualquer app em que você digita: WhatsApp, Instagram, Messenger, e-mail e outros.",
     "faq.2q": "Funciona no Android e no iPhone?",
-    "faq.2a": "Sim. No iPhone, por regra da Apple, fotos e vídeos são copiados pelo teclado e você cola na conversa com um toque.",
+    "faq.2a": "Já está na Google Play e chega em breve à App Store. No iPhone, por regra da Apple, fotos e vídeos são copiados pelo teclado e você cola na conversa com um toque.",
     "faq.3q": "Preciso trocar o teclado do meu celular?",
-    "faq.3a": "O KEYCON pode ser o seu teclado do dia a dia, com correção e sugestões. Se quiser, volte para o teclado do sistema a qualquer momento pelo botão do globo no menu.",
+    "faq.3a": "O KEYCON pode ser o seu teclado do dia a dia, com correção e sugestões. Você volta para o teclado do sistema quando quiser.",
     "faq.4q": "O KEYCON lê o que eu digito?",
     "faq.4a": "Não. O que você digita é processado só no celular, para corrigir e sugerir palavras, e nunca é enviado aos nossos servidores.",
-    "faq.5q": "Em quais idiomas funciona?",
-    "faq.5a": "O app e o teclado estão em português, inglês e espanhol. O tradutor do teclado também traduz para francês, italiano e alemão.",
+    "faq.5q": "E se eu trocar de celular?",
+    "faq.5a": "Entre com a mesma conta e seus produtos, atalhos, clientes e agenda voltam. O KEYCON guarda uma cópia privada ligada à sua conta.",
+    "faq.6q": "Posso mandar vídeos grandes?",
+    "faq.6a": "Sim. Quando o vídeo é grande demais para a conversa, o KEYCON prepara uma versão mais leve no próprio celular. Você também pode mandar o link e manter a qualidade original.",
+    "faq.7q": "Em quais idiomas funciona?",
+    "faq.7a": "O app e o teclado estão em português, inglês e espanhol. O tradutor também traduz para francês, italiano e alemão.",
+    "faq.8q": "Como cancelo um plano?",
+    "faq.8a": "Nas assinaturas da Google Play ou da App Store, quando você quiser.",
     "cta.title": "Seu catálogo inteiro cabe no teclado.",
     "cta.lead": "O KEYCON chega em breve à Google Play e à App Store.",
     "cta.button": "Fale com a gente",
+    "wl.title": "Você usa iPhone?",
+    "wl.sub": "Avisamos assim que o KEYCON chegar à App Store.",
+    "wl.nameLabel": "Nome",
+    "wl.namePlaceholder": "Seu nome",
+    "wl.emailLabel": "E-mail",
+    "wl.placeholder": "voce@seunegocio.com.br",
+    "wl.whatsappLabel": "WhatsApp (opcional)",
+    "wl.whatsappPlaceholder": "+55 11 98765-4321",
+    "wl.submit": "Avise-me",
+    "wl.doneTitle": "Você está na lista.",
+    "wl.reset": "Usar outro e-mail",
+    "wl.consent": "Aceito receber novidades e ofertas do KEYCON por e-mail e WhatsApp. Posso cancelar quando quiser.",
     "foot.privacy": "Política de Privacidade",
     "foot.terms": "Termos de Uso",
-    "foot.note": "WhatsApp, Instagram e Messenger são marcas da Meta. O KEYCON não é afiliado à Meta.",
+    "foot.blog": "Blog",
     "foot.choices": "Suas escolhas de privacidade",
+    "foot.note": "WhatsApp, Instagram e Messenger são marcas da Meta. O KEYCON não é afiliado à Meta.",
     "ck.title": "Cookies no nosso site",
     "ck.text": "Com a sua permissão, usamos ferramentas da Meta e do Google para medir as visitas e os nossos anúncios. Elas só funcionam se você aceitar.",
     "ck.more": "Política de Privacidade",
-    "ck.accept": "Aceitar",
     "ck.decline": "Recusar",
-    "hero.alt": "Teclado KEYCON aberto numa conversa, com o menu de Arquivos, Produtos, Atalhos, Agenda e CRM acima das letras",
-    "panel.products": "Aba Produtos do teclado com uma pasta de vestidos, preços e o botão Usar",
-    "panel.shortcuts": "Aba Atalhos do teclado com respostas prontas de Pix, horário e entrega",
-    "panel.crm": "CRM do teclado com clientes separados por etapa da venda",
-    "panel.translate": "Tradutor do teclado: texto em português entra em inglês no campo da mensagem",
+    "ck.accept": "Aceitar",
+    "meta.title": "KEYCON: teclado de vendas para iPhone e Android",
     "store.get": "Disponível no",
     "store.download": "Baixar na",
-    "cta.leadLive": "Baixe o KEYCON e comece a vender pelo teclado.",
-    "meta.title": "KEYCON: teclado de vendas para iPhone e Android",
-    "foot.blog": "Blog",
     "nav.ctaLive": "Quero o KEYCON",
-    "wl.platform": "Seu celular",
-    "wl.nameLabel": "Nome",
-    "wl.namePlaceholder": "Seu nome",
-    "wl.errName": "Digite o seu nome.",
-    "wl.emailLabel": "E-mail",
-    "wl.placeholder": "voce@seunegocio.com.br",
-    "wl.submit": "Avise-me",
+    "cta.leadLive": "Já está na Google Play. Baixe, monte seu catálogo e faça a próxima venda pelo teclado.",
     "wl.sending": "Enviando…",
-    "wl.note": "Novidades do KEYCON por e-mail e WhatsApp. Sem spam.",
-    "wl.whatsappLabel": "WhatsApp (opcional)",
-    "wl.whatsappPlaceholder": "WhatsApp (opcional): +55 11 98765-4321",
-    "wl.consent": "Aceito receber novidades e ofertas do KEYCON por e-mail e WhatsApp. Posso cancelar quando quiser.",
+    "wl.doneText": "Vamos avisar em {email} quando o KEYCON chegar ao {platform}.",
+    "wl.errName": "Digite o seu nome.",
+    "wl.errEmail": "Digite um e-mail como nome@seunegocio.com.br.",
+    "wl.errNetwork": "Não deu para salvar seu e-mail. Confira a internet e tente de novo.",
     "wl.errConsent": "Para entrar na lista, marque que aceita receber as novidades.",
     "wl.errWhatsapp": "Digite o WhatsApp com o código do país, como +55 11 98765-4321, ou deixe em branco.",
-    "wl.doneTitle": "Você está na lista.",
-    "wl.doneText": "Vamos avisar em {email} quando o KEYCON chegar ao {platform}.",
-    "wl.reset": "Usar outro e-mail",
-    "wl.errEmail": "Digite um e-mail como nome@seunegocio.com.br.",
-    "wl.errPlatform": "Escolha iPhone ou Android.",
-    "wl.errNetwork": "Não deu para salvar seu e-mail. Confira a internet e tente de novo.",
-    "story.1t": "O cliente pergunta",
-    "story.1d": "no WhatsApp ou em qualquer app",
-    "story.2t": "Toque em Produtos",
-    "story.2d": "seu catálogo abre no teclado",
-    "story.3t": "Toque em Usar e envie",
-    "story.3d": "a foto vai com preço e detalhes",
-    "story.alt1": "Uma cliente pede uma casa de 4 quartos com quintal na conversa, com o teclado KEYCON aberto",
-    "story.alt2": "O teclado lista as casas à venda com foto, preço e o botão Usar",
-    "story.alt3": "A foto da casa chega na conversa com o preço, o bairro, os quartos e os banheiros embaixo",
-    "story.pause": "Pausar a demonstração",
-    "story.play": "Reproduzir a demonstração",
-    "nav.privacy": "Privacidade",
-    "priv.title": "O que você digita fica no seu celular",
-    "priv.lead": "Um teclado vê tudo o que você digita. Aqui está exatamente o que sai do seu celular e o que nunca sai.",
-    "priv.stayT": "Fica no seu celular",
-    "priv.stay1": "Tudo o que você digita. É processado no celular para corrigir palavras e sugerir as próximas, e nunca é guardado nem enviado.",
-    "priv.stay2": "Seus produtos, atalhos, clientes, agenda e pastas de arquivos.",
-    "priv.stay3": "As traduções, que rodam no próprio celular.",
-    "priv.goT": "Vai para os nossos servidores",
-    "priv.go1": "Sua conta e seu perfil: e-mail, nome, nome do negócio, WhatsApp e ramo.",
-    "priv.go2": "Fotos, vídeos e áudios que você envia, guardados como links públicos para poderem ir nas conversas.",
-    "priv.iosT": "No iPhone, por que o Acesso Total?",
-    "priv.iosD": "O iOS pede Acesso Total a todo teclado que usa a internet e avisa que ele poderia enviar o que você digita. O KEYCON precisa dele para ler seu catálogo do app e para copiar fotos para você colar. O que você digita continua sendo processado só no celular.",
-    "priv.sell": "Nós nunca vendemos seus dados.",
-    "priv.link": "Ler a Política de Privacidade",
-    "faq.6q": "Quanto custa?",
-    "faq.6a": "O KEYCON será uma assinatura mensal. Os preços serão anunciados no lançamento.",
-    "intro.t1": "Teclado inteligente.",
-    "intro.t2": "Vendas organizadas.",
-    "intro.next": "Veja como funciona",
+    "demo.play": "Continuar",
   },
   es: {
+    "store.soon": "Muy pronto en",
+    "m.locker": "Locker",
+    "m.products": "Productos",
+    "m.shortcuts": "Accesos",
+    "m.agenda": "Agenda",
+    "m.crm": "CRM",
+    "m.more": "Más",
     "skip": "Ir al contenido",
     "nav.features": "Funciones",
-    "nav.how": "Cómo funciona",
+    "nav.plans": "Planes",
+    "nav.privacy": "Privacidad",
     "nav.faq": "Preguntas",
-    "nav.cta": "Quiero acceso anticipado",
-    "hero.eyebrow": "Teclado inteligente para vender",
+    "nav.cta": "Quiero KEYCON",
     "hero.title": "Tu negocio en la punta de los dedos.",
-    "hero.lead": "KEYCON es el teclado de tu celular con tus productos, mensajes listos y clientes dentro. Responde y envía todo sin salir de la conversación, en WhatsApp o en cualquier app.",
-    "hero.note": "Para Android y iPhone. En español, portugués e inglés.",
-    "hero.alt": "Teclado KEYCON abierto en una conversación, con el menú de Archivos, Productos, Atajos, Agenda y CRM sobre las letras",
-    "store.soon": "Muy pronto en",
-    "store.get": "Disponible en",
-    "store.download": "Descárgalo en",
-    "strip.1a": "Funciona en cualquier app",
-    "strip.1b": "de chat, correo o redes sociales",
-    "strip.2a": "Un toque para enviar",
-    "strip.2b": "producto, foto, audio o texto",
-    "strip.3a": "Reemplaza el teclado del celular",
-    "strip.3b": "con corrector y sugerencias de palabras",
-    "feat.eyebrow": "Funciones",
-    "feat.title": "Todo lo que usas para vender, a un toque del teclado",
-    "tab.products.t": "Productos",
-    "tab.products.d": "Tu catálogo con fotos, precio y descripción. Toca Usar y la ficha va a la conversación.",
-    "tab.shortcuts.t": "Atajos",
-    "tab.shortcuts.d": "Respuestas listas en texto, audio y enlace: pago, horario, entrega, cambios.",
-    "tab.crm.t": "Clientes (CRM)",
-    "tab.crm.d": "Cada cliente en una etapa de la venta, con notas, etiquetas y el botón Conversar.",
-    "tab.translate.t": "Traducción",
-    "tab.translate.d": "Escribe en tu idioma y el mensaje entra traducido. La traducción funciona en el propio celular.",
-    "panel.products": "Pestaña Productos del teclado con una carpeta de vestidos, precios y el botón Usar",
-    "panel.shortcuts": "Pestaña Atajos del teclado con respuestas listas",
-    "panel.crm": "CRM del teclado con clientes separados por etapa de la venta",
-    "panel.translate": "Traductor del teclado: el texto escrito en español entra en inglés en el mensaje",
-    "more.eyebrow": "Y hay más",
-    "more.title": "Un teclado completo, pensado para el día a día de quien atiende clientes",
-    "card.files.t": "Archivos",
-    "card.files.d": "Fotos, videos y audios organizados en carpetas, listos para enviar.",
-    "card.agenda.t": "Agenda",
-    "card.agenda.d": "Visitas, reuniones y seguimientos agendados sin salir del teclado.",
-    "card.spell.t": "Corrector y sugerencias",
-    "card.spell.d": "Corrector ortográfico y sugerencias de palabras en español, portugués e inglés, para usar todo el día.",
-    "card.segment.t": "A la medida de tu rubro",
-    "card.segment.d": "Elige tu rubro y KEYCON ajusta los campos de los productos y las etapas del CRM.",
-    "card.privacy.t": "Tus datos contigo",
-    "card.privacy.d": "Lo que escribes se procesa en el propio celular. Catálogo, clientes y agenda se guardan en el dispositivo.",
-    "seg.eyebrow": "Para quien vende",
-    "seg.title": "Para cualquier producto o servicio",
-    "seg.retail": "Tiendas y comercio",
-    "seg.realestate": "Inmobiliarias",
-    "seg.insurance": "Seguros",
-    "seg.food": "Restaurantes",
-    "seg.beauty": "Belleza y estética",
-    "seg.vehicles": "Vehículos",
-    "seg.legal": "Abogados",
-    "seg.general": "Y cualquier otro negocio",
-    "how.eyebrow": "Cómo funciona",
-    "how.title": "Listo en tres pasos",
-    "how.1t": "Configura en la app",
-    "how.1d": "Crea tu cuenta, elige tu rubro y agrega productos, fotos, atajos y clientes.",
+    "hero.lead": "KEYCON es el teclado de tu celular con tus fotos, productos, respuestas listas y clientes dentro. Responde y envía todo sin salir de la conversación.",
+    "hero.note": "Gratis para empezar. En español, inglés y portugués.",
+    "demo.title": "Toca, envía y sigue la conversación.",
+    "d.locker": "Fotos, videos y PDF en carpetas. Envía un archivo o el enlace de la carpeta completa.",
+    "d.products": "Tu catálogo con foto, precio y detalles. Toca Usar y va a la conversación.",
+    "d.shortcuts": "Respuestas listas en texto, audio y enlace, para no escribir todo otra vez.",
+    "d.agenda": "Visitas y tareas del día, agendadas sin cerrar la conversación.",
+    "d.crm": "Cada cliente en la etapa correcta de la venta, con etiquetas y notas.",
+    "demo.ios": "En iPhone, por regla de Apple, las fotos y los videos se copian y los pegas con un toque.",
+    "c.ask": "¡Hola! ¿Me puedes enviar las fotos de la casa?",
+    "c.field": "Mensaje",
+    "a.locker": "Teclado KEYCON en la pestaña Locker",
+    "a.products": "Teclado KEYCON en la pestaña Productos",
+    "a.shortcuts": "Teclado KEYCON en la pestaña Accesos",
+    "a.agenda": "Teclado KEYCON en la pestaña Agenda",
+    "a.crm": "Teclado KEYCON en la pestaña CRM",
+    "a.keys": "Teclado KEYCON con el menú encima de las letras",
+    "c.send": "Enviar a la conversación",
+    "demo.pause": "Pausar",
+    "c.p1": "Casa moderna con piscina",
+    "c.l1": "3 archivos · locker.keyconapp.com",
+    "c.s1": "¡Hola! Qué gusto saludarte. ¿Qué buscas?",
+    "lk.title": "Una carpeta completa en un enlace.",
+    "lk.lead": "El Locker guarda tus fotos, videos y documentos por cliente, propiedad o colección. Quien recibe el enlace abre todo en el navegador, sin crear una cuenta.",
+    "lk.1t": "Los videos grandes caben",
+    "lk.1d": "KEYCON prepara una versión más ligera para la conversación, en tu celular.",
+    "lk.2t": "Tú eliges quién lo ve",
+    "lk.2d": "Cada carpeta es privada o abierta solo para quien tiene el enlace.",
+    "lk.3t": "También en la computadora",
+    "lk.3d": "Sube todo en locker.keyconapp.com y encuéntralo en el teclado.",
+    "lk.note": "Las carpetas completas por enlace son parte de Plus y Pro.",
+    "tm.title": "Todo tu equipo con el mismo material.",
+    "tm.lead": "La cuenta principal organiza los archivos y productos. Aparecen en el teclado de cada persona del equipo, siempre en la versión actual.",
+    "tm.note": "Equipos de hasta 5 personas en el plan Pro.",
+    "ap.title": "Organiza en la app. Usa en el teclado.",
+    "ap.lead": "Productos, carpetas, agenda y clientes viven en una sola app y aparecen cuando abres cualquier conversación.",
+    "s.locker": "Pantalla del Locker con las carpetas y el espacio usado",
+    "s.agenda": "Pantalla de la Agenda con las visitas del día",
+    "s.home": "Pantalla de inicio de KEYCON",
+    "s.crm": "Pantalla de clientes por etapa de la venta",
+    "s.products": "Pantalla del catálogo con las casas en venta",
+    "dd.title": "Un teclado para todo el día.",
+    "dd.1t": "Corrección y sugerencias",
+    "dd.1d": "En español, inglés y portugués, procesadas en tu celular.",
+    "dd.2t": "Traducción en el teclado",
+    "dd.2d": "Escribe en tu idioma y el mensaje entra traducido. Seis idiomas.",
+    "dd.3t": "Tus audios listos",
+    "dd.3d": "Graba una vez y envíalo cada vez que llegue la misma pregunta.",
+    "dd.4t": "A la medida de tu rubro",
+    "dd.4d": "Inmuebles, tiendas, seguros, restaurantes, belleza, vehículos, abogacía y más. Los campos cambian con tu negocio.",
+    "priv.title": "Lo que escribes se queda en tu celular.",
+    "priv.lead": "Un teclado ve todo lo que escribes. Por eso, aquí está exactamente qué sale de tu celular y qué nunca sale.",
+    "priv.stayT": "Nunca sale",
+    "priv.stay1": "Todo lo que escribes. Se usa en el celular para corregir y sugerir palabras, y nunca se guarda ni se envía.",
+    "priv.stay2": "Las traducciones, que se hacen en el propio celular.",
+    "priv.goT": "Va a tu cuenta",
+    "priv.go1": "Tu correo y tu perfil.",
+    "priv.go2": "Una copia privada de tus productos, accesos rápidos, clientes y agenda, para que no pierdas nada si cambias de celular.",
+    "priv.go3": "Los archivos del Locker, que son privados hasta que los compartes.",
+    "priv.go4": "Fotos, videos y audios de productos y accesos rápidos, guardados como enlaces para poder ir a las conversaciones.",
+    "priv.iosT": "¿Por qué el iPhone pide Acceso Total?",
+    "priv.iosD": "iOS pide Acceso Total a todo teclado que usa internet y avisa que podría enviar lo que escribes. KEYCON lo necesita para leer tu catálogo de la app y para copiar fotos que tú pegas. Lo que escribes se sigue procesando solo en tu celular.",
+    "priv.sell": "Nunca vendemos tus datos.",
+    "priv.link": "Leer la Política de Privacidad",
+    "pl.title": "Empieza gratis.",
+    "pl.lead": "La primera suscripción a Plus empieza con 7 días gratis. Precios en dólares, cobrados cada mes por la tienda de apps.",
+    "pl.free": "Gratis",
+    "pl.free.d": "Para probar el teclado en tu próxima venta.",
+    "pl.free.1": "3 productos y 3 archivos",
+    "pl.free.2": "1 acceso rápido de texto, 1 de audio y 1 de enlace",
+    "pl.free.3": "Teclado con corrección y traducción",
+    "pl.basic": "Basic",
+    "pl.month": "/mes",
+    "pl.basic.d": "Para quien vende por su cuenta todos los días.",
+    "pl.basic.1": "100 GB en el Locker",
+    "pl.basic.2": "Productos, accesos rápidos y archivos sin límite",
+    "pl.basic.3": "Agenda y CRM",
+    "pl.basic.4": "Locker en la computadora",
+    "pl.basic.5": "Comparte con hasta 3 personas",
+    "pl.plus": "Plus",
+    "pl.plus.d": "Para quien trabaja con muchas fotos y videos.",
+    "pl.plus.1": "500 GB en el Locker",
+    "pl.plus.2": "Todo lo de Basic",
+    "pl.plus.3": "Carpetas completas por enlace",
+    "pl.plus.4": "Comparte con todas las personas que quieras",
+    "pl.plus.5": "Videos de hasta 256 MB",
+    "pl.pro": "Pro",
+    "pl.pro.d": "Para equipos que venden con el mismo material.",
+    "pl.pro.1": "1 TB en el Locker",
+    "pl.pro.2": "Todo lo de Plus",
+    "pl.pro.3": "1 equipo de hasta 5 personas",
+    "pl.pro.4": "Videos de hasta 1 GB",
+    "pl.pro.5": "Soporte prioritario",
+    "how.title": "Listo en tres pasos.",
+    "how.1t": "Regístrate en la app",
+    "how.1d": "Crea tu cuenta, elige tu rubro y agrega productos, fotos y respuestas.",
     "how.2t": "Activa el teclado",
-    "how.2d": "La propia app te muestra cómo activar KEYCON en los ajustes del celular.",
+    "how.2d": "La app te lleva al lugar correcto en los ajustes del celular.",
     "how.3t": "Vende en la conversación",
-    "how.3d": "Abre cualquier conversación, toca el menú del teclado y envía lo que el cliente pidió.",
-    "faq.eyebrow": "Preguntas frecuentes",
-    "faq.title": "Dudas comunes",
+    "how.3d": "Abre cualquier conversación, toca el menú y envía lo que el cliente pidió.",
+    "faq.title": "Preguntas comunes",
     "faq.1q": "¿Funciona en WhatsApp?",
     "faq.1a": "Sí. KEYCON es un teclado, así que funciona en cualquier app donde escribes: WhatsApp, Instagram, Messenger, correo y otras.",
-    "faq.2q": "¿Funciona en Android y en iPhone?",
-    "faq.2a": "Sí. En iPhone, por reglas de Apple, las fotos y los videos se copian desde el teclado y los pegas en la conversación con un toque.",
+    "faq.2q": "¿Funciona en Android y iPhone?",
+    "faq.2a": "Ya está en Google Play y llega muy pronto a la App Store. En iPhone, por regla de Apple, las fotos y los videos se copian desde el teclado y los pegas en la conversación con un toque.",
     "faq.3q": "¿Tengo que cambiar el teclado de mi celular?",
-    "faq.3a": "KEYCON puede ser tu teclado de todos los días, con corrector y sugerencias. Puedes volver al teclado del sistema cuando quieras con el botón del globo en el menú.",
+    "faq.3a": "KEYCON puede ser tu teclado de todos los días, con corrección y sugerencias. Vuelves al teclado del sistema cuando quieras.",
     "faq.4q": "¿KEYCON lee lo que escribo?",
-    "faq.4a": "No. Lo que escribes se procesa solo en el celular, para corregir y sugerir palabras, y nunca se envía a nuestros servidores.",
-    "faq.5q": "¿En qué idiomas funciona?",
-    "faq.5a": "La app y el teclado están en español, portugués e inglés. El traductor del teclado también traduce al francés, italiano y alemán.",
+    "faq.4a": "No. Lo que escribes se procesa solo en tu celular, para corregir y sugerir palabras, y nunca se envía a nuestros servidores.",
+    "faq.5q": "¿Y si cambio de celular?",
+    "faq.5a": "Entra con la misma cuenta y tus productos, accesos rápidos, clientes y agenda vuelven. KEYCON guarda una copia privada vinculada a tu cuenta.",
+    "faq.6q": "¿Puedo enviar videos grandes?",
+    "faq.6a": "Sí. Cuando un video es demasiado grande para la conversación, KEYCON prepara una versión más ligera en tu celular. También puedes enviar el enlace y conservar la calidad original.",
+    "faq.7q": "¿En qué idiomas funciona?",
+    "faq.7a": "La app y el teclado están en español, inglés y portugués. El traductor también cubre francés, italiano y alemán.",
+    "faq.8q": "¿Cómo cancelo un plan?",
+    "faq.8a": "En las suscripciones de Google Play o de la App Store, cuando quieras.",
     "cta.title": "Todo tu catálogo cabe en el teclado.",
-    "cta.lead": "KEYCON llega muy pronto a Google Play y App Store.",
-    "cta.leadLive": "Descarga KEYCON y empieza a vender desde el teclado.",
-    "cta.button": "Habla con nosotros",
+    "cta.lead": "KEYCON llega muy pronto a Google Play y a la App Store.",
+    "cta.button": "Contáctanos",
+    "wl.title": "¿Usas iPhone?",
+    "wl.sub": "Te avisamos en cuanto KEYCON llegue a la App Store.",
+    "wl.nameLabel": "Nombre",
+    "wl.namePlaceholder": "Tu nombre",
+    "wl.emailLabel": "Correo",
+    "wl.placeholder": "tu@tunegocio.com",
+    "wl.whatsappLabel": "WhatsApp (opcional)",
+    "wl.whatsappPlaceholder": "+1 305 555 0123",
+    "wl.submit": "Avísame",
+    "wl.doneTitle": "Ya estás en la lista.",
+    "wl.reset": "Usar otro correo",
+    "wl.consent": "Acepto recibir novedades y ofertas de KEYCON por correo y WhatsApp. Puedo darme de baja cuando quiera.",
     "foot.privacy": "Política de Privacidad",
     "foot.terms": "Términos de Uso",
-    "foot.note": "WhatsApp, Instagram y Messenger son marcas de Meta. KEYCON no está afiliado a Meta.",
+    "foot.blog": "Blog",
     "foot.choices": "Tus opciones de privacidad",
+    "foot.note": "WhatsApp, Instagram y Messenger son marcas de Meta. KEYCON no está afiliado a Meta.",
     "ck.title": "Cookies en nuestro sitio",
     "ck.text": "Con tu permiso, usamos herramientas de Meta y Google para medir las visitas y nuestros anuncios. Solo funcionan si aceptas.",
     "ck.more": "Política de Privacidad",
-    "ck.accept": "Aceptar",
     "ck.decline": "Rechazar",
+    "ck.accept": "Aceptar",
     "meta.title": "KEYCON: teclado de ventas para iPhone y Android",
-    "foot.blog": "Blog",
+    "store.get": "Disponible en",
+    "store.download": "Descárgalo en",
     "nav.ctaLive": "Quiero KEYCON",
-    "wl.platform": "Tu celular",
-    "wl.nameLabel": "Nombre",
-    "wl.namePlaceholder": "Tu nombre",
-    "wl.errName": "Escribe tu nombre.",
-    "wl.emailLabel": "Correo",
-    "wl.placeholder": "tu@tunegocio.com",
-    "wl.submit": "Avísame",
+    "cta.leadLive": "Ya está en Google Play. Descárgalo, arma tu catálogo y haz tu próxima venta desde el teclado.",
     "wl.sending": "Enviando…",
-    "wl.note": "Novedades de KEYCON por correo y WhatsApp. Sin spam.",
-    "wl.whatsappLabel": "WhatsApp (opcional)",
-    "wl.whatsappPlaceholder": "WhatsApp (opcional): +1 305 555 0123",
-    "wl.consent": "Acepto recibir novedades y ofertas de KEYCON por correo y WhatsApp. Puedo darme de baja cuando quiera.",
+    "wl.doneText": "Te avisaremos en {email} cuando KEYCON llegue a {platform}.",
+    "wl.errName": "Escribe tu nombre.",
+    "wl.errEmail": "Escribe un correo como nombre@tunegocio.com.",
+    "wl.errNetwork": "No pudimos guardar tu correo. Revisa tu conexión e inténtalo de nuevo.",
     "wl.errConsent": "Para entrar en la lista, marca que aceptas recibir las novedades.",
     "wl.errWhatsapp": "Escribe el WhatsApp con el código del país, como +1 305 555 0123, o déjalo en blanco.",
-    "wl.doneTitle": "Ya estás en la lista.",
-    "wl.doneText": "Te avisaremos en {email} cuando KEYCON llegue a {platform}.",
-    "wl.reset": "Usar otro correo",
-    "wl.errEmail": "Escribe un correo como nombre@tunegocio.com.",
-    "wl.errPlatform": "Elige iPhone o Android.",
-    "wl.errNetwork": "No pudimos guardar tu correo. Revisa tu conexión e inténtalo de nuevo.",
-    "story.1t": "El cliente pregunta",
-    "story.1d": "en WhatsApp o en cualquier app",
-    "story.2t": "Toca Productos",
-    "story.2d": "tu catálogo se abre en el teclado",
-    "story.3t": "Toca Usar y envía",
-    "story.3d": "la foto va con precio y detalles",
-    "story.alt1": "Una clienta pide una casa de 4 habitaciones con jardín en la conversación, con el teclado KEYCON abierto",
-    "story.alt2": "El teclado muestra las casas en venta con foto, precio y el botón Usar",
-    "story.alt3": "La foto de la casa llega a la conversación con el precio, el barrio, las habitaciones y los baños debajo",
-    "story.pause": "Pausar la demostración",
-    "story.play": "Reproducir la demostración",
-    "nav.privacy": "Privacidad",
-    "priv.title": "Lo que escribes se queda en tu celular",
-    "priv.lead": "Un teclado ve todo lo que escribes. Esto es exactamente lo que sale de tu celular y lo que nunca sale.",
-    "priv.stayT": "Se queda en tu celular",
-    "priv.stay1": "Todo lo que escribes. Se procesa en el celular para corregir palabras y sugerir las siguientes, y nunca se guarda ni se envía.",
-    "priv.stay2": "Tus productos, atajos, clientes, agenda y carpetas de archivos.",
-    "priv.stay3": "Las traducciones, que funcionan en el propio celular.",
-    "priv.goT": "Va a nuestros servidores",
-    "priv.go1": "Tu cuenta y tu perfil: correo, nombre, nombre del negocio, WhatsApp y rubro.",
-    "priv.go2": "Las fotos, videos y audios que subes, guardados como enlaces públicos para poder enviarlos en las conversaciones.",
-    "priv.iosT": "En iPhone, ¿por qué el Acceso Total?",
-    "priv.iosD": "iOS pide Acceso Total a todo teclado que usa internet y avisa que podría enviar lo que escribes. KEYCON lo necesita para leer tu catálogo desde la app y para copiar fotos que luego pegas. Lo que escribes se sigue procesando solo en el celular.",
-    "priv.sell": "Nunca vendemos tus datos.",
-    "priv.link": "Leer la Política de Privacidad",
-    "faq.6q": "¿Cuánto cuesta?",
-    "faq.6a": "KEYCON será una suscripción mensual. Los precios se anunciarán en el lanzamiento.",
-    "intro.t1": "Teclado inteligente.",
-    "intro.t2": "Ventas organizadas.",
-    "intro.next": "Mira cómo funciona",
+    "demo.play": "Continuar",
   },
 };
 // Textos em inglês que só aparecem quando os links forem preenchidos
 var EN_EXTRA = {
-  'store.get': 'Get it on', 'store.download': 'Download on the', 'cta.leadLive': 'Download KEYCON and start selling from the keyboard.',
+  'store.get': 'Get it on', 'store.download': 'Download on the', 'cta.leadLive': 'Now on Google Play. Download it, add your catalog and make your next sale from the keyboard.',
   'nav.ctaLive': 'Get KEYCON', 'wl.sending': 'Sending…',
-  'story.play': 'Play the demo',
+  'demo.play': 'Play',
   'wl.doneText': 'We’ll email {email} when KEYCON is ready for {platform}.',
   'wl.errName': 'Enter your name.',
   'wl.errEmail': 'Enter an email like name@yourbusiness.com.',
-  'wl.errPlatform': 'Choose iPhone or Android.',
   'wl.errNetwork': 'We couldn’t save your email. Check your connection and try again.',
   'wl.errConsent': 'To join the list, check that you agree to receive the news.',
   'wl.errWhatsapp': 'Enter your WhatsApp with the country code, like +1 305 555 0123, or leave it blank.',
 };
 
 (function () {
-  // Chamada final: cópia da inscrição do topo (formulário e confirmação), com ids próprios
-  var slot = document.querySelector('[data-waitlist-slot]');
-  if (slot) {
-    ['[data-waitlist]', '[data-waitlist-done]'].forEach(function (sel) {
-      var copy = document.querySelector('#baixar ' + sel).cloneNode(true);
-      copy.querySelectorAll('[id]').forEach(function (el) { el.id += '-fim'; });
-      copy.querySelectorAll('label[for]').forEach(function (el) { el.htmlFor += '-fim'; });
-      copy.querySelectorAll('input[name="platform"]').forEach(function (el) { el.name = 'platform-fim'; });
-      slot.appendChild(copy);
-    });
-  }
-
   var LANGS = ['en', 'pt', 'es'];
   var HTML_LANG = { en: 'en', pt: 'pt-BR', es: 'es' };
   // Cada idioma tem a sua página (/, /pt/, /es/), gerada por scripts/build_landing_site.mjs
@@ -407,7 +450,7 @@ var EN_EXTRA = {
   }
 
   // ── Lista de espera ───────────────────────────────────────────────────
-  // Aparece enquanto o app não está nas duas lojas. Sem a lista configurada
+  // Aparece enquanto o app não está nas duas lojas, para a loja que falta. Sem a lista configurada
   // (ou sem JavaScript), ficam só os selos das lojas.
   var anyLive = !!(stores.play || stores.appstore);
   var bothLive = !!(stores.play && stores.appstore);
@@ -416,22 +459,17 @@ var EN_EXTRA = {
   var forms = document.querySelectorAll('[data-waitlist]');
   var dones = document.querySelectorAll('[data-waitlist-done]');
   var SAVED_KEY = 'keycon.waitlist';
-  var renderHooks = [];
   var PLATFORM_NAME = { iphone: 'iPhone', android: 'Android' };
   var EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
   // WhatsApp (opcional): com o código do país; só dígitos, espaços, parênteses, ponto e traço
   var PHONE_RE = /^\+?[0-9 ().-]{8,20}$/;
+  var MISSING = stores.appstore ? 'android' : 'iphone';
   var joined = null;
   try { joined = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null'); } catch (e) {}
   if (!joined || !joined.email || !PLATFORM_NAME[joined.platform]) joined = null;
 
   var ctas = document.querySelectorAll('[data-cta]');
   if (anyLive) ctas.forEach(function (c) { c.dataset.i18n = 'nav.ctaLive'; });
-
-  // Celular da pessoa já marcado quando dá para saber pelo navegador
-  var ua = navigator.userAgent;
-  var guess = /iPhone|iPad|iPod/.test(ua) ? 'iphone' : /Android/.test(ua) ? 'android' : '';
-  if (guess) forms.forEach(function (f) { f.querySelector('input[value="' + guess + '"]').checked = true; });
 
   function showError(form, key, field) {
     var box = form.querySelector('.wl-error');
@@ -450,7 +488,6 @@ var EN_EXTRA = {
       if (box.dataset.key) box.textContent = tr(box.dataset.key);
       f.querySelector('button[type="submit"] span').textContent = tr(f.dataset.sending ? 'wl.sending' : 'wl.submit');
     });
-    renderHooks.forEach(function (fn) { fn(); });
     dones.forEach(function (d) {
       d.hidden = !waitlistOn || !joined;
       if (joined) d.querySelector('[data-wl-done-text]').textContent = tr('wl.doneText').replace('{email}', joined.email).replace('{platform}', PLATFORM_NAME[joined.platform]);
@@ -470,7 +507,7 @@ var EN_EXTRA = {
     try { localStorage.setItem(SAVED_KEY, JSON.stringify(entry)); } catch (e) {}
     renderWaitlist();
     // Leva o foco para a confirmação do mesmo bloco (leitor de tela e teclado)
-    form.parentNode.querySelector('[data-waitlist-done]').focus();
+    form.parentNode.querySelector('[data-waitlist-done]').focus({ preventScroll: true });
   }
 
   forms.forEach(function (form) {
@@ -483,25 +520,20 @@ var EN_EXTRA = {
     var consent = form.querySelector('.consent');
     phone.addEventListener('input', function () { if (errorKey() === 'wl.errWhatsapp') showError(form, ''); });
     consent.addEventListener('change', function () { if (errorKey() === 'wl.errConsent') showError(form, ''); });
-    form.querySelectorAll('.platform input').forEach(function (r) {
-      r.addEventListener('change', function () { if (errorKey() === 'wl.errPlatform') showError(form, ''); });
-    });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (form.dataset.sending) return;
       // Nome: espaços repetidos viram um só; de 2 a 80 caracteres
       var fullName = name.value.replace(/\s+/g, ' ').trim();
       var value = email.value.trim();
-      var picked = form.querySelector('.platform input:checked');
       if (fullName.length < 2 || fullName.length > 80) return showError(form, 'wl.errName', name);
       if (value.length > 254 || !EMAIL_RE.test(value)) return showError(form, 'wl.errEmail', email);
-      if (!picked) return showError(form, 'wl.errPlatform', form.querySelector('.platform input'));
       var whatsapp = phone.value.trim();
       var digits = whatsapp.replace(/\D/g, '');
       if (whatsapp && (!PHONE_RE.test(whatsapp) || digits.length < 10 || digits.length > 15)) return showError(form, 'wl.errWhatsapp', phone);
       if (!consent.checked) return showError(form, 'wl.errConsent', consent);
       showError(form, '');
-      var entry = { email: value, platform: picked.value };
+      var entry = { email: value, platform: MISSING };
       // Robô preencheu o campo-isca: finge que deu certo e não envia nada
       if (form.querySelector('.hp').value) return finish(form, entry);
 
@@ -515,7 +547,7 @@ var EN_EXTRA = {
         body: JSON.stringify({
           name: fullName,
           email: value,
-          platform: picked.value,
+          platform: MISSING,
           language: current,
           whatsapp: whatsapp || null,
           marketing_consent: true,
@@ -547,34 +579,18 @@ var EN_EXTRA = {
     });
   });
 
-  // O botão do cabeçalho leva à inscrição e já põe o cursor no nome (primeiro campo)
-  ctas.forEach(function (c) {
-    c.addEventListener('click', function () {
-      if (!waitlistOn || joined) return;
-      var first = document.querySelector('#baixar .name');
-      setTimeout(function () { first.focus({ preventScroll: true }); }, 450);
-    });
-  });
-
-  // Celular: botão fixo embaixo enquanto nenhuma inscrição está na tela.
-  // Some com a inscrição à vista, depois de se inscrever e em telas maiores.
+  // Celular: botão fixo embaixo depois da abertura; some quando a seção de baixar aparece.
   var bar = document.querySelector('[data-mobile-cta]');
   var small = window.matchMedia('(max-width: 640px)');
-  var inView = new Set();
-  var updateBar = function () {
-    var hero = document.getElementById('baixar');
-    var passedHero = hero.getBoundingClientRect().top < 0;
-    bar.hidden = !small.matches || inView.size > 0 || !passedHero || (waitlistOn && !!joined) || (!waitlistOn && !anyLive);
-  };
   if ('IntersectionObserver' in window) {
+    var hide = { inicio: true, baixar: false };
+    var updateBar = function () { bar.hidden = !small.matches || hide.inicio || hide.baixar; };
     var watch = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) inView.add(e.target); else inView.delete(e.target); });
+      entries.forEach(function (e) { hide[e.target.id] = e.isIntersecting; });
       updateBar();
     });
-    watch.observe(document.getElementById('baixar'));
-    watch.observe(document.querySelector('[data-waitlist-slot]'));
+    Object.keys(hide).forEach(function (id) { watch.observe(document.getElementById(id)); });
     if (small.addEventListener) small.addEventListener('change', updateBar);
-    renderHooks.push(updateBar);
   }
 
   // Trocar de idioma = ir para a página daquele idioma
@@ -595,204 +611,148 @@ var EN_EXTRA = {
   if (wanted !== PAGE_LANG) { location.replace(langUrl(wanted) + location.hash); return; }
   apply(PAGE_LANG);
 
-  // ── Abertura: teclado 3D que segue o mouse, digitação e linhas no fundo ──
-  // Tudo para quando a abertura sai da tela, com a aba escondida ou quando a
-  // pessoa prefere menos movimento (aí fica a imagem parada).
-  var intro = document.getElementById('inicio');
-  if (intro) {
-    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var kb = intro.querySelector('[data-kb3d]');
-    var canvas = intro.querySelector('[data-intro-lines]');
-    var ctx = canvas.getContext && canvas.getContext('2d');
-    var introOn = true;
-    var kbStyle = getComputedStyle(kb);
-    var BASE_RX = parseFloat(kbStyle.getPropertyValue('--rx')) || 40;
-    var BASE_RY = parseFloat(kbStyle.getPropertyValue('--ry')) || 0;
-    var BASE_RZ = parseFloat(kbStyle.getPropertyValue('--rz')) || 0;
-    var tilt = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, mouseAt = 0, raf = 0, t0 = performance.now();
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Roda "on" só com o elemento na tela e a aba à vista; "off" quando sai
+  function whileSeen(el, on, off, threshold) {
+    var seen = false, running = false;
+    var check = function () {
+      var go = seen && !document.hidden;
+      if (go === running) return;
+      running = go;
+      if (go) on(); else off();
+    };
+    if (!('IntersectionObserver' in window)) { seen = true; check(); return; }
+    new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; check(); }, { threshold: threshold || 0 }).observe(el);
+    document.addEventListener('visibilitychange', check);
+  }
 
-    // Mouse: o teclado inclina na direção do cursor, de leve (até ~8° para cada lado)
+  // ── Abertura: o teclado inclina com o mouse, as teclas descem e as peças flutuam ──
+  var stage = document.querySelector('[data-palco]');
+  if (stage && !still) {
+    var aim = { x: 0, y: 0 }, now = { x: 0, y: 0 }, raf = 0, typeTimer = 0, typeAt = 0;
     window.addEventListener('pointermove', function (e) {
       if (e.pointerType !== 'mouse') return;
-      aim.x = e.clientX / innerWidth - .5;
-      aim.y = e.clientY / innerHeight - .5;
-      mouseAt = performance.now();
+      aim.x = e.clientX / innerWidth - .5; aim.y = e.clientY / innerHeight - .5;
     }, { passive: true });
-
-    // Linhas entrelaçadas: fitas de seno que se cruzam, devagar
-    var W = 0, H = 0, DPR = 1;
-    var size = function () {
-      DPR = Math.min(window.devicePixelRatio || 1, 2);
-      W = intro.clientWidth; H = intro.clientHeight;
-      canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-    };
-    var LINES = [
-      { hue: 'rgba(241, 120, 96, ', amp: .16, freq: 1.3, speed: .22, phase: 0, y: .62, w: 1.6, a: .55 },
-      { hue: 'rgba(124, 147, 230, ', amp: .14, freq: 1.1, speed: -.18, phase: 2.1, y: .6, w: 1.4, a: .5 },
-      { hue: 'rgba(255, 177, 153, ', amp: .1, freq: 1.8, speed: .3, phase: 4.2, y: .66, w: 1, a: .35 },
-      { hue: 'rgba(241, 120, 96, ', amp: .2, freq: .8, speed: -.12, phase: 1.3, y: .7, w: 1, a: .28 },
-      { hue: 'rgba(124, 147, 230, ', amp: .22, freq: .7, speed: .1, phase: 3.4, y: .52, w: 1, a: .25 },
-      { hue: 'rgba(255, 255, 255, ', amp: .12, freq: 1.5, speed: -.26, phase: 5.1, y: .58, w: .8, a: .14 },
-    ];
-    var drawLines = function (t) {
-      if (!ctx) return;
-      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'lighter';
-      LINES.forEach(function (L) {
-        var grad = ctx.createLinearGradient(0, 0, W, 0);
-        grad.addColorStop(0, L.hue + '0)');
-        grad.addColorStop(.25, L.hue + L.a + ')');
-        grad.addColorStop(.75, L.hue + L.a + ')');
-        grad.addColorStop(1, L.hue + '0)');
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = L.w;
-        ctx.beginPath();
-        for (var x = 0; x <= W + 8; x += 8) {
-          var u = x / W;
-          // Duas ondas somadas: a fita sobe e desce e cruza as outras
-          var y = H * L.y + Math.sin(u * Math.PI * 2 * L.freq + t * L.speed + L.phase) * H * L.amp
-                + Math.sin(u * Math.PI * 4.3 - t * L.speed * .7 + L.phase) * H * L.amp * .25;
-          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      });
-      ctx.globalCompositeOperation = 'source-over';
-    };
-
-    var frame = function (now) {
-      var t = (now - t0) / 1000;
-      // Sem mouse há 3 s (ou no toque): flutua sozinho, bem devagar
-      var idle = now - mouseAt > 3000;
-      var gx = idle ? Math.sin(t * .45) * .22 : aim.x;
-      var gy = idle ? Math.sin(t * .33) * .18 : aim.y;
-      tilt.x += (gx - tilt.x) * .06;
-      tilt.y += (gy - tilt.y) * .06;
-      kb.style.setProperty('--ry', (BASE_RY + tilt.x * 16).toFixed(2) + 'deg');
-      kb.style.setProperty('--rx', (BASE_RX - tilt.y * 10).toFixed(2) + 'deg');
-      kb.style.setProperty('--rz', (BASE_RZ + tilt.x * -2).toFixed(2) + 'deg');
-      kb.style.setProperty('--lift', (Math.sin(t * 1.1) * 6).toFixed(1) + 'px');
-      drawLines(t);
+    var frame = function (ms) {
+      now.x += (aim.x - now.x) * .06; now.y += (aim.y - now.y) * .06;
+      stage.style.setProperty('--mx', now.x.toFixed(4));
+      stage.style.setProperty('--my', now.y.toFixed(4));
+      stage.style.setProperty('--sobe', Math.min(1, window.scrollY / 700).toFixed(4));
       raf = requestAnimationFrame(frame);
     };
-    var run = function () {
-      cancelAnimationFrame(raf);
-      if (!still && introOn && !document.hidden) raf = requestAnimationFrame(frame);
-    };
-
-    // Digitação: o teclado "escreve" KEYCON, uma tecla de cada vez, e recomeça
-    var WORD = ['k', 'e', 'y', 'c', 'o', 'n', 'enter'];
-    var typeAt = 0, typeTimer = 0;
-    var typeNext = function () {
-      clearTimeout(typeTimer);
-      if (still || !introOn || document.hidden) return;
-      var el = kb.querySelector('[data-k="' + WORD[typeAt] + '"]');
-      if (el) {
-        el.classList.add('is-hit');
-        setTimeout(function () { el.classList.remove('is-hit'); }, 210);
+    // Digita KEYCON; no retorno, acende uma aba e a peça dela sobe
+    var WORD = ['K', 'E', 'Y', 'C', 'O', 'N', 'enter'], LIT = ['locker', 'products', 'crm'], lit = -1;
+    var type = function () {
+      var k = WORD[typeAt], el = stage.querySelector('[data-k="' + k + '"]');
+      el.classList.add('bate');
+      setTimeout(function () { el.classList.remove('bate'); }, 150);
+      if (k === 'enter') {
+        lit = (lit + 1) % LIT.length;
+        stage.querySelectorAll('[data-t], [data-p]').forEach(function (x) { x.classList.toggle('acesa', (x.dataset.t || x.dataset.p) === LIT[lit]); });
       }
       typeAt = (typeAt + 1) % WORD.length;
-      typeTimer = setTimeout(typeNext, typeAt === 0 ? 1800 : 260);
+      typeTimer = setTimeout(type, typeAt === 0 ? 2600 : 190);
     };
-
-    size();
-    window.addEventListener('resize', function () { size(); if (still) drawLines(0); });
-    if (still) drawLines(0);
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entries) {
-        introOn = entries[0].isIntersecting;
-        run(); typeNext();
-      }).observe(intro);
-    }
-    document.addEventListener('visibilitychange', function () { run(); typeNext(); });
-    run();
-    setTimeout(typeNext, 900);
+    whileSeen(stage, function () { raf = requestAnimationFrame(frame); typeTimer = setTimeout(type, 1500); },
+      function () { cancelAnimationFrame(raf); clearTimeout(typeTimer); });
   }
 
-  // Topo: a venda em 3 quadros (pergunta, Produtos, ficha enviada). Avança
-  // sozinho; para com o mouse ou o foco em cima, fora da tela, com a aba
-  // escondida, no botão de pausa ou quando a pessoa prefere menos movimento.
-  var story = document.querySelector('[data-story]');
-  if (story) {
-    var STEP_MS = 3400;
-    var frames = story.querySelectorAll('.story-frame');
-    var steps = story.querySelectorAll('[data-step]');
-    var toggle = story.querySelector('[data-story-toggle]');
-    var toggleLabel = toggle.querySelector('[data-i18n]');
-    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var at = 0, timer = null, paused = reduce, onScreen = true, held = false;
-    story.style.setProperty('--step-ms', STEP_MS + 'ms');
+  // Peças soltas: as camadas se afastam de leve conforme a página rola
+  if (!still) {
+    document.querySelectorAll('[data-solta]').forEach(function (el) {
+      var id = 0;
+      var move = function () {
+        var r = el.getBoundingClientRect();
+        var p = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
+        el.style.setProperty('--p', Math.max(-1, Math.min(1, p)).toFixed(4));
+        id = requestAnimationFrame(move);
+      };
+      whileSeen(el, function () { id = requestAnimationFrame(move); }, function () { cancelAnimationFrame(id); });
+    });
+  }
 
-    var playing = function () { return !paused && onScreen && !held && !document.hidden; };
-    var show = function (i) {
-      at = i;
-      frames.forEach(function (f, k) { f.classList.toggle('is-active', k === i); f.setAttribute('aria-hidden', String(k !== i)); });
-      steps.forEach(function (b, k) { if (k === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  // ── Demonstração: as abas trocam o teclado; "Usar" manda para a conversa ──
+  // Anda sozinha até a pessoa tocar em alguma coisa (ou no botão de pausa).
+  var demo = document.querySelector('[data-demo]');
+  if (demo) {
+    var tabs = Array.prototype.slice.call(demo.querySelectorAll('[data-aba]'));
+    var screen = demo.querySelector('[data-tela]');
+    var panel = document.getElementById('demo-tela');
+    var msgs = demo.querySelector('[data-msgs]');
+    var use = demo.querySelector('[data-usar]');
+    var caption = demo.querySelector('[data-aba-legenda]');
+    var pause = demo.querySelector('[data-pausa]');
+    var pauseText = pause.querySelector('span');
+    var tab = 'products', auto = !still, timer = 0, visible = false;
+    var showKeys = function (name) {
+      demo.querySelectorAll('[data-kb]').forEach(function (img) { img.hidden = img.dataset.kb !== name; });
+      screen.dataset.modo = name;
     };
-    var schedule = function () {
+    var writeCaption = function () { caption.textContent = demo.querySelector('[data-aba="' + tab + '"] small').textContent; };
+    var clearSent = function () { msgs.querySelectorAll('.eu').forEach(function (m) { m.remove(); }); };
+    var select = function (name) {
+      tab = name;
+      tabs.forEach(function (b) {
+        var on = b.dataset.aba === name;
+        b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+      });
+      panel.setAttribute('aria-labelledby', 'aba-' + name);
+      clearSent(); showKeys(name);
+      use.hidden = !demo.querySelector('[data-envio="' + name + '"]');
+      writeCaption();
+    };
+    var send = function () {
+      var model = demo.querySelector('[data-envio="' + tab + '"]');
+      if (!model || use.hidden) return;
+      clearSent();
+      var msg = model.content.firstElementChild.cloneNode(true);
+      msgs.appendChild(msg);
+      showKeys('keys'); use.hidden = true;
+    };
+    var next = function () {
       clearTimeout(timer);
-      // Reinicia a barra do passo atual
-      story.classList.remove('is-playing');
-      void story.offsetWidth;
-      if (!playing()) return;
-      story.classList.add('is-playing');
-      timer = setTimeout(function () { show((at + 1) % frames.length); schedule(); }, STEP_MS);
+      if (!auto || !visible) return;
+      if (!use.hidden) {
+        timer = setTimeout(function () {
+          use.classList.add('toca');
+          timer = setTimeout(function () { use.classList.remove('toca'); send(); next(); }, 420);
+        }, 2400);
+      } else {
+        timer = setTimeout(function () {
+          var i = tabs.findIndex(function (b) { return b.dataset.aba === tab; });
+          select(tabs[(i + 1) % tabs.length].dataset.aba); next();
+        }, 3000);
+      }
     };
-    var setPaused = function (on) {
-      paused = on;
-      toggle.setAttribute('aria-pressed', String(on));
-      toggleLabel.dataset.i18n = on ? 'story.play' : 'story.pause';
-      toggleLabel.textContent = tr(toggleLabel.dataset.i18n);
-      schedule();
+    var setAuto = function (on) {
+      auto = on;
+      pause.setAttribute('aria-pressed', String(!on));
+      pauseText.dataset.i18n = on ? 'demo.pause' : 'demo.play';
+      pauseText.textContent = tr(pauseText.dataset.i18n);
+      msgs.setAttribute('aria-live', on ? 'off' : 'polite');
+      use.classList.remove('toca');
+      next();
     };
-
-    steps.forEach(function (b, k) { b.addEventListener('click', function () { show(k); schedule(); }); });
-    toggle.addEventListener('click', function () { setPaused(!paused); });
-    story.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { held = true; schedule(); } });
-    story.addEventListener('pointerleave', function () { if (held) { held = false; schedule(); } });
-    story.addEventListener('focusin', function () { held = true; schedule(); });
-    story.addEventListener('focusout', function (e) { if (!story.contains(e.relatedTarget)) { held = false; schedule(); } });
-    document.addEventListener('visibilitychange', schedule);
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entries) { onScreen = entries[0].isIntersecting; schedule(); }, { threshold: 0.35 }).observe(story);
-    }
-    setPaused(reduce);
-  }
-
-  // Abas dos recursos (setas do teclado também trocam)
-  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
-  var caption = document.querySelector('[data-tab-caption]');
-  var showCaption = function () {
-    var on = tabs.filter(function (t) { return t.getAttribute('aria-selected') === 'true'; })[0];
-    caption.textContent = on ? on.querySelector('small').textContent : '';
-  };
-  function select(tab, focus) {
-    tabs.forEach(function (t) {
-      var on = t === tab;
-      t.setAttribute('aria-selected', String(on));
-      t.tabIndex = on ? 0 : -1;
-      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    tabs.forEach(function (b, i) {
+      b.addEventListener('click', function () { setAuto(false); select(b.dataset.aba); });
+      b.addEventListener('keydown', function (e) {
+        var d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        var to = tabs[(i + d + tabs.length) % tabs.length];
+        setAuto(false); select(to.dataset.aba); to.focus({ preventScroll: true });
+      });
     });
-    showCaption();
-    // Faixa de abas que rola no celular: a aba escolhida fica inteira à vista
-    var strip = tab.parentNode;
-    if (strip.scrollWidth > strip.clientWidth) {
-      var left = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
-      strip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
-    }
-    if (focus) tab.focus({ preventScroll: true });
-  }
-  showCaption();
-  afterApply.push(showCaption);
-  tabs.forEach(function (t, i) {
-    t.addEventListener('click', function () { select(t); });
-    t.addEventListener('keydown', function (e) {
-      var d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (!d) return;
-      e.preventDefault();
-      select(tabs[(i + d + tabs.length) % tabs.length], true);
+    demo.querySelectorAll('[data-alvo]').forEach(function (b) {
+      b.addEventListener('click', function () { setAuto(false); select(b.dataset.alvo); });
     });
-  });
+    use.addEventListener('click', function () { setAuto(false); send(); });
+    pause.addEventListener('click', function () { setAuto(!auto); });
+    afterApply.push(writeCaption);
+    select(tab); setAuto(auto);
+    whileSeen(panel, function () { visible = true; next(); }, function () { visible = false; clearTimeout(timer); }, .3);
+  }
 
   // Contato
   var contact = document.getElementById('contato');

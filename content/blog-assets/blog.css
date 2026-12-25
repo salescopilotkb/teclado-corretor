@@ -1,19 +1,22 @@
-/* KEYCON · Blog. Fundo claro para leitura longa: coluna estreita (~68 caracteres),
-   texto grande com entrelinha folgada e contraste alto. Grafite estrutura,
-   coral só em marca, links e ações. Fonte Inter (manual da marca). */
+/* KEYCON · Blog. O mesmo grafite com luz coral do site, em coluna estreita
+   (~68 caracteres), texto grande e contraste alto. Fonte Inter, do próprio site. */
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(../fonts/inter-regular.woff2) format('woff2'); }
+@font-face { font-family: Inter; font-weight: 500; font-display: swap; src: url(../fonts/inter-medium.woff2) format('woff2'); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(../fonts/inter-semibold.woff2) format('woff2'); }
+@font-face { font-family: Inter; font-weight: 700 800; font-display: swap; src: url(../fonts/inter-bold.woff2) format('woff2'); }
 :root {
   --graphite: #242833;
-  --ink: #1B1E26;
-  --ink-2: #3A4050;
-  --ink-3: #6B7280;
+  --ink: #F5F6F8;
+  --ink-2: #C9CDD6;
+  --ink-3: #9AA0AC;
   --coral: #F17860;
-  --coral-strong: #E2654D;
-  --coral-text: #C24A33; /* coral escurecido: contraste AA para links em fundo branco */
-  --paper: #FFFFFF;
-  --cloud: #F6F7F9;
-  --line: #E4E7EC;
+  --coral-strong: #FF9079;
+  --coral-text: #FFB4A3; /* coral claro: contraste AA no fundo escuro */
+  --paper: #101115;
+  --cloud: #1C1E22;
+  --line: #2F3138;
   --measure: 68ch;
-  color-scheme: light;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; }
@@ -26,14 +29,14 @@ a { color: inherit; }
 .skip:focus { left: 16px; }
 
 /* cabeçalho */
-.bh { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.9); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
+.bh { position: sticky; top: 0; z-index: 20; background: rgba(11,12,16,.84); backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--line); }
 .bh-row { max-width: 1120px; margin: 0 auto; padding: 0 24px; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .bh-brand img { height: 26px; width: auto; }
 .bh-nav { display: flex; align-items: center; gap: 22px; font-size: 15px; font-weight: 600; }
 .bh-nav a { text-decoration: none; color: var(--ink-2); }
 .bh-nav a:hover { color: var(--ink); }
-.bh-nav .bh-cta, .btn { display: inline-block; background: var(--coral); color: #fff; padding: 10px 18px; border-radius: 999px; text-decoration: none; font-weight: 700; font-size: 15px; transition: background .2s; }
-.bh-nav .bh-cta:hover, .btn:hover { background: var(--coral-strong); color: #fff; }
+.bh-nav .bh-cta, .btn { display: inline-block; background: linear-gradient(180deg, #FFA58F, #F17860 48%, #EA6B52); color: #21100C; padding: 10px 18px; border-radius: 999px; text-decoration: none; font-weight: 700; font-size: 15px; transition: background .2s; }
+.bh-nav .bh-cta:hover, .btn:hover { filter: brightness(1.07); color: #21100C; }
 @media (max-width: 640px) { .bh-nav > a:not(.bh-cta) { display: none; } }
 @media (max-width: 480px) { .bh-nav .bh-cta { display: none; } }
 
@@ -47,7 +50,7 @@ h1 { font-size: clamp(34px, 5vw, 50px); line-height: 1.08; letter-spacing: -.03e
 
 .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
 .card a { display: flex; flex-direction: column; height: 100%; padding: 26px; border: 1px solid var(--line); border-radius: 18px; text-decoration: none; background: var(--paper); transition: border-color .2s, box-shadow .2s, transform .2s; }
-.card a:hover { border-color: #D3D8E0; box-shadow: 0 14px 34px rgba(36,40,51,.08); transform: translateY(-2px); }
+.card a:hover { border-color: #6B5551; box-shadow: 0 14px 34px rgba(0,0,0,.5); transform: translateY(-2px); }
 .card-cat { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--coral-text); }
 .card-title { font-size: 21px; line-height: 1.25; letter-spacing: -.015em; margin: 10px 0 0; font-weight: 750; text-wrap: balance; }
 .card-desc { color: var(--ink-2); font-size: 15.5px; margin: 10px 0 18px; flex: 1; }
