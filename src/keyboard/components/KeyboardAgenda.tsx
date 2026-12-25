@@ -187,6 +187,8 @@ function AgendaCalendar({
   const styles = useStyles();
   const safeAgenda = agenda || [];
   const busy = useMemo(() => busyDays(safeAgenda), [safeAgenda]);
+  /** Compromisso da empresa: tocar só abre o texto inteiro. */
+  const [openId, setOpenId] = useState<string | null>(null);
   // Mês (tudo do mês), Reuniões e Tarefas (do dia tocado, ou do mês sem dia escolhido)
   const [tab, setTab] = useState<ListTab>('month');
   // Por dia e hora, ou na ordem que a pessoa escolheu arrastando
@@ -288,6 +290,7 @@ function AgendaCalendar({
           return (
             <View style={[styles.item, item.done && styles.itemDone]}>
               <Pressable
+                disabled={item.fromCompany}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: item.done }}
                 hitSlop={8}
@@ -295,11 +298,12 @@ function AgendaCalendar({
                 onPress={() => onToggle(item)}>
                 {item.done && <Icon name="check" size={14} color={colors.onPrimary} />}
               </Pressable>
-              <Pressable {...lift} style={styles.flex} onPress={() => onEdit(item)}>
-                <Text style={[styles.itemTitle, item.done && styles.itemTitleDone]} numberOfLines={1}>
+              <Pressable {...lift} style={styles.flex} onPress={() => (item.fromCompany ? setOpenId(id => (id === item.id ? null : item.id)) : onEdit(item))}>
+                <Text style={[styles.itemTitle, item.done && styles.itemTitleDone]} numberOfLines={openId === item.id ? undefined : 1}>
                   {item.title}
                 </Text>
-                <Text style={styles.itemMeta} numberOfLines={1}>
+                <Text style={styles.itemMeta} numberOfLines={openId === item.id ? undefined : 1}>
+                  {item.fromCompany ? `${t('Da empresa')} · ` : ''}
                   {day && tab !== 'month' ? '' : `${formatDayShort(item.date)} · `}
                   {item.time ? item.time : t('Dia todo')}
                   {tab === 'month' ? ` · ${item.kind === 'task' ? t('Tarefa') : t('Reunião')}` : ''}
@@ -308,7 +312,7 @@ function AgendaCalendar({
                 </Text>
                 {/* O assunto embaixo do horário: para saber do que se trata */}
                 {item.notes ? (
-                  <Text style={styles.itemNotes} numberOfLines={1}>
+                  <Text style={styles.itemNotes} numberOfLines={openId === item.id ? undefined : 1}>
                     {item.notes}
                   </Text>
                 ) : null}
@@ -325,7 +329,7 @@ function AgendaCalendar({
                 </Pressable>
               ) : null}
               {/* Sem WhatsApp: a mensagem entra direto na conversa aberta */}
-              {!chat && !item.done && (item.kind === 'meeting' || item.message) ? (
+              {!chat && !item.done && !item.fromCompany && (item.kind === 'meeting' || item.message) ? (
                 <Pressable accessibilityLabel={t('Enviar mensagem')} style={styles.send} onPress={() => sendMessage(item)}>
                   <Icon name="respostas" size={16} color={colors.primaryText} />
                   <Text style={styles.sendText}>{t('Enviar')}</Text>

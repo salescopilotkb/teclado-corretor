@@ -1256,6 +1256,7 @@ export function Drive({ session, plan }: { session: Session; plan: PlanInfo }) {
         <ShareDialog
           target={sharing}
           allowLinks={plan.limits.folderLinks}
+          allowPeople={plan.limits.maxSharePeople !== 0}
           userId={userId}
           userEmail={session.user.email ?? ''}
           onClose={() => {

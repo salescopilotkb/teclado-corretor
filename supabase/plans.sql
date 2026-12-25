@@ -72,9 +72,10 @@ insert into public.plan_limits (
 ) values
   -- Sem assinatura: 1 pasta com 3 arquivos, 1 pasta com 3 produtos, 1 atalho de cada formato
   ('free',       'Free',        5368709120,   null,       null,     null,  3,    1,    3,    1,    1,    0,    0,    0,    false, false, false, false, false, 30, false),
-  ('basic',      'Basic',       107374182400, null,       null,     null,  null, null, null, null, null, 3,    0,    0,    false, false, true,  true,  true,  30, false),
-  -- Equipe só no Pro: 1 equipe com até 5 pessoas (decisão de 2026-12-21; antes Plus 1/5 e Pro 5/50)
-  ('plus',       'Plus',        536870912000, null,      null,      null,  null, null, null, null, null, null, 0,    0,    true,  true,  true,  true,  true,  60, false),
+  ('basic',      'Basic',       107374182400, null,       null,     null,  null, null, null, null, null, 0,    0,    0,    false, false, true,  true,  true,  30, false),
+  -- Decisão de 2026-12-25: Basic individual (não compartilha com pessoas); Plus com 2 pessoas na
+  -- equipe e Pro com 5, além da conta principal
+  ('plus',       'Plus',        536870912000, null,      null,      null,  null, null, null, null, null, null, 1,    2,    true,  true,  true,  true,  true,  60, false),
   ('pro',        'Pro',         1099511627776, null,     null,       null, null, null, null, null, null, null, 1,    5,    true,  true,  true,  true,  true,  90, true),
   -- Enterprise: espaço combinado (locker_plans.limit_bytes); equipes sem limite (futuro)
   ('enterprise', 'Enterprise',  null,         null,     null,       null, null, null, null, null, null, null, null, null, true,  true,  true,  true,  true,  90, true)

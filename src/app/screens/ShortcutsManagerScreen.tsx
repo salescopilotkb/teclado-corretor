@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { useAppBack } from '../../navigation/back';
-import { Repo } from '../../storage/storage';
+import { onCompanySharedChange, Repo } from '../../storage/storage';
 import type { AudioShortcut, LinkShortcut, ShortcutsData, TextShortcut } from '../../types';
 import { deleteShortcut, saveAudioShortcut, saveLinkShortcut } from '../../shortcuts/shortcuts';
 import { limitError } from '../../plans/plan';
@@ -27,16 +27,20 @@ import { AudioTimeline } from '../../keyboard/components/AudioTimeline';
 import { deleteUploadedMedia, formatDuration } from '../../services/mediaUpload';
 import type { LocalMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
+import { CompanyBadge, TeamChip, TeamSectionCard, TeamSwitch } from '../components/TeamShare';
 import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 
 /** Formulários de criação/edição: id null = criando um atalho novo. */
 interface TextForm {
+  /** Visível para a equipe (sem mexer = o que já estava, ou o padrão da conta). */
+  team?: boolean;
   id: string | null;
   title: string;
   text: string;
 }
 
 interface AudioForm {
+  team?: boolean;
   id: string | null;
   title: string;
   url: string;
@@ -51,6 +55,7 @@ interface AudioForm {
 const EMPTY_AUDIO_FORM: AudioForm = { id: null, title: '', url: '', duration: '', transcript: '' };
 
 interface LinkForm {
+  team?: boolean;
   id: string | null;
   title: string;
   url: string;
@@ -85,6 +90,11 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
   const colors = useColors();
   const styles = useStyles();
   const [shortcuts, setShortcuts] = useState<ShortcutsData>(() => Repo.getShortcuts());
+  // Funcionário: os que a conta principal mostra para a equipe (só para ver e enviar)
+  const [company, setCompany] = useState(() => Repo.getCompanyShared());
+  useEffect(() => onCompanySharedChange(() => setCompany(Repo.getCompanyShared())), []);
+  /** Cadastro novo: já nasce visível para a equipe? */
+  const bornShared = Repo.getTeamDefaults().includes('shortcuts');
   const [activeTab, setActiveTab] = useState<ShortcutTab>(initialTab);
   const [linkForm, setLinkForm] = useState<LinkForm | null>(null);
 
@@ -238,6 +248,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
       id: textForm.id ?? `text-${Date.now()}`,
       title: textForm.title.trim(),
       text: textForm.text.trim(),
+      team: textForm.team,
     };
 
     if (textForm.id) {
@@ -278,6 +289,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
       transcript: audioForm.transcript.trim(),
       // Link colado à mão não tem arquivo na nuvem
       storagePath: audioForm.storagePath && audioUrl === audioForm.url ? audioForm.storagePath : undefined,
+      team: audioForm.team,
     };
 
     if (audioForm.id) {
@@ -294,7 +306,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
   // Mesma regra do teclado (src/shortcuts)
   const handleSaveLink = () => {
     if (!linkForm) return;
-    const result = saveLinkShortcut(linkForm.id, linkForm.title, linkForm.url, linkForm.message);
+    const result = saveLinkShortcut(linkForm.id, linkForm.title, linkForm.url, linkForm.message, linkForm.team);
     if (!result.ok) {
       Alert.alert(t('Atenção'), result.error);
       return;
@@ -329,8 +341,26 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
     });
   };
 
-  const renderItemActions = (onEdit: () => void, onDelete: () => void) => (
+  /** Rodapé do cartão: quem vê (conta principal), editar e excluir. Da empresa: só o selo. */
+  const renderItemActions = (item: TextShortcut | AudioShortcut | LinkShortcut, onEdit: () => void, onDelete: () => void) => item.fromCompany ? (
+    <View style={styles.companyRow}>
+      <CompanyBadge />
+      <Text style={styles.companyText}>{t('Só a empresa muda ou exclui.')}</Text>
+    </View>
+  ) : (
     <View style={styles.itemActions}>
+      <TeamChip
+        testID={`team-${item.id}`}
+        on={!!item.team}
+        onChange={team => {
+          const next = { ...item, team };
+          if ('text' in next) Repo.updateTextShortcut(next);
+          else if ('audioUrl' in next) Repo.updateAudioShortcut(next);
+          else Repo.saveLinkShortcut(next);
+          refreshShortcuts();
+        }}
+      />
+      <View style={styles.flex} />
       <Pressable hitSlop={6} onPress={onEdit}>
         <Text style={styles.linkText}>{t('Editar')}</Text>
       </Pressable>
@@ -340,8 +370,8 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
     </View>
   );
 
-  const showsEmpty =
-    activeTab === 'text' ? !shortcuts.texts.length && !textForm : activeTab === 'link' ? !shortcuts.links.length && !linkForm : !shortcuts.audios.length && !audioForm;
+  const field = activeTab === 'text' ? 'texts' : activeTab === 'link' ? 'links' : 'audios';
+  const showsEmpty = !shortcuts[field].length && !company[field].length && !(activeTab === 'text' ? textForm : activeTab === 'link' ? linkForm : audioForm);
 
   return (
     // Uma rolagem só, a da página (formulários e listas no fluxo, sem caixas com rolagem própria)
@@ -379,21 +409,27 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
           style={[styles.toggleBtn, activeTab === 'text' && styles.toggleBtnActive]}
           onPress={() => switchTab('text')}>
           <Text style={[styles.toggleText, activeTab === 'text' && styles.toggleTextActive]}>
-            {t('Textos ({length})', { length: shortcuts.texts.length })}</Text>
+            {t('Textos ({length})', { length: shortcuts.texts.length + company.texts.length })}</Text>
         </Pressable>
         <Pressable
           style={[styles.toggleBtn, activeTab === 'audio' && styles.toggleBtnActive]}
           onPress={() => switchTab('audio')}>
           <Text style={[styles.toggleText, activeTab === 'audio' && styles.toggleTextActive]}>
-            {t('Áudios ({length})', { length: shortcuts.audios.length })}</Text>
+            {t('Áudios ({length})', { length: shortcuts.audios.length + company.audios.length })}</Text>
         </Pressable>
         <Pressable
           style={[styles.toggleBtn, activeTab === 'link' && styles.toggleBtnActive]}
           onPress={() => switchTab('link')}>
           <Text style={[styles.toggleText, activeTab === 'link' && styles.toggleTextActive]}>
-            {t('Links ({length})', { length: shortcuts.links.length })}</Text>
+            {t('Links ({length})', { length: shortcuts.links.length + company.links.length })}</Text>
         </Pressable>
       </GlowCard>
+
+      {textForm || linkForm || audioForm ? null : (
+        <View style={styles.teamCard}>
+          <TeamSectionCard section="shortcuts" items={[...shortcuts.texts, ...shortcuts.audios, ...shortcuts.links]} onChanged={refreshShortcuts} />
+        </View>
+      )}
 
       {/* Formulário de Link (criar / editar) */}
       {linkForm && (
@@ -428,6 +464,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
             value={linkForm.message}
             onChangeText={message => setLinkForm({ ...linkForm, message })}
           />
+          <TeamSwitch testID="link-team" on={linkForm.team ?? bornShared} onChange={team => setLinkForm({ ...linkForm, team })} />
           <View style={styles.formBtnsRow}>
             <Pressable style={styles.cancelBtn} onPress={() => setLinkForm(null)}>
               <Text style={styles.cancelBtnText}>{t('Cancelar')}</Text>
@@ -466,6 +503,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
           />
           <Text style={styles.hint}>
             {t('Variáveis: {{nome}}, {{empresa}} e {{telefone}} são trocadas pelos dados do seu perfil.')}</Text>
+          <TeamSwitch testID="text-team" on={textForm.team ?? bornShared} onChange={team => setTextForm({ ...textForm, team })} />
 
           <View style={styles.formBtnsRow}>
             <Pressable style={styles.cancelBtn} onPress={() => setTextForm(null)}>
@@ -559,6 +597,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
             value={audioForm.transcript}
             onChangeText={transcript => setAudioForm({ ...audioForm, transcript })}
           />
+          <TeamSwitch testID="audio-team" on={audioForm.team ?? bornShared} onChange={team => setAudioForm({ ...audioForm, team })} />
 
           <View style={styles.formBtnsRow}>
             <Pressable style={styles.cancelBtn} onPress={closeAudioForm}>
@@ -579,7 +618,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
       {/* Lista de Atalhos */}
       {activeTab === 'link' ? (
         <StaticList
-          data={shortcuts.links}
+          data={[...company.links, ...shortcuts.links]}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
@@ -604,7 +643,8 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
                 {item.url}
               </Text>
               {renderItemActions(
-                () => setLinkForm({ id: item.id, title: item.title, url: item.url, message: item.message ?? '' }),
+                item,
+                () => setLinkForm({ id: item.id, title: item.title, url: item.url, message: item.message ?? '', team: !!item.team }),
                 () => handleDeleteLink(item),
               )}
             </GlowCard>
@@ -612,7 +652,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
         />
       ) : activeTab === 'text' ? (
         <StaticList
-          data={shortcuts.texts}
+          data={[...company.texts, ...shortcuts.texts]}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
@@ -634,7 +674,8 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
               </View>
               <Text style={styles.itemSub} numberOfLines={2}>{item.text}</Text>
               {renderItemActions(
-                () => setTextForm({ id: item.id, title: item.title, text: item.text }),
+                item,
+                () => setTextForm({ id: item.id, title: item.title, text: item.text, team: !!item.team }),
                 () => handleDeleteText(item),
               )}
             </GlowCard>
@@ -642,7 +683,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
         />
       ) : (
         <StaticList
-          data={shortcuts.audios}
+          data={[...company.audios, ...shortcuts.audios]}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
@@ -671,6 +712,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
                 {item.storagePath ? t('Áudio salvo na nuvem') : item.audioUrl}
               </Text>
               {renderItemActions(
+                item,
                 () =>
                   setAudioForm({
                     id: item.id,
@@ -679,6 +721,7 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
                     duration: item.duration,
                     transcript: item.transcript,
                     storagePath: item.storagePath,
+                    team: !!item.team,
                   }),
                 () => handleDeleteAudio(item),
               )}
@@ -770,10 +813,14 @@ const useStyles = makeStyles(colors => ({
   itemSub: { fontSize: 14, color: colors.textMuted, marginTop: spacing.sm, lineHeight: 20 },
   itemActions: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'flex-end',
     gap: spacing.xl,
     marginTop: spacing.md,
   },
+  companyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
+  companyText: { flex: 1, fontSize: 12, color: colors.textMuted },
+  teamCard: { marginHorizontal: spacing.lg, marginTop: spacing.md },
   linkText: { color: colors.primaryText, fontSize: 14, fontWeight: '600' },
   deleteText: { color: colors.danger, fontSize: 14, fontWeight: '600' },
   emptyText: {

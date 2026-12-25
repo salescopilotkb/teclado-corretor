@@ -279,6 +279,7 @@ function LeadRow({ lead, onPress, onTalk, lift, testID }: { lead: CRMLead; onPre
           {lead.clientName}
         </Text>
         <Text style={styles.leadMeta} numberOfLines={1}>
+          {lead.fromCompany ? `${t('Da empresa')} · ` : ''}
           {t(lead.stage)} · {lastContactLabel(lead)}
         </Text>
         <TagList tags={lead.tags} max={3} />
@@ -343,7 +344,11 @@ function LeadDetail({
 
   return (
     <View style={styles.flex}>
-      <Header title={lead.clientName} onBack={onBack} actionLabel={t('Editar')} onAction={onEdit} secondary />
+      {lead.fromCompany ? (
+        <Header title={lead.clientName} onBack={onBack} />
+      ) : (
+        <Header title={lead.clientName} onBack={onBack} actionLabel={t('Editar')} onAction={onEdit} secondary />
+      )}
       <ScrollView contentContainerStyle={styles.detail} keyboardShouldPersistTaps="always">
         <View style={styles.detailHead}>
           <View style={[styles.avatar, styles.avatarLarge]}>
@@ -361,19 +366,29 @@ function LeadDetail({
         </View>
 
         <Text style={styles.section}>{t('Etapa do funil')}</Text>
-        <ChoiceRow
-          options={stages.map(s => ({ value: s, label: t(s) }))}
-          value={lead.stage}
-          onChange={stage => onSave({ ...lead, stage })}
-        />
+        {lead.fromCompany ? (
+          <>
+            <Text style={styles.notes}>{t(lead.stage)}</Text>
+            <TagList tags={lead.tags} />
+            <Text style={styles.leadMeta}>{t('Da empresa: só a empresa muda ou exclui.')}</Text>
+          </>
+        ) : (
+          <>
+            <ChoiceRow
+              options={stages.map(s => ({ value: s, label: t(s) }))}
+              value={lead.stage}
+              onChange={stage => onSave({ ...lead, stage })}
+            />
 
-        <Text style={styles.section}>{t('Etiquetas')}</Text>
-        <TagPicker
-          available={tags}
-          selected={lead.tags ?? []}
-          onToggle={tag => onSave({ ...lead, tags: toggleTag(lead.tags ?? [], tag) })}
-          onNew={onEdit}
-        />
+            <Text style={styles.section}>{t('Etiquetas')}</Text>
+            <TagPicker
+              available={tags}
+              selected={lead.tags ?? []}
+              onToggle={tag => onSave({ ...lead, tags: toggleTag(lead.tags ?? [], tag) })}
+              onNew={onEdit}
+            />
+          </>
+        )}
 
         {lead.notes ? (
           <>
@@ -403,9 +418,11 @@ function LeadDetail({
           </>
         )}
 
-        <Pressable style={styles.deleteBtn} onPress={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}>
-          <Text style={styles.deleteText}>{confirmDelete ? t('Toque de novo para excluir') : t('Excluir cliente')}</Text>
-        </Pressable>
+        {lead.fromCompany ? null : (
+          <Pressable style={styles.deleteBtn} onPress={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}>
+            <Text style={styles.deleteText}>{confirmDelete ? t('Toque de novo para excluir') : t('Excluir cliente')}</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   );

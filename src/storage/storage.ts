@@ -12,6 +12,7 @@ import { isMarketId } from '../i18n/markets';
 import { mergeOrder, numbered, orderAgenda, orderLeads, positionedFirst } from './order';
 import type {
   AudioShortcut,
+  CompanyShared,
   CRMLead,
   FileFolder,
   FilesData,
@@ -27,6 +28,7 @@ import type {
   SegmentId,
   SellerProfile,
   ShortcutsData,
+  TeamSection,
   TextShortcut,
   ThemePreference,
   TriedVideo,
@@ -44,6 +46,10 @@ const KEYS = {
    * da conta dele nem contam no limite do plano.
    */
   companyFolders: 'company.products',
+  /** Funcionário: atalhos, compromissos e clientes que a conta principal marcou para a equipe. */
+  companyShared: 'company.shared',
+  /** Conta principal: em quais partes o que ela cria já nasce visível para a equipe. */
+  teamDefaults: 'user.teamDefaults',
   shortcuts: 'user.shortcuts',
   agenda: 'user.agenda',
   crm: 'user.crm',
@@ -88,7 +94,13 @@ const KEYS = {
 /** Ordem padrão do menu do teclado. */
 /** Os atalhos mudaram neste processo (pela pessoa ou pela cópia da nuvem). */
 export function onShortcutsChange(cb: () => void): () => void {
-  const sub = storage.addOnValueChangedListener(key => key === KEYS.shortcuts && cb());
+  const sub = storage.addOnValueChangedListener(key => (key === KEYS.shortcuts || key === KEYS.companyShared) && cb());
+  return () => sub.remove();
+}
+
+/** Funcionário: mudou o que a conta principal mostra para a equipe. */
+export function onCompanySharedChange(cb: () => void): () => void {
+  const sub = storage.addOnValueChangedListener(key => key === KEYS.companyShared && cb());
   return () => sub.remove();
 }
 
@@ -110,6 +122,8 @@ const USER_DATA_KEYS = [
   KEYS.seller,
   KEYS.folders,
   KEYS.companyFolders,
+  KEYS.companyShared,
+  KEYS.teamDefaults,
   KEYS.shortcuts,
   KEYS.agenda,
   KEYS.crm,
@@ -128,11 +142,12 @@ const USER_DATA_KEYS = [
 ];
 
 /** Dados que têm cópia na nuvem (src/sync/cloudBackup.ts): mudou um deles, a cópia sobe. */
-export const BACKED_UP_KEYS: readonly string[] = [KEYS.folders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.crmTags, KEYS.followUp, KEYS.dock];
+export const BACKED_UP_KEYS: readonly string[] = [KEYS.folders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.crmTags, KEYS.followUp, KEYS.dock, KEYS.teamDefaults];
 
 const DEFAULT_THEME: ThemePreference = 'dark';
 const EMPTY_SELLER: SellerProfile = { name: '', business: '', phone: '', segment: 'general', language: 'en', market: 'US_EN' };
 const EMPTY_SHORTCUTS: ShortcutsData = { texts: [], audios: [], links: [] };
+const EMPTY_SHARED: CompanyShared = { ...EMPTY_SHORTCUTS, agenda: [], crm: [] };
 const EMPTY_FILES: FilesData = { folders: [], files: [] };
 
 function getJSON<T>(key: string, fallback: T): T {
@@ -174,6 +189,25 @@ function readSeller(): SellerProfile {
   };
 }
 
+/**
+ * Os itens da empresa entram na tela com id próprio ("co:..."): nunca se confundem com os
+ * da pessoa, então editar, excluir e arrastar (sempre pelo id) não os alcança.
+ */
+const COMPANY_ID = 'co:';
+const fromCompanyItem = <T extends { id: string }>(x: T): T => ({ ...x, id: COMPANY_ID + x.id, fromCompany: true });
+const validAgenda = (list: ScheduleItem[]): ScheduleItem[] =>
+  list
+    .filter(a => a && typeof a.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.date))
+    .sort((a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`));
+const isOwn = (x: { fromCompany?: boolean }) => !x.fromCompany;
+
+/** Guarda a marca da equipe só quando ligada (sem o campo = privado). */
+function withTeam<T extends { team?: boolean }>(item: T, previous: T | undefined, bornShared: boolean): T {
+  const { team: _team, ...rest } = item;
+  const on = item.team ?? (previous ? previous.team === true : bornShared);
+  return (on ? { ...rest, team: true } : rest) as T;
+}
+
 export const Repo = {
   getSeller: readSeller,
   setSeller: (s: SellerProfile) => setJSON(KEYS.seller, s),
@@ -211,6 +245,61 @@ export const Repo = {
     return [...company, ...own];
   },
 
+  /** Funcionário: o que a conta principal marcou para a equipe, como veio da nuvem. */
+  getCompanyShared: (): CompanyShared => {
+    const s = getJSON<Partial<CompanyShared>>(KEYS.companyShared, EMPTY_SHARED);
+    const list = <T extends { id: string }>(x: T[] | undefined): T[] =>
+      Array.isArray(x) ? x.filter(i => i && typeof i.id === 'string').map(fromCompanyItem) : [];
+    return {
+      texts: positionedFirst(list(s?.texts)),
+      audios: positionedFirst(list(s?.audios)),
+      links: positionedFirst(list(s?.links).filter(l => l.url)),
+      // Sem a posição da empresa: a agenda segue o horário e a lista de clientes, a ordem de quem usa
+      agenda: list(s?.agenda).map(({ position: _p, ...a }) => (a.clientId ? { ...a, clientId: COMPANY_ID + a.clientId } : a)),
+      crm: list(s?.crm).map(({ position: _p, ...l }) => l),
+    };
+  },
+  hasCompanyShared: () => storage.contains(KEYS.companyShared),
+  setCompanyShared: (s: CompanyShared | null) => {
+    if (s) setJSON(KEYS.companyShared, s);
+    else if (storage.contains(KEYS.companyShared)) storage.delete(KEYS.companyShared);
+  },
+
+  /** Conta principal: o que ela cria em cada parte já nasce visível para a equipe? (padrão: não) */
+  getTeamDefaults: (): TeamSection[] => {
+    const list = getJSON<unknown>(KEYS.teamDefaults, []);
+    return (['shortcuts', 'agenda', 'crm'] as const).filter(s => Array.isArray(list) && list.includes(s));
+  },
+  setTeamDefaults: (sections: TeamSection[]) => {
+    if (sections.length) setJSON(KEYS.teamDefaults, sections);
+    else storage.delete(KEYS.teamDefaults);
+  },
+
+  /** Conta principal: mostra para a equipe (ou deixa privado) tudo de uma parte, e o que vier depois. */
+  shareSection(section: TeamSection, on: boolean): void {
+    const all = <T extends { team?: boolean }>(list: T[]): T[] => list.map(x => withTeam({ ...x, team: on }, undefined, false));
+    if (section === 'shortcuts') {
+      const sc = this.getShortcuts();
+      this.setShortcuts({ texts: all(sc.texts), audios: all(sc.audios), links: all(sc.links) });
+    } else if (section === 'agenda') this.setAgenda(all(this.getAgenda()));
+    else this.setCRM(all(this.getCRM()));
+    this.setTeamDefaults([...this.getTeamDefaults().filter(s => s !== section), ...(on ? [section] : [])]);
+  },
+
+  /** O que a pessoa vê e envia: os da empresa (funcionário) e depois os dela. Editar usa só os dela. */
+  getAllShortcuts(): ShortcutsData {
+    const own = this.getShortcuts();
+    const c = this.getCompanyShared();
+    return { texts: [...c.texts, ...own.texts], audios: [...c.audios, ...own.audios], links: [...c.links, ...own.links] };
+  },
+  getAllAgenda(): ScheduleItem[] {
+    const c = this.getCompanyShared().agenda;
+    return c.length ? validAgenda([...c, ...this.getAgenda()]) : this.getAgenda();
+  },
+  getAllCRM(): CRMLead[] {
+    return [...this.getCompanyShared().crm, ...this.getCRM()];
+  },
+
   getShortcuts: (): ShortcutsData => {
     const sc = getJSON<ShortcutsData>(KEYS.shortcuts, EMPTY_SHORTCUTS);
     return {
@@ -225,10 +314,7 @@ export const Repo = {
   /** Compromissos válidos, em ordem de dia e hora (sem hora = antes, o dia todo). */
   getAgenda: (): ScheduleItem[] => {
     const list = getJSON<ScheduleItem[]>(KEYS.agenda, []);
-    if (!Array.isArray(list)) return [];
-    return list
-      .filter(a => a && typeof a.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.date))
-      .sort((a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`));
+    return Array.isArray(list) ? validAgenda(list) : [];
   },
   setAgenda: (a: ScheduleItem[]) => setJSON(KEYS.agenda, a),
 
@@ -369,11 +455,13 @@ export const Repo = {
 
   /** Cria ou atualiza o cliente (pelo id). */
   saveLead(lead: CRMLead): void {
+    // Da empresa: só para ver
+    if (!isOwn(lead)) return;
     const list = this.getCRM();
     const previous = list.find(l => l.id === lead.id);
     // Os cadastros montam o cliente do zero: a ordem escolhida arrastando continua
-    const saved = { ...lead, position: lead.position ?? previous?.position };
-    this.setCRM(previous ? list.map(l => (l.id === lead.id ? saved : l)) : [lead, ...list]);
+    const saved = withTeam({ ...lead, position: lead.position ?? previous?.position }, previous, this.getTeamDefaults().includes('crm'));
+    this.setCRM(previous ? list.map(l => (l.id === lead.id ? saved : l)) : [saved, ...list]);
   },
 
   /** Exclui o cliente e solta os compromissos ligados a ele (eles continuam na agenda). */
@@ -384,11 +472,16 @@ export const Repo = {
 
   /** Cria ou atualiza o compromisso (pelo id). */
   saveAgendaItem(item: ScheduleItem): void {
+    if (!isOwn(item)) return;
     const list = this.getAgenda();
     const previous = list.find(a => a.id === item.id);
     // Mesmo dia e hora: fica onde a pessoa arrastou. Mudou o dia ou a hora: volta para o lugar da data
     const same = !!previous && previous.date === item.date && (previous.time ?? '') === (item.time ?? '');
-    const saved = { ...item, position: same ? item.position ?? previous.position : undefined };
+    const saved = withTeam(
+      { ...item, position: same ? item.position ?? previous.position : undefined },
+      previous,
+      this.getTeamDefaults().includes('agenda'),
+    );
     this.setAgenda(previous ? list.map(a => (a.id === item.id ? saved : a)) : [...list, saved]);
   },
 
@@ -410,15 +503,15 @@ export const Repo = {
 
   reorderShortcuts(field: keyof ShortcutsData, list: ShortcutsData[keyof ShortcutsData]): void {
     const sc = this.getShortcuts();
-    this.setShortcuts({ ...sc, [field]: numbered(mergeOrder<{ id: string; position?: number }>(sc[field], list)) });
+    this.setShortcuts({ ...sc, [field]: numbered(mergeOrder<{ id: string; position?: number }>(sc[field], (list as TextShortcut[]).filter(isOwn))) });
   },
 
   reorderAgenda(list: ScheduleItem[]): void {
-    this.setAgenda(numbered(mergeOrder(orderAgenda(this.getAgenda()), list)));
+    this.setAgenda(numbered(mergeOrder(orderAgenda(this.getAgenda()), list.filter(isOwn))));
   },
 
   reorderLeads(list: CRMLead[]): void {
-    this.setCRM(numbered(mergeOrder(orderLeads(this.getCRM()), list)));
+    this.setCRM(numbered(mergeOrder(orderLeads(this.getCRM()), list.filter(isOwn))));
   },
 
   // ── Arquivos: o app e o teclado gravam no mesmo lugar ────────────────
@@ -534,7 +627,7 @@ export const Repo = {
     const sc = this.getShortcuts();
     this.setShortcuts({
       ...sc,
-      texts: [...sc.texts, shortcut],
+      texts: [...sc.texts, withTeam(shortcut, undefined, this.getTeamDefaults().includes('shortcuts'))],
     });
   },
 
@@ -542,7 +635,7 @@ export const Repo = {
     const sc = this.getShortcuts();
     this.setShortcuts({
       ...sc,
-      texts: sc.texts.map(t => (t.id === shortcut.id ? { ...shortcut, position: t.position } : t)),
+      texts: sc.texts.map(t => (t.id === shortcut.id ? withTeam({ ...shortcut, position: t.position }, t, false) : t)),
     });
   },
 
@@ -555,7 +648,7 @@ export const Repo = {
     const sc = this.getShortcuts();
     this.setShortcuts({
       ...sc,
-      audios: [...sc.audios, shortcut],
+      audios: [...sc.audios, withTeam(shortcut, undefined, this.getTeamDefaults().includes('shortcuts'))],
     });
   },
 
@@ -563,7 +656,7 @@ export const Repo = {
     const sc = this.getShortcuts();
     this.setShortcuts({
       ...sc,
-      audios: sc.audios.map(a => (a.id === shortcut.id ? { ...shortcut, position: a.position } : a)),
+      audios: sc.audios.map(a => (a.id === shortcut.id ? withTeam({ ...shortcut, position: a.position }, a, false) : a)),
     });
   },
 
@@ -576,7 +669,12 @@ export const Repo = {
   saveLinkShortcut(link: LinkShortcut): void {
     const sc = this.getShortcuts();
     const exists = sc.links.some(l => l.id === link.id);
-    this.setShortcuts({ ...sc, links: exists ? sc.links.map(l => (l.id === link.id ? { ...link, position: l.position } : l)) : [...sc.links, link] });
+    this.setShortcuts({
+      ...sc,
+      links: exists
+        ? sc.links.map(l => (l.id === link.id ? withTeam({ ...link, position: l.position }, l, false) : l))
+        : [...sc.links, withTeam(link, undefined, this.getTeamDefaults().includes('shortcuts'))],
+    });
   },
 
   deleteLinkShortcut(id: string): void {
@@ -589,7 +687,7 @@ export const Repo = {
    * mudou: o teclado não precisa ler e redesenhar tudo de novo.
    */
   dataSignature(): string {
-    return [KEYS.seller, KEYS.folders, KEYS.companyFolders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.files, KEYS.theme]
+    return [KEYS.seller, KEYS.folders, KEYS.companyFolders, KEYS.companyShared, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.files, KEYS.theme]
       .map(k => storage.getString(k) ?? '')
       .join('\u0000');
   },
@@ -598,9 +696,9 @@ export const Repo = {
     return {
       seller: this.getSeller(),
       folders: this.getCatalog(),
-      shortcuts: this.getShortcuts(),
-      agenda: this.getAgenda(),
-      crm: this.getCRM(),
+      shortcuts: this.getAllShortcuts(),
+      agenda: this.getAllAgenda(),
+      crm: this.getAllCRM(),
       files: this.getFiles(),
       theme: this.getTheme(),
     };

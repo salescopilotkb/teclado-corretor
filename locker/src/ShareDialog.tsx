@@ -23,6 +23,7 @@ const OPTIONS: Array<{ id: Visibility; label: string; hint: string; icon: IconNa
 export function ShareDialog({
   target,
   allowLinks = true,
+  allowPeople = true,
   userId,
   userEmail,
   onClose,
@@ -32,6 +33,8 @@ export function ShareDialog({
   target: { kind: 'folder'; folder: LockerFolder } | { kind: 'file'; file: LockerFile };
   /** Pasta por link: só nos planos Plus e Pro */
   allowLinks?: boolean;
+  /** Pessoas e equipes: o Basic é individual (não compartilha) */
+  allowPeople?: boolean;
   userId: string;
   userEmail: string;
   onClose: () => void;
@@ -189,6 +192,8 @@ export function ShareDialog({
         <h2 id="share-title">{t('Compartilhar "{name}"', { name })}</h2>
 
         {/* Pessoas e equipes */}
+        {allowPeople ? (
+          <>
         <form className="share-add" onSubmit={submitWho}>
           <input
             value={who}
@@ -219,6 +224,10 @@ export function ShareDialog({
             ))}
           </ul>
         ) : null}
+          </>
+        ) : (
+          <p className="muted share-note">{t('O Basic é um plano individual. Para compartilhar com outras pessoas, mude para o Plus ou o Pro no app KEYCON.')}</p>
+        )}
 
         <section className="share-people" aria-label={t('Pessoas e equipes com acesso')}>
           <h3>{t('Pessoas e equipes com acesso')}</h3>

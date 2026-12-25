@@ -5,6 +5,8 @@
  *    "company") entrega só as pastas de produtos dela; o aparelho guarda em
  *    Repo.setCompanyFolders e o app e o teclado mostram junto com as da pessoa
  *    (Repo.getCatalog), só para ver e enviar.
+ *  - ATALHOS, AGENDA E CLIENTES: só o que a conta principal marcou para a equipe vem
+ *    junto (reply.shared); fica em Repo.setCompanyShared, também só para ver e enviar.
  *  - LOCKER: o da empresa já vem pelo locker.ts; aqui só se avisa quando mudou.
  *  - AVISO: a empresa muda o Locker ou os produtos e a linha dela em company_sync
  *    muda (supabase/company-sync.sql). O app do funcionário acompanha só essa linha
@@ -19,10 +21,10 @@ import { supabase } from '../services/supabase';
 import { Repo, storage } from '../storage/storage';
 import { getPlan, hasCompany, onPlanChange } from '../plans/plan';
 import { pullLocker } from '../files/locker';
-import type { ProductFolder } from '../types';
+import type { CompanyShared, ProductFolder } from '../types';
 
 /** A versão da cópia da empresa que o aparelho já tem (não baixa de novo sem mudança). */
-const ETAG_KEY = 'company.products.etag';
+const ETAG_KEY = 'company.shared.etag';
 /** Sem tempo real: confere de novo neste intervalo, com o app aberto. */
 const FALLBACK_MS = 5 * 60 * 1000;
 /** Duas buscas dos produtos seguidas: no mínimo este intervalo (salvo aviso da empresa). */
@@ -39,7 +41,7 @@ export function onCompanyProductsChange(cb: () => void): () => void {
   };
 }
 
-type CompanyReply = { company: string | null; folders?: unknown[]; unchanged?: boolean; etag?: string | null };
+type CompanyReply = { company: string | null; folders?: unknown[]; shared?: Partial<CompanyShared>; unchanged?: boolean; etag?: string | null };
 
 const isFolder = (x: unknown): x is ProductFolder =>
   !!x && typeof x === 'object' && typeof (x as ProductFolder).id === 'string' && Array.isArray((x as ProductFolder).products);
@@ -51,6 +53,9 @@ function save(folders: ProductFolder[], etag: string | null) {
   else storage.delete(ETAG_KEY);
   if (JSON.stringify(Repo.getCompanyFolders()) !== before) listeners.forEach(cb => cb());
 }
+
+/** O último "shared" gravado neste processo (igual = não regrava nem redesenha). */
+let lastShared = '';
 
 let pulling: Promise<void> | null = null;
 /** A empresa avisou no meio de uma busca: a que está em andamento pode trazer a versão anterior. */
@@ -95,9 +100,12 @@ async function doPull(): Promise<void> {
   if (!data.session) return;
   if (!isDependent()) {
     if (Repo.getCompanyFolders().length) save([], null);
+    Repo.setCompanyShared(null);
+    storage.delete(ETAG_KEY);
     return;
   }
-  const etag = Repo.getCompanyFolders().length ? storage.getString(ETAG_KEY) : undefined;
+  // A etiqueta só vale com os dados dela ainda guardados (sair da conta apaga os dados)
+  const etag = Repo.hasCompanyShared() ? storage.getString(ETAG_KEY) : undefined;
   const { data: reply, error } = await supabase.functions.invoke<CompanyReply>('backup', {
     body: { action: 'company', ...(etag ? { etag } : {}) },
   });
@@ -108,7 +116,15 @@ async function doPull(): Promise<void> {
   // Empresa com a assinatura parada: fica o que estava (volta quando ela renovar)
   if (!reply.company) return;
   const folders = (Array.isArray(reply.folders) ? reply.folders : []).filter(isFolder).map(({ fromCompany: _f, ...f }) => f);
-  save(folders, reply.etag ?? null);
+  // Função do servidor ainda antiga: não manda "shared" (não guarda a etiqueta, para buscar de novo)
+  const { shared } = reply;
+  if (shared) {
+    const list = <K extends keyof CompanyShared>(k: K) => (Array.isArray(shared[k]) ? shared[k] : []) as CompanyShared[K];
+    const next: CompanyShared = { texts: list('texts'), audios: list('audios'), links: list('links'), agenda: list('agenda'), crm: list('crm') };
+    if (JSON.stringify(next) !== lastShared || !Repo.hasCompanyShared()) Repo.setCompanyShared(next);
+    lastShared = JSON.stringify(next);
+  }
+  save(folders, shared ? reply.etag ?? null : null);
 }
 
 // ── Aviso da empresa (tempo real) ──────────────────────────────────────────
@@ -192,11 +208,11 @@ export function startCompanySync(): () => void {
 }
 
 /**
- * A empresa mudou os produtos (a cópia dela acabou de subir): avisa os funcionários.
+ * A empresa mudou os produtos ou o que a equipe vê (a cópia dela acabou de subir): avisa os funcionários.
  * Conta sem funcionários: o banco ignora. Sem internet ou banco antigo: nada acontece
  * (os funcionários pegam na próxima conferência).
  */
-export function notifyCompanyProductsChanged(): void {
+export function notifyCompanyChanged(): void {
   if (DEMO_MODE || !hasCompany()) return;
   Promise.resolve(supabase.rpc('company_products_changed')).catch(() => {});
 }

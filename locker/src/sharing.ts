@@ -41,7 +41,7 @@ const fail = (error: unknown) => {
   if (!error) return;
   const message = (error as { message?: string }).message ?? '';
   if (message.includes('plan_limit:share_people')) {
-    throw new Error(t('Seu plano compartilha com até 3 pessoas. Mude para o Plus ou o Pro para compartilhar com mais.'));
+    throw new Error(t('O Basic é um plano individual. Para compartilhar com outras pessoas, mude para o Plus ou o Pro no app KEYCON.'));
   }
   if (message.includes('plan_limit:teams')) throw new Error(t('Seu plano chegou ao limite de equipes. Mude de plano para criar mais.'));
   if (message.includes('plan_limit:team_member_not_dependent')) {

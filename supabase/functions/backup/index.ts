@@ -19,14 +19,17 @@
  *       etag = o que veio no "get" (null = ainda não havia cópia). Se outro aparelho
  *       gravou no meio-tempo: 409 { error: "conflict" } (o app baixa de novo, junta e
  *       tenta outra vez).
- *   { action: "company", etag? }   → { company, folders, etag } | { company, unchanged: true, etag }
- *       Funcionário de uma conta empresa: as pastas de produtos da empresa (só leitura;
+ *   { action: "company", etag? }   → { company, folders, shared, etag } | { company, unchanged: true, etag }
+ *       Funcionário de uma conta empresa: as pastas de produtos da empresa e, em shared,
+ *       só os atalhos, compromissos e clientes que ela marcou para a equipe (só leitura;
  *       a cópia inteira da empresa nunca sai daqui). Sem empresa: { company: null, folders: [] }.
  *       etag = o da última vez: sem mudança, não manda tudo de novo.
  * Erros: 401 unauthorized · 400 bad_request · 413 too_large · 502 r2_failed
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { r2FromEnv } from '../_shared/r2.ts';
+import { teamShareOf } from '../_shared/teamShare.ts';
+import type { TeamShare } from '../_shared/teamShare.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -102,19 +105,21 @@ Deno.serve(async req => {
     const known = typeof body.etag === 'string' && body.etag ? body.etag : null;
     const res = await r2.fetch(backupKey(company), { method: 'GET', headers: known ? { 'If-None-Match': known } : {} });
     if (res.status === 304) return json({ company, unchanged: true, etag: known });
-    if (res.status === 404) return json({ company, folders: [], etag: null });
+    if (res.status === 404) return json({ company, folders: [], shared: teamShareOf(null), etag: null });
     if (!res.ok) return json({ error: 'r2_failed' }, 502);
     let folders: unknown[] = [];
+    let shared: TeamShare = teamShareOf(null);
     try {
       const snap = JSON.parse(await res.text()) as { collections?: { folders?: { items?: { d?: unknown }[] } } };
       const items = snap?.collections?.folders?.items;
       folders = (Array.isArray(items) ? items : [])
         .map(x => x?.d)
         .filter(d => !!d && typeof d === 'object' && typeof (d as { id?: unknown }).id === 'string' && Array.isArray((d as { products?: unknown }).products));
+      shared = teamShareOf(snap?.collections);
     } catch {
       folders = [];
     }
-    return json({ company, folders, etag: res.headers.get('ETag') });
+    return json({ company, folders, shared, etag: res.headers.get('ETag') });
   }
 
   return json({ error: 'unknown_action' }, 400);

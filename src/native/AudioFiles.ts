@@ -21,7 +21,7 @@ export function startAudioFiles(): () => void {
   const later = () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
-      Native.sync(Repo.getShortcuts().audios.filter(a => a.audioUrl).map(a => ({ id: a.id, url: a.audioUrl, name: a.title })));
+      Native.sync(Repo.getAllShortcuts().audios.filter(a => a.audioUrl).map(a => ({ id: a.id, url: a.audioUrl, name: a.title })));
     }, DELAY_MS);
   };
   const stopWatching = onShortcutsChange(later);

@@ -38,32 +38,31 @@ import { LegalScreen } from './ProfileSettingsScreen';
 
 /** O que cada plano inclui (o mesmo de supabase/plans.sql). */
 const FEATURES: Record<PaidPlan, { storage: string; items: string[] }> = {
+  // Decisão do dono (2026-12-25): Basic é individual; a equipe começa no Plus
   basic: {
     storage: '100 GB',
     items: [
-      'Teclado completo, Agenda e Clientes (CRM)',
+      'Acesso completo ao teclado',
       'Produtos, atalhos e arquivos sem limite',
-      'Locker no computador',
-      'Compartilhe com até 3 pessoas',
-      'Vídeos de até 64 MB',
-      'Lixeira guarda por 30 dias',
+      'Agenda e Clientes (CRM)',
+      'Locker também no computador',
+      'Plano individual, para 1 pessoa',
     ],
   },
   plus: {
     storage: '500 GB',
     items: [
       'Tudo do Basic',
-      'Compartilhe com quantas pessoas quiser',
+      '1 conta principal + 2 pessoas na equipe',
+      'Produtos e Locker sincronizados com a equipe',
+      'Você escolhe quais atalhos, agenda e clientes a equipe vê',
       'Pastas inteiras por link',
       'Arquivos sem internet no computador',
-      'Vídeos de até 256 MB',
-      'Lixeira guarda por 60 dias',
     ],
   },
   pro: {
     storage: '1 TB',
-    // Equipe só no Pro (decisão de 2026-12-21): Basic e Plus não têm equipe
-    items: ['Tudo do Plus', '1 equipe com até 5 pessoas', 'Vídeos de até 1 GB', 'Lixeira guarda por 90 dias', 'Suporte prioritário'],
+    items: ['Tudo do Plus', '1 conta principal + 5 pessoas na equipe', 'Suporte prioritário'],
   },
 };
 

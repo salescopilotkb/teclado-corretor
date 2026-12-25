@@ -35,6 +35,7 @@ import { PhoneField } from '../components/PhoneField';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Button, Card, CardText, CardTitle, EmptyState, Page, ScreenTitle, SubHeader } from '../components/ui';
 import { GlowCard } from '../components/GlowCard';
+import { CompanyBadge, TeamSectionCard, TeamSwitch, useCanShareWithTeam } from '../components/TeamShare';
 import { useStoredList } from '../hooks/useStoredList';
 
 interface Props {
@@ -48,8 +49,12 @@ type Section =
   | { name: 'detail'; id: string }
   | { name: 'form'; id: string | null };
 
+// Funcionário: os clientes que a conta principal mostra para a equipe entram junto
+const readLeads = () => Repo.getAllCRM();
+
 export function ClientsScreen({ onSchedule }: Props) {
-  const [leads, reload] = useStoredList(Repo.getCRM);
+  const [leads, reload] = useStoredList(readLeads);
+  const own = leads.filter(l => !l.fromCompany);
   const [section, setSection] = useState<Section>({ name: 'list' });
   const segment = getSegment(Repo.getSegment());
 
@@ -70,7 +75,7 @@ export function ClientsScreen({ onSchedule }: Props) {
   if (section.name === 'tags') {
     return (
       <TagsSection
-        leads={leads}
+        leads={own}
         onBack={() => setSection({ name: 'list' })}
         onChanged={reload}
       />
@@ -133,6 +138,7 @@ export function ClientsScreen({ onSchedule }: Props) {
       onNew={() => setSection({ name: 'form', id: null })}
       onTags={() => setSection({ name: 'tags' })}
       onTalk={talk}
+      onChanged={reload}
     />
   );
 }
@@ -144,6 +150,7 @@ function LeadList({
   onNew,
   onTags,
   onTalk,
+  onChanged,
 }: {
   leads: CRMLead[];
   stages: string[];
@@ -152,7 +159,9 @@ function LeadList({
   /** Criar e organizar etiquetas. */
   onTags: () => void;
   onTalk: (lead: CRMLead) => void;
+  onChanged: () => void;
 }) {
+  const canShare = useCanShareWithTeam();
   const colors = useColors();
   const styles = useStyles();
   const [stage, setStage] = useState<string | null>(null);
@@ -258,7 +267,9 @@ function LeadList({
               </Text>
               <Text style={styles.leadMeta} numberOfLines={1}>
                 {t(l.stage)} · {lastContactLabel(l)}
+                {canShare && l.team ? ` · ${t('Equipe vê')}` : ''}
               </Text>
+              {l.fromCompany ? <CompanyBadge /> : null}
               <TagList tags={l.tags} max={3} />
             </View>
             {whatsappLink(l.phone) ? (
@@ -269,6 +280,7 @@ function LeadList({
           </GlowCard>
         ))}
       </View>
+      <TeamSectionCard section="crm" items={leads.filter(l => !l.fromCompany)} onChanged={onChanged} />
     </Page>
   );
 }
@@ -383,8 +395,9 @@ function LeadDetail({
   tags: string[];
 }) {
   const styles = useStyles();
+  const canShare = useCanShareWithTeam();
   const link = whatsappLink(lead.phone);
-  const next = upcoming(Repo.getAgenda().filter(a => a.clientId === lead.id), 3);
+  const next = upcoming(Repo.getAllAgenda().filter(a => a.clientId === lead.id), 3);
   return (
     <Page>
       <SubHeader title={t('Clientes')} onBack={onBack} />
@@ -394,6 +407,7 @@ function LeadDetail({
         </View>
         <View style={styles.flex}>
           <Text style={styles.profileName}>{lead.clientName}</Text>
+          {lead.fromCompany ? <CompanyBadge /> : null}
           <Text style={styles.leadMeta}>{lead.phone || t('Sem telefone')}</Text>
           {link ? (
             <Text style={styles.link} numberOfLines={1}>
@@ -413,20 +427,42 @@ function LeadDetail({
 
       {link ? <Button testID="lead-talk" label={t('Conversar no WhatsApp')} icon="compartilhar" onPress={onTalk} /> : null}
 
-      <Card>
-        <CardTitle>{t('Etiquetas')}</CardTitle>
-        <TagPicker
-          available={tags}
-          selected={lead.tags ?? []}
-          onToggle={tag => onSave({ ...lead, tags: toggleTag(lead.tags ?? [], tag) })}
-          onNew={onEdit}
-        />
-      </Card>
+      {canShare ? (
+        <Card>
+          <TeamSwitch
+            testID="lead-team"
+            on={!!lead.team}
+            onChange={team => onSave({ ...lead, team })}
+            text={t('A equipe vê nome, telefone, etapa, etiquetas e anotações, mas não muda nem exclui.')}
+          />
+        </Card>
+      ) : null}
 
-      <Card>
-        <CardTitle>{t('Etapa do funil')}</CardTitle>
-        <ChoiceRow onCard options={stages.map(s => ({ value: s, label: t(s) }))} value={lead.stage} onChange={stage => onSave({ ...lead, stage })} />
-      </Card>
+      {lead.fromCompany ? (
+        <Card>
+          <CardTitle>{t('Etapa do funil')}</CardTitle>
+          <CardText>{t(lead.stage)}</CardText>
+          <TagList tags={lead.tags} />
+          <CardText>{t('Da empresa: só a empresa muda ou exclui.')}</CardText>
+        </Card>
+      ) : (
+        <>
+          <Card>
+            <CardTitle>{t('Etiquetas')}</CardTitle>
+            <TagPicker
+              available={tags}
+              selected={lead.tags ?? []}
+              onToggle={tag => onSave({ ...lead, tags: toggleTag(lead.tags ?? [], tag) })}
+              onNew={onEdit}
+            />
+          </Card>
+
+          <Card>
+            <CardTitle>{t('Etapa do funil')}</CardTitle>
+            <ChoiceRow onCard options={stages.map(s => ({ value: s, label: t(s) }))} value={lead.stage} onChange={stage => onSave({ ...lead, stage })} />
+          </Card>
+        </>
+      )}
 
       <Card>
         <CardTitle>{t('Próximos compromissos')}</CardTitle>
@@ -443,8 +479,12 @@ function LeadDetail({
         <Button label={t('Agendar')} variant="secondary" icon="calendario" onPress={onSchedule} />
       </Card>
 
-      <Button label={t('Editar')} variant="secondary" onPress={onEdit} />
-      <Button label={t('Excluir cliente')} variant="danger" onPress={onDelete} />
+      {lead.fromCompany ? null : (
+        <>
+          <Button label={t('Editar')} variant="secondary" onPress={onEdit} />
+          <Button label={t('Excluir cliente')} variant="danger" onPress={onDelete} />
+        </>
+      )}
     </Page>
   );
 }

@@ -45,7 +45,7 @@ export function saveTextShortcut(id: string | null, title: string, text: string)
   return { ok: true, item };
 }
 
-export function saveLinkShortcut(id: string | null, title: string, url: string, message: string): Saved<LinkShortcut> {
+export function saveLinkShortcut(id: string | null, title: string, url: string, message: string, team?: boolean): Saved<LinkShortcut> {
   if (!title.trim()) return { ok: false, error: t('Informe o título do atalho.') };
   const clean = normalizeUrl(url);
   if (!clean) return { ok: false, error: t('O link não parece válido. Ex: https://seusite.com.br/pagina') };
@@ -59,6 +59,8 @@ export function saveLinkShortcut(id: string | null, title: string, url: string, 
     title: title.trim(),
     url: clean,
     message: cleanLabel(message),
+    // Sem o campo (teclado): fica como já estava (Repo)
+    ...(team === undefined ? {} : { team }),
   };
   Repo.saveLinkShortcut(item);
   // Link novo ou trocado: gera o link curto em segundo plano

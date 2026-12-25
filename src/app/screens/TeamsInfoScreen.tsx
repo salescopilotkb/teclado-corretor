@@ -1,6 +1,6 @@
 /**
  * KEYCON Teams — página que só abre pelo card do carrossel do Início: mostra o que
- * o plano Pro faz por uma empresa com equipe. Quem já é Pro (a conta que assina)
+ * os planos com equipe (Plus e Pro) fazem por uma empresa. Quem já assina um deles
  * vai direto para a equipe; os outros, para os planos.
  */
 import React from 'react';
@@ -25,7 +25,12 @@ const PERKS: Perk[] = [
   {
     icon: 'clientes',
     title: 'Toda a equipe no mesmo teclado',
-    text: '1 equipe com até 5 pessoas. Cada vendedor entra com a própria conta e já encontra o material da empresa no teclado.',
+    text: '1 conta principal com 2 pessoas na equipe no Plus, ou 5 no Pro. Cada vendedor entra com a própria conta e já encontra o material da empresa no teclado.',
+  },
+  {
+    icon: 'atalhos',
+    title: 'Você escolhe o que a equipe vê',
+    text: 'Grave um áudio, escreva um texto ou salve um link para todos usarem. Mostre a sua agenda e os seus clientes, ou deixe privado: só a conta principal decide.',
   },
   {
     icon: 'pasta',
@@ -44,8 +49,8 @@ const PERKS: Perk[] = [
   },
   {
     icon: 'nuvem',
-    title: '1 TB no Locker',
-    text: 'Vídeos de até 1 GB, lixeira que guarda por 90 dias e suporte prioritário.',
+    title: 'Espaço para tudo',
+    text: '500 GB no Plus e 1 TB no Pro, que também tem suporte prioritário.',
   },
 ];
 
@@ -59,7 +64,7 @@ export function TeamsInfoScreen({ onBack, onManage, onPlans }: { onBack: () => v
 
       <GlowCard variant="coral" radius={20} glow={1.2} contentStyle={styles.hero}>
         <CoralTile icon="clientes" width={56} height={56} iconSize={30} />
-        <Text style={styles.overline}>{t('PLANO PRO')}</Text>
+        <Text style={styles.overline}>{t('PLANOS PLUS E PRO')}</Text>
         <Text style={styles.title}>{t('Sua equipe vendendo junto')}</Text>
         <Text style={styles.sub}>
           {t('O mesmo material, as mesmas respostas e o controle na mão da empresa, em qualquer conversa.')}
@@ -81,7 +86,7 @@ export function TeamsInfoScreen({ onBack, onManage, onPlans }: { onBack: () => v
       {owner ? (
         <Button testID="teams-manage" label={t('Gerenciar minha equipe')} onPress={onManage} />
       ) : (
-        <Button testID="teams-plans" label={t('Conhecer o plano Pro')} onPress={onPlans} />
+        <Button testID="teams-plans" label={t('Conhecer os planos com equipe')} onPress={onPlans} />
       )}
     </Page>
   );

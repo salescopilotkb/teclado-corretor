@@ -137,9 +137,9 @@ export function hasCompany(plan: PlanInfo = getPlan()): boolean {
   return plan.limits.maxDependents === null ? plan.plan === 'enterprise' : plan.limits.maxDependents > 0;
 }
 
-/** Conta que assina o Pro ou o Enterprise (o Início troca o botão do Locker por "Teams"). */
+/** Conta que assina um plano com equipe: Plus, Pro ou Enterprise (o Início troca o botão do Locker por "Teams"). */
 export function isTeamsOwner(plan: PlanInfo = getPlan()): boolean {
-  return hasCompany(plan) && (plan.plan === 'pro' || plan.plan === 'enterprise');
+  return hasCompany(plan);
 }
 
 /** Dependente: a conta é da equipe de uma empresa (a assinatura e os dados ficam com ela). */

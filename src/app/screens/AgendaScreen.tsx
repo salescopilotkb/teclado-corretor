@@ -17,6 +17,7 @@ import { glassField } from '../components/GlassBits';
 import { ReminderPicker } from '../../keyboard/components/ReminderPicker';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Button, Card, CardText, CardTitle, Page, ScreenTitle, SubHeader } from '../components/ui';
+import { CompanyBadge, TeamSectionCard, TeamSwitch, useCanShareWithTeam } from '../components/TeamShare';
 import { useStoredList } from '../hooks/useStoredList';
 import { t } from '../../i18n';
 
@@ -25,8 +26,12 @@ interface Props {
   presetClientId?: string | null;
 }
 
+// Funcionário: os compromissos que a conta principal mostra para a equipe entram junto
+const readAgenda = () => Repo.getAllAgenda();
+
 export function AgendaScreen({ presetClientId }: Props) {
-  const [agenda, reload] = useStoredList(Repo.getAgenda);
+  const [agenda, reload] = useStoredList(readAgenda);
+  const own = agenda.filter(a => !a.fromCompany);
   const [selected, setSelected] = useState(todayISO());
   const [view, setView] = useState(() => monthOf(todayISO()));
   const [form, setForm] = useState<{ item: ScheduleItem | null } | null>(() => (presetClientId ? { item: null } : null));
@@ -41,7 +46,7 @@ export function AgendaScreen({ presetClientId }: Props) {
       <AgendaForm
         item={form.item}
         date={form.item?.date ?? selected}
-        leads={Repo.getCRM()}
+        leads={Repo.getAllCRM()}
         presetClientId={form.item ? null : presetClientId ?? null}
         onBack={() => setForm(null)}
         onSave={item => {
@@ -79,18 +84,25 @@ export function AgendaScreen({ presetClientId }: Props) {
           <AgendaRow
             key={item.id}
             item={item}
-            leads={Repo.getCRM()}
+            leads={Repo.getAllCRM()}
             onToggle={() => {
               Repo.saveAgendaItem({ ...item, done: !item.done });
               reload();
             }}
-            onPress={() => setForm({ item })}
+            onPress={() => (item.fromCompany ? showCompanyItem(item) : setForm({ item }))}
           />
         ))}
         <Button label={t('Novo compromisso')} icon="adicionar" onPress={() => setForm({ item: null })} />
       </Card>
+      <TeamSectionCard section="agenda" items={own} onChanged={reload} />
     </Page>
   );
+}
+
+/** Compromisso da empresa: só para ver (quem muda é a conta principal). */
+function showCompanyItem(item: ScheduleItem) {
+  const lines = [`${formatDayLong(item.date)}${item.time ? ` · ${item.time}` : t(' · dia todo')}`, item.clientName, item.notes, t('Da empresa: só a empresa muda ou exclui.')];
+  Alert.alert(item.title, lines.filter(Boolean).join('\n'));
 }
 
 /** Android 12+ sem "Alarmes e lembretes": o aviso pode atrasar uns minutos. Oferece ligar. */
@@ -115,6 +127,7 @@ function AgendaRow({
   const colors = useColors();
   const styles = useStyles();
 
+  const canShare = useCanShareWithTeam();
   // WhatsApp do compromisso (o digitado ou o do cliente do CRM)
   const phone = item.clientPhone || (item.clientId ? leads.find(l => l.id === item.clientId)?.phone : undefined);
   /** Com WhatsApp: o ícone abre direto a conversa com a pessoa (como no CRM). */
@@ -143,7 +156,9 @@ function AgendaRow({
 
   return (
     <View style={[styles.row, item.done && styles.rowDone]}>
+      {/* Da empresa: marcar como feito é da conta principal */}
       <Pressable
+        disabled={item.fromCompany}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: item.done }}
         hitSlop={8}
@@ -161,7 +176,9 @@ function AgendaRow({
             {item.time ? ` · ${item.time}` : t(' · dia todo')}
             {item.clientName ? ` · ${item.clientName}` : ''}
             {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
+            {canShare && item.team ? ` · ${t('Equipe vê')}` : ''}
           </Text>
+          {item.fromCompany ? <CompanyBadge /> : null}
           {/* O assunto embaixo do horário: para saber do que se trata */}
           {item.notes ? (
             <Text style={styles.rowNotes} numberOfLines={2}>
@@ -170,7 +187,7 @@ function AgendaRow({
           ) : null}
         </Pressable>
         {/* Embaixo do texto: ao lado, ele ficava espremido em tela estreita */}
-        {chat || (item.kind === 'meeting' && !item.done) ? (
+        {chat || (item.kind === 'meeting' && !item.done && !item.fromCompany) ? (
           <View style={styles.rowActions}>
             {chat ? (
               <Pressable
@@ -183,7 +200,7 @@ function AgendaRow({
                 <Icon name="whatsapp" size={20} color={colors.primaryText} />
               </Pressable>
             ) : null}
-            {item.kind === 'meeting' && !item.done && (
+            {item.kind === 'meeting' && !item.done && !item.fromCompany && (
               <Pressable accessibilityLabel={t('Enviar confirmação')} style={styles.send} onPress={handleConfirm}>
                 <Icon name="respostas" size={16} color={colors.primaryText} />
                 <Text style={styles.sendText}>{t('Confirmar')}</Text>
@@ -230,6 +247,8 @@ function AgendaForm({
   const [reminder, setReminder] = useState<ReminderOption>(item ? item.reminder ?? 'none' : DEFAULT_REMINDER);
   const [reminderAt, setReminderAt] = useState<string | undefined>(item?.reminderAt);
 
+  const [team, setTeam] = useState(item ? !!item.team : Repo.getTeamDefaults().includes('agenda'));
+
   const save = () => {
     if (!title.trim()) {
       Alert.alert(t('Atenção'), t('Dê um título ao compromisso.'));
@@ -252,6 +271,7 @@ function AgendaForm({
       reminder,
       reminderAt: reminder === 'custom' ? reminderAt : undefined,
       done: item?.done ?? false,
+      team,
     });
   };
 
@@ -361,6 +381,8 @@ function AgendaForm({
         </Card>
       )}
 
+      <TeamFormCard on={team} onChange={setTeam} />
+
       <Button label={t('Salvar')} onPress={save} />
       {item && (
         <Button
@@ -375,6 +397,20 @@ function AgendaForm({
         />
       )}
     </Page>
+  );
+}
+
+function TeamFormCard({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  if (!useCanShareWithTeam()) return null;
+  return (
+    <Card>
+      <TeamSwitch
+        testID="agenda-team"
+        on={on}
+        onChange={onChange}
+        text={t('A equipe vê título, dia, hora, assunto e nome do cliente. O telefone do cliente só aparece se ele também estiver visível para a equipe.')}
+      />
+    </Card>
   );
 }
 

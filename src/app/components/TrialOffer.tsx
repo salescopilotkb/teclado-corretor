@@ -25,7 +25,7 @@ const BENEFITS = [
   '500 GB no Locker para fotos e vídeos',
   'Agenda e Clientes (CRM)',
   'Produtos, atalhos e arquivos sem limite',
-  'Compartilhe com quantas pessoas quiser',
+  '1 conta principal + 2 pessoas na equipe',
 ];
 
 export function TrialOffer({ enabled }: { enabled: boolean }) {

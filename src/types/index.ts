@@ -60,6 +60,13 @@ export interface ProductFolder {
 
 export interface TextShortcut {
   id: string;
+  /**
+   * Conta principal: a equipe vê este item (sem o campo = privado, só da pessoa).
+   * Ver supabase/functions/_shared/teamShare.ts.
+   */
+  team?: boolean;
+  /** Funcionário: veio da conta principal, só para ver e enviar (Repo.getAll...). */
+  fromCompany?: boolean;
   /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
   position?: number;
   title: string;
@@ -68,6 +75,13 @@ export interface TextShortcut {
 
 export interface AudioShortcut {
   id: string;
+  /**
+   * Conta principal: a equipe vê este item (sem o campo = privado, só da pessoa).
+   * Ver supabase/functions/_shared/teamShare.ts.
+   */
+  team?: boolean;
+  /** Funcionário: veio da conta principal, só para ver e enviar (Repo.getAll...). */
+  fromCompany?: boolean;
   /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
   position?: number;
   title: string;
@@ -81,6 +95,13 @@ export interface AudioShortcut {
 /** Link para envio rápido (site, catálogo, agenda online, Pix...). */
 export interface LinkShortcut {
   id: string;
+  /**
+   * Conta principal: a equipe vê este item (sem o campo = privado, só da pessoa).
+   * Ver supabase/functions/_shared/teamShare.ts.
+   */
+  team?: boolean;
+  /** Funcionário: veio da conta principal, só para ver e enviar (Repo.getAll...). */
+  fromCompany?: boolean;
   /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
   position?: number;
   title: string;
@@ -92,6 +113,15 @@ export interface LinkShortcut {
   /** O link para o qual o `shortUrl` foi feito. */
   shortFor?: string;
 }
+
+/** O que a conta principal marcou para a equipe, no aparelho do funcionário. */
+export interface CompanyShared extends ShortcutsData {
+  agenda: ScheduleItem[];
+  crm: CRMLead[];
+}
+
+/** As partes do app que a conta principal pode mostrar para a equipe. */
+export type TeamSection = 'shortcuts' | 'agenda' | 'crm';
 
 export interface ShortcutsData {
   texts: TextShortcut[];
@@ -170,6 +200,13 @@ export type ReminderOption = 'none' | 'at' | '15m' | '30m' | '1h' | '1d' | 'cust
 /** Compromisso da agenda: reunião (com hora) ou tarefa. Mesmo dado no app e no teclado. */
 export interface ScheduleItem {
   id: string;
+  /**
+   * Conta principal: a equipe vê este item (sem o campo = privado, só da pessoa).
+   * Ver supabase/functions/_shared/teamShare.ts.
+   */
+  team?: boolean;
+  /** Funcionário: veio da conta principal, só para ver e enviar (Repo.getAll...). */
+  fromCompany?: boolean;
   /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
   position?: number;
   kind: AgendaKind;
@@ -199,6 +236,13 @@ export interface ScheduleItem {
 /** Cliente no funil de vendas (CRM). */
 export interface CRMLead {
   id: string;
+  /**
+   * Conta principal: a equipe vê este item (sem o campo = privado, só da pessoa).
+   * Ver supabase/functions/_shared/teamShare.ts.
+   */
+  team?: boolean;
+  /** Funcionário: veio da conta principal, só para ver e enviar (Repo.getAll...). */
+  fromCompany?: boolean;
   /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
   position?: number;
   clientName: string;

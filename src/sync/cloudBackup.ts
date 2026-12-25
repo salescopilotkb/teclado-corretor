@@ -30,13 +30,14 @@ import { syncUserWordsOwner, USER_WORDS_PREFIX } from '../keyboard/typing/userWo
 import { cancelIdle, runWhenIdle } from '../keyboard/utils/idle';
 import { exportKeyboardSettings, importKeyboardSettings, KEYBOARD_SETTING_KEYS } from '../keyboard/keyboardSettings';
 import { syncShortLinks } from '../catalog/shortLinks';
-import { notifyCompanyProductsChanged } from '../company/companySync';
+import { notifyCompanyChanged } from '../company/companySync';
+import { teamShareOf } from '../../supabase/functions/_shared/teamShare';
 
 /** Idiomas do dicionário do teclado. */
 const DICTIONARY_LANGS: readonly Lang[] = ['pt', 'en', 'es'];
 /** Mudou algo do teclado que vai na cópia (dicionário ou ajustes). */
 const isKeyboardKey = (key: string) => key.startsWith(USER_WORDS_PREFIX) || KEYBOARD_SETTING_KEYS.includes(key);
-import type { ShortcutsData } from '../types';
+import type { ShortcutsData, TeamSection } from '../types';
 
 const FUNCTION = 'backup';
 const META_KEY = 'backup.meta';
@@ -84,6 +85,9 @@ const COLLECTIONS = {
       if (followUp) out.push({ id: 'followUp', text: followUp } as Item);
       const dock = Repo.getDock();
       if (dock) out.push({ id: 'dock', ids: dock } as Item);
+      // Conta principal: o que já nasce visível para a equipe
+      const team = Repo.getTeamDefaults();
+      if (team.length) out.push({ id: 'teamDefaults', ids: team } as Item);
       // Configurações do teclado: só depois que a pessoa mexeu em alguma (senão um
       // celular recém-instalado passaria os padrões por cima dos ajustes dela)
       const keyboard = exportKeyboardSettings();
@@ -96,6 +100,8 @@ const COLLECTIONS = {
       Repo.setFollowUpTemplate(typeof followUp?.text === 'string' ? followUp.text : '');
       const dock = items.find(x => x.id === 'dock');
       Repo.setDock(dock && Array.isArray(dock.ids) ? dock.ids.filter((x): x is string => typeof x === 'string') : null);
+      const teamIds = items.find(x => x.id === 'teamDefaults')?.ids;
+      Repo.setTeamDefaults(Array.isArray(teamIds) ? (teamIds as TeamSection[]) : []);
       const keyboard = items.find(x => x.id === 'keyboard') as (Item & { values?: unknown }) | undefined;
       if (keyboard && keyboard.values && typeof keyboard.values === 'object') importKeyboardSettings(keyboard.values as Record<string, unknown>);
     },
@@ -408,10 +414,12 @@ async function doSync(): Promise<void> {
     const etag = got.data.etag?.replace(/^W\//, '') ?? null;
     const put = await callBackup<{ etag: string | null }>({ action: 'put', data: snapshot, etag });
     if (put.ok) {
-      // Conta empresa: os produtos mudaram, os funcionários buscam (src/company/companySync.ts)
+      // Conta empresa: mudou algo que a equipe vê (produtos ou o que foi marcado para ela), os
+      // funcionários buscam (src/company/companySync.ts). Mudança só no que é privado não avisa ninguém
       const theirs = remote?.collections.folders;
       const mine = merged.folders.cloud;
-      if (theirs ? signature(mine) !== signature(theirs) : !emptyCollection(mine)) notifyCompanyProductsChanged();
+      const productsChanged = theirs ? signature(mine) !== signature(theirs) : !emptyCollection(mine);
+      if (productsChanged || JSON.stringify(teamShareOf(collections)) !== JSON.stringify(teamShareOf(remote?.collections))) notifyCompanyChanged();
       return;
     }
     if (put.error !== 'conflict') return; // sem internet: sobe na próxima vez (as datas já estão guardadas)

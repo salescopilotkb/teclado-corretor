@@ -64,6 +64,10 @@ const FILTERS: Array<{ kind: ShortcutKind; label: string; icon: IconName }> = [
   { kind: 'link', label: 'Link', icon: 'compartilhar' },
 ];
 
+/** Funcionário: o que é da empresa aparece marcado (tocar envia; mudar é só da conta principal). */
+const fromCompany = (item: { fromCompany?: boolean }, subtitle?: string) =>
+  item.fromCompany ? [t('Da empresa'), subtitle].filter(Boolean).join(' · ') : subtitle;
+
 type Screen = { name: 'list' } | { name: 'search' } | { name: 'form'; kind: ShortcutKind; id: string | null };
 
 export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightChange, onCollapse, onChanged }: Props) {
@@ -128,7 +132,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
                   title={item.title}
                   subtitle={applyTemplate(item.text, seller)}
                   icon="respostas"
-                  onPress={() => setScreen({ name: 'form', kind: 'text', id: item.id })}
+                  onPress={() => (item.fromCompany ? close(() => sendText(item))() : setScreen({ name: 'form', kind: 'text', id: item.id }))}
                   trailing={<UseButton testID={`use-search-text-${item.id}`} onPress={close(() => sendText(item))} />}
                 />
               ))}
@@ -141,7 +145,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
                   subtitle={item.transcript ? `"${item.transcript}"` : undefined}
                   meta={item.duration || undefined}
                   icon="audio"
-                  onPress={() => setScreen({ name: 'form', kind: 'audio', id: item.id })}
+                  onPress={() => (item.fromCompany ? close(() => sendAudio(item))() : setScreen({ name: 'form', kind: 'audio', id: item.id }))}
                   trailing={
                     <View style={styles.audioActions}>
                       <AudioPlayButton uri={item.audioUrl} duration={item.duration} compact testID={`play-search-audio-${item.id}`} />
@@ -165,7 +169,7 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
                   title={item.title}
                   subtitle={item.url}
                   icon="compartilhar"
-                  onPress={() => setScreen({ name: 'form', kind: 'link', id: item.id })}
+                  onPress={() => (item.fromCompany ? close(() => sendLink(item))() : setScreen({ name: 'form', kind: 'link', id: item.id }))}
                   trailing={<UseButton testID={`use-search-link-${item.id}`} onPress={close(() => sendLink(item))} />}
                 />
               ))}
@@ -240,8 +244,8 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
               testID={`shortcut-text-${item.id}`}
               icon="respostas"
               title={item.title}
-              subtitle={applyTemplate(item.text, seller)}
-              onPress={() => edit(item.id)}
+              subtitle={fromCompany(item, applyTemplate(item.text, seller))}
+              onPress={() => (item.fromCompany ? sendText(item) : edit(item.id))}
               trailing={<UseButton testID={`use-text-${item.id}`} onPress={() => sendText(item)} />}
             />
           )}
@@ -269,16 +273,16 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
               leading={
                 canDragAudio() ? (
                   <AudioDrag url={item.audioUrl} name={item.title}>
-                    <Pressable onPress={() => edit(item.id)} onLongPress={keepHold} hitSlop={8}>
+                    <Pressable onPress={() => (item.fromCompany ? sendAudio(item) : edit(item.id))} onLongPress={keepHold} hitSlop={8}>
                       <IconTile name="audio" size={36} />
                     </Pressable>
                   </AudioDrag>
                 ) : undefined
               }
               title={item.title}
-              subtitle={item.transcript ? `"${item.transcript}"` : undefined}
+              subtitle={fromCompany(item, item.transcript ? `"${item.transcript}"` : undefined)}
               meta={item.duration || undefined}
-              onPress={() => edit(item.id)}
+              onPress={() => (item.fromCompany ? sendAudio(item) : edit(item.id))}
               trailing={
                 // Ouvir (saber qual áudio é) e Usar (enviar na conversa)
                 <View style={styles.audioActions}>
@@ -310,8 +314,8 @@ export function ShortcutsTab({ shortcuts, seller, onInsert, onShare, onHeightCha
               testID={`shortcut-link-${item.id}`}
               icon="compartilhar"
               title={item.title}
-              subtitle={item.message ? `${item.message} · ${item.url}` : item.url}
-              onPress={() => edit(item.id)}
+              subtitle={fromCompany(item, item.message ? `${item.message} · ${item.url}` : item.url)}
+              onPress={() => (item.fromCompany ? sendLink(item) : edit(item.id))}
               trailing={<UseButton testID={`use-link-${item.id}`} onPress={() => sendLink(item)} />}
             />
           )}

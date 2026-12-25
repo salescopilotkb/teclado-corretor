@@ -1,5 +1,5 @@
 /**
- * Equipe da empresa (só no Pro: 1 equipe com até 5 pessoas; Basic e Plus não têm equipe).
+ * Equipe da empresa (Plus: 2 pessoas; Pro: 5 pessoas; o Basic é individual).
  *
  * A conta que assina CONVIDA cada pessoa (nome e e-mail): o app dá um link de uso
  * único (7 dias) para mandar pelo WhatsApp ou e-mail, e a pessoa cria a própria senha
@@ -132,7 +132,7 @@ export function CompanyScreen({ onBack }: { onBack: () => void }) {
         </CardTitle>
         <CardText>
           {t(
-            'Convide cada pessoa pelo e-mail: ela recebe um link, cria a própria senha e entra no app. Ela vê e baixa o Locker da empresa e tem teclado, produtos, atalhos, clientes e agenda só dela.',
+            'Convide cada pessoa pelo e-mail: ela recebe um link, cria a própria senha e entra no app. Ela usa os produtos e o Locker da empresa, vê o que você marcar para a equipe em Atalhos, Agenda e Clientes, e tem o próprio espaço, só dela.',
           )}
         </CardText>
       </Card>
