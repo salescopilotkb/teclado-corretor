@@ -791,12 +791,29 @@
     flex-wrap: wrap;
   }
   .produto-form-body {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
     gap: 18px;
     padding: 0 16px 18px;
   }
   .produto-solta {
     min-height: 220px;
+  }
+  /* Em uma coluna, a altura segue a foto: com 100% ela passava por cima do nome */
+  .produto-solta {
+    flex: none;
+    align-self: stretch;
+  }
+  .produto-solta.has {
+    display: flex;
+    flex-direction: column;
+  }
+  .produto-campos {
+    flex: none;
+  }
+  .produto-solta > img {
+    height: auto;
+    max-height: 260px;
   }
   .produto-form header,
   .produto-form footer {
