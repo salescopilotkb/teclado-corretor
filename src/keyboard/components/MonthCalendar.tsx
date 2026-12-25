@@ -78,7 +78,8 @@ export const MonthCalendar = memo(({ view, onViewChange, selected, onSelect, bus
                 focusable={false}
                 style={[styles.cell, { height: cellHeight }]}
                 onPress={() => onSelect(iso)}>
-                <View style={[styles.day, isSelected && styles.daySelected, !isSelected && isToday && styles.dayToday]}>
+                {/* key: no Android, dar fundo a uma View que já existe perde o arredondamento (dia escolhido ficava quadrado) */}
+                <View key={isSelected ? 'on' : 'off'} style={[styles.day, isSelected && styles.daySelected, !isSelected && isToday && styles.dayToday]}>
                   <Text style={[styles.dayText, isSelected && styles.dayTextSelected, !isSelected && isToday && styles.dayTextToday]}>
                     {Number(iso.slice(8))}
                   </Text>
