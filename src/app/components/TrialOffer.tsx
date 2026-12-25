@@ -45,7 +45,7 @@ export function TrialOffer({ enabled }: { enabled: boolean }) {
     (async () => {
       for (let i = 0; i < 5 && alive; i++) {
         const offers = await loadOffers().catch(() => null);
-        const plus = offers?.find(o => o.plan === TRIAL_PLAN);
+        const plus = offers?.find(o => o.plan === TRIAL_PLAN && o.period === 'monthly');
         if (plus) {
           if (alive && plus.trial) {
             storage.set(seenKey(userId), new Date().toISOString());

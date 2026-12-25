@@ -9,12 +9,16 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { getLanguage, t } from '../../i18n';
-import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
+import { glassBorder, makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Icon } from '../../keyboard/components/Icon';
 import { lockerPlanName } from '../../files/limits';
 import { PRIVACY, TERMS } from '../../legal/legal';
 import {
+  annualPerMonth,
+  ANNUAL_DISCOUNT,
+  BILLING_PERIODS,
   BillingError,
+  currentPeriod,
   DEVICE_STORE,
   listPrice,
   loadOffers,
@@ -29,7 +33,7 @@ import {
   TRIAL_DAYS,
   TRIAL_PLAN,
 } from '../../plans/billing';
-import type { PaidPlan, StoreOffer } from '../../plans/billing';
+import type { BillingPeriod, PaidPlan, StoreOffer } from '../../plans/billing';
 import { refreshPlan } from '../../plans/plan';
 import type { PlanInfo } from '../../plans/plan';
 import { usePlan } from '../../plans/usePlan';
@@ -77,6 +81,9 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
   const plan = usePlan();
   const [offers, setOffers] = useState<StoreOffer[] | null>(null);
   const [busy, setBusy] = useState<PaidPlan | 'restore' | null>(null);
+  const [period, setPeriod] = useState<BillingPeriod>('monthly');
+  /** De quanto em quanto tempo a assinatura de agora é cobrada (null = não se sabe). */
+  const [paid, setPaid] = useState<BillingPeriod | null>(null);
   const [legal, setLegal] = useState<'terms' | 'privacy' | null>(null);
 
   useEffect(() => {
@@ -84,20 +91,28 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
     loadOffers()
       .then(setOffers)
       .catch(() => setOffers(null));
+    // Quem já paga por ano abre a tela no anual
+    currentPeriod()
+      .then(p => {
+        setPaid(p);
+        if (p) setPeriod(p);
+      })
+      .catch(() => {});
   }, []);
 
   if (legal) return <LegalScreen doc={legal === 'terms' ? TERMS : PRIVACY} onBack={() => setLegal(null)} />;
 
   const elsewhere = managedElsewhere();
-  const offerOf = (p: PaidPlan) => offers?.find(o => o.plan === p);
+  const offerOf = (p: PaidPlan) => offers?.find(o => o.plan === p && o.period === period);
   // Teste grátis: a loja diz quem ainda tem direito; sem a loja, só quem nunca assinou
-  const trialFor = (p: PaidPlan) => p === TRIAL_PLAN && (offerOf(p)?.trial ?? plan.status === 'free');
+  const trialFor = (p: PaidPlan) => p === TRIAL_PLAN && period === 'monthly' && (offerOf(p)?.trial ?? plan.status === 'free');
 
-  const buy = async (p: PaidPlan) => {
+  const buy = async (p: PaidPlan, every: BillingPeriod = period) => {
     setBusy(p);
     try {
-      const result = await purchase(p);
+      const result = await purchase(p, every);
       if (result === 'ok') {
+        setPaid(await currentPeriod());
         await refreshPlan();
         Alert.alert(t('Pronto!'), t('Seu plano {plan} já está valendo no app, no teclado e no Locker.', { plan: lockerPlanName(p) }));
       }
@@ -135,16 +150,21 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
         <OtherStore plan={plan} busy={busy !== null} onBusy={v => setBusy(v ? 'restore' : null)} />
       ) : null}
 
+      <PeriodTabs value={period} onChange={setPeriod} />
+
       {PAID_PLANS.map(p => {
-        const current = plan.plan === p && (plan.status === 'active' || plan.status === 'trial');
+        const mine = plan.plan === p && (plan.status === 'active' || plan.status === 'trial');
+        // O mesmo plano, mas cobrado de outro jeito (mensal ou anual): dá para trocar
+        const current = mine && (!paid || paid === period);
         const trial = trialFor(p);
         // Sempre em dólar: o valor na moeda da pessoa aparece só no pagamento da loja
-        const price = listPrice(p);
+        const price = listPrice(p, period);
         return (
           <PlanCard
             key={p}
             plan={p}
             price={price}
+            period={period}
             current={current}
             trial={trial}
             disabled={elsewhere || (busy !== null && busy !== p)}
@@ -152,6 +172,10 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
             label={
               current
                 ? t('Seu plano atual')
+                : mine
+                  ? period === 'annual'
+                    ? t('Mudar para o anual')
+                    : t('Mudar para o mensal')
                 : trial
                   ? t('Começar {days} dias grátis', { days: TRIAL_DAYS })
                   : plan.status === 'active' || plan.status === 'trial'
@@ -165,7 +189,7 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
 
       <Text style={styles.currency}>{t('Preços em dólar (US$). Na hora do pagamento, a loja mostra o valor na sua moeda.')}</Text>
 
-      {elsewhere ? null : <Coupon disabled={busy !== null || plan.plan === 'pro'} onPlay={() => buy('pro')} />}
+      {elsewhere ? null : <Coupon disabled={busy !== null || plan.plan === 'pro'} onPlay={() => buy('pro', 'monthly')} />}
 
       <View style={styles.links}>
         <Button
@@ -186,11 +210,11 @@ export function PlansScreen({ onBack }: { onBack: () => void }) {
       <Text style={styles.disclosure}>
         {DEVICE_STORE === 'app_store'
           ? t(
-              'A assinatura é mensal e renova sozinha pelo mesmo preço até você cancelar. O pagamento é cobrado na sua conta Apple ao confirmar a compra. Para não ser cobrado no próximo mês, cancele até 24 horas antes da renovação, em Ajustes › seu nome › Assinaturas. No teste grátis de {days} dias do Plus, a cobrança começa no fim do teste, a menos que você cancele antes.',
+              'A assinatura é mensal ou anual, como você escolher, e renova sozinha pelo mesmo preço até você cancelar. O pagamento é cobrado na sua conta Apple ao confirmar a compra. Para não ser cobrado no próximo período, cancele até 24 horas antes da renovação, em Ajustes › seu nome › Assinaturas. No teste grátis de {days} dias do Plus mensal, a cobrança começa no fim do teste, a menos que você cancele antes.',
               { days: TRIAL_DAYS },
             )
           : t(
-              'A assinatura é mensal e renova sozinha pelo mesmo preço até você cancelar. O pagamento é cobrado na sua conta Google ao confirmar a compra. Para não ser cobrado no próximo mês, cancele antes da renovação, na Google Play › Pagamentos e assinaturas. No teste grátis de {days} dias do Plus, a cobrança começa no fim do teste, a menos que você cancele antes.',
+              'A assinatura é mensal ou anual, como você escolher, e renova sozinha pelo mesmo preço até você cancelar. O pagamento é cobrado na sua conta Google ao confirmar a compra. Para não ser cobrado no próximo período, cancele antes da renovação, na Google Play › Pagamentos e assinaturas. No teste grátis de {days} dias do Plus mensal, a cobrança começa no fim do teste, a menos que você cancele antes.',
               { days: TRIAL_DAYS },
             )}
       </Text>
@@ -384,9 +408,38 @@ function Coupon({ disabled, onPlay }: { disabled: boolean; onPlay: () => void })
   );
 }
 
+/** Mensal ou anual (com o desconto), acima dos três planos. */
+function PeriodTabs({ value, onChange }: { value: BillingPeriod; onChange: (period: BillingPeriod) => void }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.periods} accessibilityRole="tablist">
+      {BILLING_PERIODS.map(p => {
+        const on = p === value;
+        return (
+          <Pressable
+            key={p}
+            testID={`period-${p}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            style={[styles.period, on && styles.periodOn]}
+            onPress={() => onChange(p)}>
+            <Text style={[styles.periodText, on && styles.periodTextOn]}>{p === 'annual' ? t('Anual') : t('Mensal')}</Text>
+            {p === 'annual' ? (
+              <View style={styles.off}>
+                <Text style={styles.offText}>{`-${ANNUAL_DISCOUNT}%`}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function PlanCard({
   plan,
   price,
+  period,
   current,
   trial,
   label,
@@ -396,6 +449,7 @@ function PlanCard({
 }: {
   plan: PaidPlan;
   price: string;
+  period: BillingPeriod;
   current: boolean;
   trial: boolean;
   label: string;
@@ -415,7 +469,8 @@ function PlanCard({
         </View>
         <View style={styles.priceBox}>
           <Text style={styles.price}>{price}</Text>
-          <Text style={styles.per}>{t('por mês')}</Text>
+          <Text style={styles.per}>{period === 'annual' ? t('por ano') : t('por mês')}</Text>
+          {period === 'annual' ? <Text style={styles.per}>{t('dá {price} por mês', { price: annualPerMonth(plan) })}</Text> : null}
         </View>
       </View>
       {trial ? (
@@ -445,6 +500,21 @@ function PlanCard({
 
 const useStyles = makeStyles(colors => ({
   flex: { flex: 1 },
+  periods: {
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+    marginBottom: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceAlt,
+    ...glassBorder(colors),
+  },
+  period: { flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: 'transparent' },
+  periodOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  periodText: { ...typography.label, color: colors.textMuted },
+  periodTextOn: { color: colors.primaryText },
+  off: { backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  offText: { ...typography.caption, color: colors.onPrimary, fontWeight: '700' },
   cardCurrent: { borderWidth: 2, borderColor: colors.primary },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   name: { ...typography.h2, color: colors.text },

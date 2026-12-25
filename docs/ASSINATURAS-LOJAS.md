@@ -3,11 +3,29 @@
 Roteiro da tarefa 10. Siga na ordem. Os nomes e códigos abaixo são os que o app e o
 servidor esperam: copie exatamente.
 
-| Plano | Código do produto (nas duas lojas) | Nível de acesso (RevenueCat) | Preço |
+**Preços de 25/12/2026** (decisão do dono: mensal mais baixo e anual com 33% de desconto).
+
+| Plano | Mensal (código · preço) | Anual (código · preço) | Nível de acesso (RevenueCat) |
 | --- | --- | --- | --- |
-| Basic | `keycon_basic_monthly` | `basic` | US$ 24,99/mês |
-| Plus | `keycon_plus_monthly` | `plus` | US$ 49,99/mês, com 7 dias grátis para quem nunca assinou |
-| Pro | `keycon_pro_monthly` | `pro` | US$ 99,99/mês |
+| Basic | `keycon_basic_monthly` · US$ 14,99 | `keycon_basic_annual` · US$ 119,99 | `basic` |
+| Plus | `keycon_plus_monthly` · US$ 29,99, com 7 dias grátis para quem nunca assinou | `keycon_plus_annual` · US$ 239,99 | `plus` |
+| Pro | `keycon_pro_monthly` · US$ 59,99 | `keycon_pro_annual` · US$ 479,99 | `pro` |
+
+**O que falta fazer nas lojas** (os mensais já existem, com o preço antigo). Faça **antes** de
+publicar o app novo, para o app e a loja mostrarem o mesmo valor:
+
+1. **Google Play:** nos 3 mensais, plano básico `monthly` → mudar o preço (US$ 14,99 / 29,99 /
+   59,99) e **Atualizar preços** nos outros países. Criar 3 assinaturas novas, com os códigos
+   `_annual`, cada uma com o plano básico `annual`: renovação automática, período **1 ano**.
+2. **App Store:** mudar o preço dos 3 mensais. No **mesmo grupo** (`KEYCON Plans`), criar as 3
+   anuais com duração **1 ano**. Níveis: Pro mensal e Pro anual no nível 1, Plus (os dois) no 2 e
+   Basic (os dois) no 3.
+3. **RevenueCat:** importar os 3 produtos novos de cada loja, ligar cada um ao nível de acesso do
+   plano (`basic`, `plus`, `pro`) e pôr na offering `default` mais 3 pacotes: `basic_annual`,
+   `plus_annual` e `pro_annual`.
+4. Teste grátis: continua só no Plus **mensal**. O cupom MAGNETICO continua no Pro mensal.
+5. Quem já assina: antes de baixar o preço, conferir em cada loja se a mudança vale também para
+   os assinantes atuais.
 
 Antes de começar:
 
@@ -32,7 +50,7 @@ Play Console → app KEYCON → **Monetizar com o Google Play** → **Produtos**
    - ID do plano básico: `monthly`;
    - tipo: **Renovação automática**, período de faturamento **1 mês**;
    - **Período de carência:** 7 dias; **Suspensão da conta:** 30 dias (o padrão);
-   - **Preços:** US$ 24,99 (49,99 / 99,99) nos Estados Unidos e **Atualizar preços** para a
+   - **Preços:** US$ 14,99 (29,99 / 59,99) nos Estados Unidos e **Atualizar preços** para a
      Google converter para os outros países;
    - **Salvar** e **Ativar**.
 5. Só no **Plus**: no plano básico `monthly` → **Adicionar oferta**:
@@ -50,25 +68,27 @@ Benefícios: até 4, com no máximo 40 caracteres cada.
 | --- | --- | --- | --- |
 | Nome | KEYCON Basic | KEYCON Plus | KEYCON Pro |
 | Benefício 1 | 100 GB Locker storage | 500 GB Locker storage | 1 TB Locker storage |
-| Benefício 2 | Unlimited products and shortcuts | Share with unlimited people | 1 team with up to 5 people |
+| Benefício 2 | Unlimited products and shortcuts | 1 team: main account + 2 people | 1 team: main account + 5 people |
 | Benefício 3 | Calendar and clients (CRM) | Shareable folder links | Priority support |
-| Benefício 4 | Share folders with up to 3 people | Everything in Basic | Everything in Plus |
-| Descrição (interna) | Monthly KEYCON Basic plan: 100 GB in the Locker, unlimited products and shortcuts, calendar and clients (CRM). | Monthly KEYCON Plus plan: 500 GB in the Locker, share with unlimited people, shareable folder links. 7-day free trial for new subscribers. | Monthly KEYCON Pro plan: 1 TB in the Locker, 1 team with up to 5 people, priority support. |
+| Benefício 4 | Individual plan for 1 person | Everything in Basic | Everything in Plus |
+| Descrição (interna) | Monthly KEYCON Basic plan: 100 GB in the Locker, unlimited products and shortcuts, calendar and clients (CRM). | Monthly KEYCON Plus plan: 500 GB in the Locker, 1 team (main account + 2 people), shareable folder links. 7-day free trial for new subscribers. | Monthly KEYCON Pro plan: 1 TB in the Locker, 1 team with up to 5 people, priority support. |
 
 Traduções dos benefícios:
 
 | Plano | Espanhol (es-US) | Português (pt-BR) |
 | --- | --- | --- |
-| Basic | 100 GB de almacenamiento en el Locker · Productos y atajos ilimitados · Calendario y clientes (CRM) · Compartir carpetas con hasta 3 personas | 100 GB de armazenamento no Locker · Produtos e atalhos ilimitados · Agenda e clientes (CRM) · Compartilhe pastas com até 3 pessoas |
-| Plus | 500 GB de almacenamiento en el Locker · Comparte con personas sin límite · Enlaces de carpetas para compartir · Todo lo de Basic | 500 GB de armazenamento no Locker · Compartilhe com pessoas sem limite · Links de pastas para compartilhar · Tudo do Basic |
+| Basic | 100 GB de almacenamiento en el Locker · Productos y atajos ilimitados · Calendario y clientes (CRM) · Plan individual para 1 persona | 100 GB de armazenamento no Locker · Produtos e atalhos ilimitados · Agenda e clientes (CRM) · Plano individual para 1 pessoa |
+| Plus | 500 GB de almacenamiento en el Locker · 1 equipo: cuenta principal + 2 personas · Enlaces de carpetas para compartir · Todo lo de Basic | 500 GB de armazenamento no Locker · 1 equipe: conta principal + 2 pessoas · Links de pastas para compartilhar · Tudo do Basic |
 | Pro | 1 TB de almacenamiento en el Locker · 1 equipo de hasta 5 personas · Soporte prioritario · Todo lo de Plus | 1 TB de armazenamento no Locker · 1 equipe com até 5 pessoas · Suporte prioritário · Tudo do Plus |
+
+Nos planos anuais, os mesmos textos, trocando "Monthly/Mensal/Mensual" por "Annual/Anual/Anual".
 
 Traduções da descrição:
 
 | Plano | Espanhol (es-US) | Português (pt-BR) |
 | --- | --- | --- |
 | Basic | Plan mensual KEYCON Basic: 100 GB en el Locker, productos y atajos ilimitados, agenda y clientes (CRM). | Plano mensal KEYCON Basic: 100 GB no Locker, produtos e atalhos ilimitados, agenda e clientes (CRM). |
-| Plus | Plan mensual KEYCON Plus: 500 GB en el Locker, comparte con personas sin límite, enlaces de carpetas para compartir. Prueba gratis de 7 días para nuevos suscriptores. | Plano mensal KEYCON Plus: 500 GB no Locker, compartilhe com pessoas sem limite, links de pastas para compartilhar. Teste grátis de 7 dias para novos assinantes. |
+| Plus | Plan mensual KEYCON Plus: 500 GB en el Locker, 1 equipo (cuenta principal + 2 personas), enlaces de carpetas para compartir. Prueba gratis de 7 días para nuevos suscriptores. | Plano mensal KEYCON Plus: 500 GB no Locker, 1 equipe (conta principal + 2 pessoas), links de pastas para compartilhar. Teste grátis de 7 dias para novos assinantes. |
 | Pro | Plan mensual KEYCON Pro: 1 TB en el Locker, 1 equipo de hasta 5 personas, soporte prioritario. | Plano mensal KEYCON Pro: 1 TB no Locker, 1 equipe com até 5 pessoas, suporte prioritário. |
 
 Iguais nos três planos:
@@ -88,7 +108,7 @@ App Store Connect → app KEYCON → **Monetização** → **Assinaturas**:
    - **Nome de referência:** `KEYCON Basic` (Plus, Pro);
    - **ID do produto:** o código da tabela;
    - **Duração:** 1 mês;
-   - **Preço:** US$ 24,99 (49,99 / 99,99), deixando a Apple calcular os outros países;
+   - **Preço:** US$ 14,99 (29,99 / 59,99), deixando a Apple calcular os outros países;
    - **Localização** (inglês, português, espanhol): nome de exibição e descrição;
    - **Revisão:** uma captura da tela de planos do app e uma nota (ex.: "Monthly plan with
      100 GB of storage in the KEYCON Locker").
@@ -173,11 +193,12 @@ do mês grátis, a assinatura renova sozinha pelo preço normal, a menos que a p
 
 ## 7. Preços no app
 
-O app mostra sempre o preço em dólar (US$ 24,99 / 49,99 / 99,99), em qualquer país e idioma
+O app mostra sempre o preço em dólar (US$ 14,99 / 29,99 / 59,99 por mês; 119,99 / 239,99 / 479,99
+por ano, no botão Mensal/Anual da tela de planos), em qualquer país e idioma
 (`LIST_PRICES_USD` em `src/plans/billing.ts`). O valor na moeda da pessoa aparece só na tela de
 pagamento da loja.
 
 ## 8. Equipes
 
-Só o **Pro** tem equipe: **1 equipe com até 5 pessoas** (`max_teams` 1 e `max_dependents` 5 em
-`supabase/plans.sql`). Basic e Plus não têm equipe (0 e 0).
+O **Plus** tem 1 equipe com até **2 pessoas** e o **Pro**, 1 equipe com até **5** (`max_teams` e
+`max_dependents` em `supabase/plans.sql`). O Basic é individual. Decisão de 25/12/2026.

@@ -24,24 +24,29 @@ export type PaidPlan = Extract<PlanId, 'basic' | 'plus' | 'pro'>;
 export const PAID_PLANS: PaidPlan[] = ['basic', 'plus', 'pro'];
 const RANK: Record<PaidPlan, number> = { basic: 1, plus: 2, pro: 3 };
 
-/** Os mesmos códigos nas duas lojas e no RevenueCat (na Google, com o plano básico "monthly"). */
-export const PRODUCT_IDS: Record<PaidPlan, string> = {
-  basic: 'keycon_basic_monthly',
-  plus: 'keycon_plus_monthly',
-  pro: 'keycon_pro_monthly',
+/** De quanto em quanto tempo a loja cobra. */
+export type BillingPeriod = 'monthly' | 'annual';
+export const BILLING_PERIODS: BillingPeriod[] = ['monthly', 'annual'];
+
+/** Os mesmos códigos nas duas lojas e no RevenueCat (na Google, com o plano básico "monthly" ou "annual"). */
+export const PRODUCT_IDS: Record<BillingPeriod, Record<PaidPlan, string>> = {
+  monthly: { basic: 'keycon_basic_monthly', plus: 'keycon_plus_monthly', pro: 'keycon_pro_monthly' },
+  annual: { basic: 'keycon_basic_annual', plus: 'keycon_plus_annual', pro: 'keycon_pro_annual' },
 };
+const periodOf = (product: string): BillingPeriod => (BILLING_PERIODS.find(b => Object.values(PRODUCT_IDS[b]).includes(product)) ?? 'monthly');
 
 /**
  * Preço em dólar: o app mostra sempre este, em qualquer país e idioma. O valor na moeda
  * da pessoa só aparece na tela de pagamento da loja (decisão de 2026-12-21).
+ * Valores do dono (2026-12-25): anual = 12 meses com 33% de desconto, nos três planos.
  */
-export const LIST_PRICES_USD: Record<PaidPlan, number> = {
-  basic: 24.99,
-  plus: 49.99,
-  pro: 99.99,
+export const LIST_PRICES_USD: Record<BillingPeriod, Record<PaidPlan, number>> = {
+  monthly: { basic: 14.99, plus: 29.99, pro: 59.99 },
+  annual: { basic: 119.99, plus: 239.99, pro: 479.99 },
 };
+export const ANNUAL_DISCOUNT = 33;
 
-/** Só o Plus tem teste grátis (7 dias). */
+/** Só o Plus mensal tem teste grátis (7 dias). */
 export const TRIAL_DAYS = 7;
 export const TRIAL_PLAN: PaidPlan = 'plus';
 
@@ -50,7 +55,8 @@ export const DEVICE_STORE: 'app_store' | 'play_store' = Platform.OS === 'ios' ? 
 
 export interface StoreOffer {
   plan: PaidPlan;
-  /** "$24.99", "R$ 129,90"... como a loja mostra */
+  period: BillingPeriod;
+  /** "$14.99", "R$ 129,90"... como a loja mostra */
   price: string;
   /** Pode começar pelo teste grátis (a loja diz se a pessoa ainda tem direito) */
   trial: boolean;
@@ -102,15 +108,15 @@ export async function stopBilling(): Promise<void> {
 // ── Planos à venda ──────────────────────────────────────────────────────────
 
 /** O pacote da loja de cada plano (na Google o código vem como "produto:plano-básico"). */
-async function packages(): Promise<Partial<Record<PaidPlan, PurchasesPackage>>> {
+async function packages(): Promise<Array<{ plan: PaidPlan; period: BillingPeriod; pkg: PurchasesPackage }>> {
   const offerings = await Purchases.getOfferings();
   const all = offerings.current?.availablePackages ?? [];
-  const out: Partial<Record<PaidPlan, PurchasesPackage>> = {};
-  for (const plan of PAID_PLANS) {
-    const pkg = all.find(p => p.product.identifier.split(':')[0] === PRODUCT_IDS[plan]);
-    if (pkg) out[plan] = pkg;
-  }
-  return out;
+  return BILLING_PERIODS.flatMap(period =>
+    PAID_PLANS.flatMap(plan => {
+      const pkg = all.find(p => p.product.identifier.split(':')[0] === PRODUCT_IDS[period][plan]);
+      return pkg ? [{ plan, period, pkg }] : [];
+    }),
+  );
 }
 
 /** Os planos à venda nesta loja, com o preço dela. null = cobrança desligada ou loja fora do ar. */
@@ -121,18 +127,16 @@ export async function loadOffers(): Promise<StoreOffer[] | null> {
     // Teste grátis: na Google a oferta só vem para quem tem direito; na Apple, pergunta
     let iosEligible: Record<string, { status: number }> = {};
     if (Platform.OS === 'ios') {
-      const ids = Object.values(pkgs).map(p => p!.product.identifier);
+      const ids = pkgs.map(p => p.pkg.product.identifier);
       iosEligible = ids.length ? await Purchases.checkTrialOrIntroductoryPriceEligibility(ids) : {};
     }
-    const offers = PAID_PLANS.flatMap<StoreOffer>(plan => {
-      const pkg = pkgs[plan];
-      if (!pkg) return [];
+    const offers = pkgs.map<StoreOffer>(({ plan, period, pkg }) => {
       const product = pkg.product;
       const trial =
         Platform.OS === 'ios'
           ? !!product.introPrice && iosEligible[product.identifier]?.status === Purchases.INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_ELIGIBLE
           : !!product.defaultOption?.freePhase;
-      return [{ plan, price: product.priceString, trial }];
+      return { plan, period, price: product.priceString, trial };
     });
     return offers.length ? offers : null;
   } catch {
@@ -140,22 +144,37 @@ export async function loadOffers(): Promise<StoreOffer[] | null> {
   }
 }
 
-/** "US$ 24,99" / "$24.99": o preço que o app mostra (sempre em dólar). */
-export function listPrice(plan: PaidPlan): string {
-  const value = LIST_PRICES_USD[plan];
-  return getLanguage() === 'en' ? `$${value.toFixed(2)}` : `US$ ${value.toFixed(2).replace('.', ',')}`;
-}
+const dollars = (value: number): string => (getLanguage() === 'en' ? `$${value.toFixed(2)}` : `US$ ${value.toFixed(2).replace('.', ',')}`);
+
+/** "US$ 14,99" / "$14.99": o preço que o app mostra (sempre em dólar), pelo mês ou pelo ano. */
+export const listPrice = (plan: PaidPlan, period: BillingPeriod = 'monthly'): string => dollars(LIST_PRICES_USD[period][plan]);
+
+/** Quanto o plano anual dá por mês: "US$ 10,00". */
+export const annualPerMonth = (plan: PaidPlan): string => dollars(LIST_PRICES_USD.annual[plan] / 12);
 
 // ── Comprar, restaurar e acompanhar ─────────────────────────────────────────
 
 /** O plano da loja que está valendo agora (o mais alto), com o produto dele. */
-function activeStorePlan(info: CustomerInfo): { plan: PaidPlan; product: string } | null {
-  let best: { plan: PaidPlan; product: string } | null = null;
+function activeStorePlan(info: CustomerInfo): { plan: PaidPlan; period: BillingPeriod; product: string } | null {
+  let best: { plan: PaidPlan; period: BillingPeriod; product: string } | null = null;
   for (const plan of PAID_PLANS) {
     const ent = info.entitlements.active[plan];
-    if (ent && (!best || RANK[plan] > RANK[best.plan])) best = { plan, product: ent.productIdentifier.split(':')[0] };
+    if (ent && (!best || RANK[plan] > RANK[best.plan])) {
+      const product = ent.productIdentifier.split(':')[0];
+      best = { plan, period: periodOf(product), product };
+    }
   }
   return best;
+}
+
+/** A assinatura de agora é mensal ou anual? null = sem assinatura nesta loja (ou sem a loja). */
+export async function currentPeriod(): Promise<BillingPeriod | null> {
+  if (!billingEnabled() || !configuredFor) return null;
+  try {
+    return activeStorePlan(await Purchases.getCustomerInfo())?.period ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -179,21 +198,22 @@ async function syncPlan(expect?: (p: PlanInfo) => boolean): Promise<PlanInfo> {
 /**
  * Assina (ou muda para) o plano. 'ok' = comprado; 'cancelled' = a pessoa desistiu na
  * loja. Na Google, trocar de plano usa a troca da própria loja: subir vale na hora (e
- * desconta o que sobrou), descer vale na próxima renovação.
+ * desconta o que sobrou), descer vale na próxima renovação. No mesmo plano, do mensal
+ * para o anual vale na hora; do anual para o mensal, na renovação.
  */
-export async function purchase(plan: PaidPlan): Promise<'ok' | 'cancelled'> {
+export async function purchase(plan: PaidPlan, period: BillingPeriod = 'monthly'): Promise<'ok' | 'cancelled'> {
   if (!billingEnabled() || !configuredFor) throw closed();
-  const pkg = (await packages().catch(() => ({}) as Partial<Record<PaidPlan, PurchasesPackage>>))[plan];
+  const pkg = (await packages().catch(() => [])).find(p => p.plan === plan && p.period === period)?.pkg;
   if (!pkg) throw new BillingError(t('Este plano ainda não está à venda nesta loja. Tente de novo em breve.'));
   try {
     let change: Parameters<typeof Purchases.purchasePackage>[2] = null;
     if (Platform.OS === 'android') {
       const current = activeStorePlan(await Purchases.getCustomerInfo());
-      if (current && current.plan !== plan) {
+      if (current && (current.plan !== plan || current.period !== period)) {
+        const up = RANK[plan] > RANK[current.plan] || (plan === current.plan && period === 'annual');
         change = {
           oldProductIdentifier: current.product,
-          replacementMode:
-            RANK[plan] > RANK[current.plan] ? Purchases.STORE_REPLACEMENT_MODE.WITH_TIME_PRORATION : Purchases.STORE_REPLACEMENT_MODE.DEFERRED,
+          replacementMode: up ? Purchases.STORE_REPLACEMENT_MODE.WITH_TIME_PRORATION : Purchases.STORE_REPLACEMENT_MODE.DEFERRED,
         };
       }
     }
