@@ -98,8 +98,21 @@ h1 { font-size: clamp(44px, 6.5vw, 92px); line-height: .98; letter-spacing: -.04
 @keyframes chega { from { opacity: 0; transform: rotateX(76deg) rotateZ(-6deg) translateY(190px); } }
 @keyframes brota { from { opacity: 0; scale: .72; translate: 0 130px; } }
 
+/* exemplos por tipo de negócio */
+.exemplos { overflow: clip; background: linear-gradient(#101115, #0B0C10); }
+.ex-trilho { --lado: max(clamp(20px, 4vw, 40px), calc((100% - 1168px) / 2)); display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; padding-inline: var(--lado); scroll-padding-inline: var(--lado); } .ex-trilho::-webkit-scrollbar { display: none; }
+.ex { position: relative; flex: none; width: 100%; max-width: 1168px; min-height: 728px; scroll-snap-align: start; display: grid; grid-template-columns: 370px auto minmax(0, 1fr); gap: 0 clamp(28px, 4vw, 56px); align-items: center; padding: 0 clamp(28px, 4vw, 56px) 0 0; border-radius: 32px; overflow: hidden; background: radial-gradient(70% 90% at 70% 100%, rgba(241, 120, 96, .22), transparent 70%), #1A1B1F; }
+.ex-pessoa { position: absolute; left: 0; top: 0; width: 500px; height: 100%; object-fit: cover; -webkit-mask: linear-gradient(90deg, #000 62%, transparent); mask: linear-gradient(90deg, #000 62%, transparent); }
+.ex .fone-demo { --s: .74; --w: 344px; grid-column: 2; } .ex .fone-demo .fone-tela { height: calc(850px * var(--s)); } .ex .tela { height: 850px; }
+.ex-texto { display: grid; gap: 18px; } .ex-texto h3 { font-size: clamp(28px, 2.7vw, 38px); line-height: 1.1; letter-spacing: -.03em; font-weight: 700; text-wrap: balance; } .ex-texto p { color: var(--texto-2); font-size: 17.5px; }
+.ex-fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; } .ex-fotos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; }
+.ex .tela[data-modo="products"] :is(.eu, .kb-l), .ex .tela[data-modo="keys"] :is(.kb-p, .usar) { display: none; }
+.ex .usar { top: 207px; }
+.ex-barra { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 22px; } .ex-barra .pausa { margin: 0; flex: none; }
+.ex-botoes { display: flex; gap: 8px; flex-wrap: wrap; } .ex-botoes button { min-height: 46px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--linha); background: none; color: var(--texto-2); font-weight: 600; font-size: 16px; cursor: pointer; transition: background .3s, border-color .3s; } .ex-botoes button:hover { color: #fff; } .ex-botoes [aria-current] { background: #3A2623; border-color: var(--coral); color: #fff; }
+
 /* demonstração */
-.demo { overflow: clip; background: linear-gradient(#101115, #0B0C10); }
+.demo { overflow: clip; padding-top: 0; }
 .demo-in { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: clamp(40px, 8vw, 128px); align-items: center; }
 .demo-copy { display: grid; gap: 32px; }
 .abas { display: grid; }
@@ -155,6 +168,7 @@ h1 { font-size: clamp(44px, 6.5vw, 92px); line-height: .98; letter-spacing: -.04
 .teams { padding-top: 0; }
 .teams-in { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; overflow: hidden; padding: clamp(28px, 5vw, 72px); background: radial-gradient(60% 90% at 82% 86%, rgba(241, 120, 96, .3), transparent 70%), var(--vidro); }
 .teams-in > div:first-child { display: grid; gap: 22px; }
+.equipe-ve { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(32px, 7vw, 104px); align-items: center; padding: clamp(48px, 7vw, 96px) clamp(0px, 5vw, 72px) 0; } .equipe-ve .fone { --w: 310px; } .equipe-ve > div { display: grid; gap: 18px; } .equipe-ve h3 { text-wrap: balance; font-size: clamp(28px, 3.2vw, 42px); line-height: 1.08; letter-spacing: -.032em; font-weight: 700; } .equipe-ve h4 { margin: 0; font-size: 19px; line-height: 1.35; font-weight: 600; letter-spacing: -.012em; } .equipe-ve .pontos { margin: 14px 0; }
 .arte-equipe { margin: -10px -20px -30px 0; } .arte-equipe .sobe { transform: translateY(calc(-8px + var(--p) * 18px)); }
 
 /* o app */
@@ -211,6 +225,9 @@ details p { color: var(--texto-2); padding: 0 44px 26px 0; max-width: 44em; } .a
 }
 @media (max-width: 960px) {
   .nav { display: none; }
+  .ex { max-width: 620px; min-height: 0; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 0 32px; justify-items: center; align-content: start; } .ex-pessoa { position: static; width: 100%; height: auto; aspect-ratio: 5 / 4; object-position: 50% 28%; -webkit-mask: linear-gradient(#000 60%, transparent); mask: linear-gradient(#000 60%, transparent); }
+  .ex-texto { order: 1; padding: 0 24px 28px; margin-top: -8px; width: 100%; gap: 12px; min-height: 178px; align-content: start; } .ex-fotos { display: none; } .ex .fone-demo { grid-column: 1; order: 2; } .ex-trilho { gap: 12px; }
+  .equipe-ve { grid-template-columns: minmax(0, 1fr); justify-items: center; } .equipe-ve > div { order: -1; }
   .hero-in { min-height: 0; padding-block: 48px 0; } .hero-copy { max-width: 640px; }
   .palco { position: relative; right: auto; top: auto; left: 50%; margin: 0 0 0 -450px; height: 640px; scale: .82; transform-origin: 50% 0; margin-bottom: -60px; }
   .demo-in, .faixa-2, .teams-in, .dia-in, .passos-in, .faq-in, .baixar-in, .priv-in { grid-template-columns: minmax(0, 1fr); }
@@ -224,8 +241,9 @@ details p { color: var(--texto-2); padding: 0 44px 26px 0; max-width: 44em; } .a
   h1 { font-size: clamp(42px, 13vw, 58px); } .store { flex: 1 1 150px; padding-inline: 14px; } .store b { font-size: 17px; }
   .palco { scale: .52; margin-bottom: -225px; margin-top: -8px; }
   .fone-demo { --s: .74; --w: 344px; }
+  .ex .fone-demo { --s: .68; --w: 316px; } .ex-barra { flex-wrap: wrap; } .ex-botoes { flex-wrap: nowrap; width: 100%; } .ex-botoes button { flex: 1; padding: 0 6px; font-size: 15px; } .ex-barra .pausa { margin: 0 auto; }
   .planos-in { grid-template-columns: 1fr; } .footer-row { grid-template-columns: 1fr; } .site-footer nav { justify-content: flex-start; } .site-footer { padding-bottom: 104px; } .passos li { padding-left: 74px; } details p { padding-right: 0; }
   #consent { left: 12px; right: 12px; bottom: 12px; }
 }
-@media (max-width: 359px) { .fone-demo { --s: .64; --w: 300px; } }
+@media (max-width: 359px) { .fone-demo { --s: .64; --w: 300px; } .ex .fone-demo { --s: .58; --w: 270px; } .equipe-ve .fone { --w: 270px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

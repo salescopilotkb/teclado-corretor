@@ -2,7 +2,7 @@
 
 // Versão dos arquivos: troque a cada publicação para o navegador não usar imagens antigas
 // (a mesma usada no ?v= de index.html)
-var ASSET_VERSION = '2026122501';
+var ASSET_VERSION = '2026122502';
 
 // ── Preencha aqui quando tiver os links ────────────────────────────────
 // Enquanto um link das lojas estiver vazio, o botão mostra "Em breve".
@@ -50,10 +50,10 @@ var I18N = {
     "d.locker": "Fotos, vídeos e PDFs em pastas. Mande um arquivo ou o link da pasta inteira.",
     "d.products": "Seu catálogo com foto, preço e detalhes. Toque em Usar e ele vai para a conversa.",
     "d.shortcuts": "Respostas prontas em texto, áudio e link, para não digitar tudo de novo.",
-    "d.agenda": "Visitas e tarefas do dia, marcadas sem fechar a conversa.",
+    "d.agenda": "Compromissos e tarefas do dia, marcados sem fechar a conversa.",
     "d.crm": "Cada cliente na etapa certa da venda, com etiquetas e anotações.",
     "demo.ios": "No iPhone, por regra da Apple, fotos e vídeos são copiados e você cola com um toque.",
-    "c.ask": "Oi! Você consegue me mandar as fotos da casa?",
+    "c.ask": "Oi! Você consegue me mandar as fotos do SUV?",
     "c.field": "Mensagem",
     "a.locker": "Teclado KEYCON na aba Locker",
     "a.products": "Teclado KEYCON na aba Produtos",
@@ -63,11 +63,11 @@ var I18N = {
     "a.keys": "Teclado KEYCON com o menu acima das letras",
     "c.send": "Enviar para a conversa",
     "demo.pause": "Pausar",
-    "c.p1": "Casa moderna com piscina",
+    "c.p1": "SUV branco 2023",
     "c.l1": "3 arquivos · locker.keyconapp.com",
-    "c.s1": "Oi! Que bom falar com você. O que você procura?",
+    "c.s1": "Oi! Que bom falar com você. Qual carro você procura?",
     "lk.title": "Uma pasta inteira em um link.",
-    "lk.lead": "O Locker guarda suas fotos, vídeos e documentos por cliente, imóvel ou coleção. Quem recebe o link abre tudo no navegador, sem criar conta.",
+    "lk.lead": "O Locker guarda suas fotos, vídeos e documentos por cliente, produto ou coleção. Quem recebe o link abre tudo no navegador, sem criar conta.",
     "lk.1t": "Vídeo grande cabe",
     "lk.1d": "O KEYCON prepara uma versão mais leve para a conversa, no próprio celular.",
     "lk.2t": "Você escolhe quem vê",
@@ -77,14 +77,14 @@ var I18N = {
     "lk.note": "Pastas inteiras por link fazem parte do Plus e do Pro.",
     "tm.title": "Sua equipe com o mesmo material.",
     "tm.lead": "A conta principal organiza os arquivos e produtos. Eles aparecem no teclado de cada pessoa da equipe, sempre na versão atual.",
-    "tm.note": "Equipes de até 5 pessoas no plano Pro.",
+    "tm.note": "1 conta principal + 2 pessoas no plano Plus, ou + 5 pessoas no Pro.",
     "ap.title": "Organize no app. Use no teclado.",
     "ap.lead": "Produtos, pastas, agenda e clientes ficam em um só app e já aparecem quando você abre qualquer conversa.",
     "s.locker": "Tela do Locker com as pastas e o espaço usado",
-    "s.agenda": "Tela da Agenda com as visitas do dia",
+    "s.agenda": "Tela da Agenda com os compromissos do dia",
     "s.home": "Tela inicial do KEYCON",
     "s.crm": "Tela de clientes por etapa da venda",
-    "s.products": "Tela do catálogo com as casas à venda",
+    "s.products": "Tela do catálogo com bolos e preços",
     "dd.title": "Um teclado para o dia todo.",
     "dd.1t": "Correção e sugestões",
     "dd.1d": "Em português, inglês e espanhol, processadas no celular.",
@@ -119,24 +119,23 @@ var I18N = {
     "pl.month": "/mês",
     "pl.basic.d": "Para quem vende sozinho todos os dias.",
     "pl.basic.1": "100 GB no Locker",
-    "pl.basic.2": "Produtos, atalhos e arquivos sem limite",
-    "pl.basic.3": "Agenda e CRM",
-    "pl.basic.4": "Locker no computador",
-    "pl.basic.5": "Compartilhe com até 3 pessoas",
+    "pl.basic.2": "Acesso completo ao teclado",
+    "pl.basic.3": "Produtos, atalhos e arquivos sem limite",
+    "pl.basic.4": "Agenda e CRM",
+    "pl.basic.5": "Locker no computador",
     "pl.plus": "Plus",
-    "pl.plus.d": "Para quem trabalha com muita foto e vídeo.",
+    "pl.plus.d": "Para equipes pequenas que vendem com o mesmo material.",
     "pl.plus.1": "500 GB no Locker",
     "pl.plus.2": "Tudo do Basic",
-    "pl.plus.3": "Pastas inteiras por link",
-    "pl.plus.4": "Compartilhe com quantas pessoas quiser",
-    "pl.plus.5": "Vídeos de até 256 MB",
+    "pl.plus.3": "1 conta principal + 2 pessoas na equipe",
+    "pl.plus.4": "Produtos e Locker sincronizados com a equipe",
+    "pl.plus.5": "Você escolhe quais atalhos, compromissos e clientes a equipe vê",
     "pl.pro": "Pro",
-    "pl.pro.d": "Para equipes que vendem com o mesmo material.",
+    "pl.pro.d": "Para equipes maiores, com tudo desbloqueado.",
     "pl.pro.1": "1 TB no Locker",
     "pl.pro.2": "Tudo do Plus",
-    "pl.pro.3": "1 equipe com até 5 pessoas",
-    "pl.pro.4": "Vídeos de até 1 GB",
-    "pl.pro.5": "Suporte prioritário",
+    "pl.pro.3": "1 conta principal + 5 pessoas na equipe",
+    "pl.pro.4": "Suporte prioritário",
     "how.title": "Pronto em três passos.",
     "how.1t": "Cadastre no app",
     "how.1d": "Crie sua conta, escolha seu ramo e coloque produtos, fotos e respostas.",
@@ -199,6 +198,52 @@ var I18N = {
     "wl.errConsent": "Para entrar na lista, marque que aceita receber as novidades.",
     "wl.errWhatsapp": "Digite o WhatsApp com o código do país, como +55 11 98765-4321, ou deixe em branco.",
     "demo.play": "Continuar",
+    "nav.examples": "Exemplos",
+    "ex.title": "O que você vende cabe no teclado.",
+    "ex.lead": "Escolha o seu ramo e o KEYCON muda junto: o nome do catálogo, os campos e as etapas da venda.",
+    "a.example": "Teclado KEYCON com os produtos deste negócio",
+    "ex.casa.tab": "Casas",
+    "ex.casa.h": "Para quem vende casas",
+    "ex.casa.p": "Fotos, preço e bairro vão juntos para a conversa. A visita já fica marcada na agenda, ali mesmo.",
+    "ex.casa.ask": "Oi! Você consegue me mandar as fotos da casa?",
+    "ex.casa.i": "Casa moderna com piscina",
+    "ex.casa.alt": "Corretora respondendo no celular em frente a uma casa",
+    "ex.carro.tab": "Carros",
+    "ex.carro.h": "Para quem vende carros",
+    "ex.carro.p": "Ano, preço e fotos de cada carro do pátio. O test drive é marcado na mesma conversa.",
+    "ex.carro.ask": "O SUV branco ainda está disponível?",
+    "ex.carro.i": "SUV branco 2023",
+    "ex.carro.s": "$28,900 · Um dono",
+    "ex.carro.alt": "Vendedor de carros respondendo no celular ao lado de um SUV",
+    "ex.bolo.tab": "Bolos",
+    "ex.bolo.h": "Para quem faz bolos",
+    "ex.bolo.p": "Um cardápio com fotos e preços. Cada encomenda tem seu lugar no CRM, do pedido à entrega.",
+    "ex.bolo.ask": "Você faz bolo para 30 pessoas?",
+    "ex.bolo.i": "Bolo de morango 2 andares",
+    "ex.bolo.s": "$145 · Serve 30 pessoas",
+    "ex.bolo.alt": "Confeiteira respondendo no celular ao lado de um bolo de morango",
+    "ex.unha.tab": "Unhas",
+    "ex.unha.h": "Para quem faz unhas",
+    "ex.unha.p": "Seu trabalho como portfólio, com preço e duração. A cliente escolhe e você marca o horário.",
+    "ex.unha.ask": "Oi! Quanto é a francesinha?",
+    "ex.unha.i": "Francesinha",
+    "ex.unha.alt": "Manicure respondendo no celular na mesa de atendimento",
+    "c.p1d": "$28,900 · Um dono",
+    "tm.vt": "Você escolhe o que a equipe vê.",
+    "tm.vl": "Tudo o que é seu começa privado. Na conta principal, ligue só o que a equipe deve ter.",
+    "tm.1t": "Atalhos",
+    "tm.1d": "Grave um áudio e a equipe toda pode enviar. O mesmo vale para textos e links.",
+    "tm.2t": "Agenda",
+    "tm.2d": "Mostre os compromissos que a equipe precisa saber. Os outros ficam só com você.",
+    "tm.3t": "Clientes",
+    "tm.3d": "Abra um cliente ou todos. A equipe vê e conversa, mas não muda nem exclui.",
+    "tm.vn": "Incluído no Plus e no Pro. Só a conta principal pode compartilhar.",
+    "s.team": "Tela de Atalhos mostrando o que a equipe vê e o que é privado",
+    "pl.basic.6": "Plano individual, para 1 pessoa",
+    "pl.plus.6": "Pastas inteiras por link",
+    "pl.plus.7": "Arquivos sem internet no computador",
+    "faq.9q": "O que a minha equipe vê?",
+    "faq.9a": "Os produtos e arquivos da empresa, sempre atualizados. Seus atalhos, agenda e clientes começam privados, e a conta principal escolhe o que mostrar. A equipe usa o que foi compartilhado, mas não muda nem exclui.",
   },
   es: {
     "store.soon": "Muy pronto en",
@@ -221,10 +266,10 @@ var I18N = {
     "d.locker": "Fotos, videos y PDF en carpetas. Envía un archivo o el enlace de la carpeta completa.",
     "d.products": "Tu catálogo con foto, precio y detalles. Toca Usar y va a la conversación.",
     "d.shortcuts": "Respuestas listas en texto, audio y enlace, para no escribir todo otra vez.",
-    "d.agenda": "Visitas y tareas del día, agendadas sin cerrar la conversación.",
+    "d.agenda": "Citas y tareas del día, agendadas sin cerrar la conversación.",
     "d.crm": "Cada cliente en la etapa correcta de la venta, con etiquetas y notas.",
     "demo.ios": "En iPhone, por regla de Apple, las fotos y los videos se copian y los pegas con un toque.",
-    "c.ask": "¡Hola! ¿Me puedes enviar las fotos de la casa?",
+    "c.ask": "¡Hola! ¿Me puedes enviar las fotos del SUV?",
     "c.field": "Mensaje",
     "a.locker": "Teclado KEYCON en la pestaña Locker",
     "a.products": "Teclado KEYCON en la pestaña Productos",
@@ -234,11 +279,11 @@ var I18N = {
     "a.keys": "Teclado KEYCON con el menú encima de las letras",
     "c.send": "Enviar a la conversación",
     "demo.pause": "Pausar",
-    "c.p1": "Casa moderna con piscina",
+    "c.p1": "SUV blanco 2023",
     "c.l1": "3 archivos · locker.keyconapp.com",
-    "c.s1": "¡Hola! Qué gusto saludarte. ¿Qué buscas?",
+    "c.s1": "¡Hola! Qué gusto saludarte. ¿Qué auto buscas?",
     "lk.title": "Una carpeta completa en un enlace.",
-    "lk.lead": "El Locker guarda tus fotos, videos y documentos por cliente, propiedad o colección. Quien recibe el enlace abre todo en el navegador, sin crear una cuenta.",
+    "lk.lead": "El Locker guarda tus fotos, videos y documentos por cliente, producto o colección. Quien recibe el enlace abre todo en el navegador, sin crear cuenta.",
     "lk.1t": "Los videos grandes caben",
     "lk.1d": "KEYCON prepara una versión más ligera para la conversación, en tu celular.",
     "lk.2t": "Tú eliges quién lo ve",
@@ -248,14 +293,14 @@ var I18N = {
     "lk.note": "Las carpetas completas por enlace son parte de Plus y Pro.",
     "tm.title": "Todo tu equipo con el mismo material.",
     "tm.lead": "La cuenta principal organiza los archivos y productos. Aparecen en el teclado de cada persona del equipo, siempre en la versión actual.",
-    "tm.note": "Equipos de hasta 5 personas en el plan Pro.",
+    "tm.note": "1 cuenta principal + 2 personas en el plan Plus, o + 5 personas en Pro.",
     "ap.title": "Organiza en la app. Usa en el teclado.",
     "ap.lead": "Productos, carpetas, agenda y clientes viven en una sola app y aparecen cuando abres cualquier conversación.",
     "s.locker": "Pantalla del Locker con las carpetas y el espacio usado",
-    "s.agenda": "Pantalla de la Agenda con las visitas del día",
+    "s.agenda": "Pantalla de la Agenda con las citas del día",
     "s.home": "Pantalla de inicio de KEYCON",
     "s.crm": "Pantalla de clientes por etapa de la venta",
-    "s.products": "Pantalla del catálogo con las casas en venta",
+    "s.products": "Pantalla del catálogo con pasteles y precios",
     "dd.title": "Un teclado para todo el día.",
     "dd.1t": "Corrección y sugerencias",
     "dd.1d": "En español, inglés y portugués, procesadas en tu celular.",
@@ -290,24 +335,23 @@ var I18N = {
     "pl.month": "/mes",
     "pl.basic.d": "Para quien vende por su cuenta todos los días.",
     "pl.basic.1": "100 GB en el Locker",
-    "pl.basic.2": "Productos, accesos rápidos y archivos sin límite",
-    "pl.basic.3": "Agenda y CRM",
-    "pl.basic.4": "Locker en la computadora",
-    "pl.basic.5": "Comparte con hasta 3 personas",
+    "pl.basic.2": "Acceso completo al teclado",
+    "pl.basic.3": "Productos, accesos rápidos y archivos sin límite",
+    "pl.basic.4": "Agenda y CRM",
+    "pl.basic.5": "Locker en la computadora",
     "pl.plus": "Plus",
-    "pl.plus.d": "Para quien trabaja con muchas fotos y videos.",
+    "pl.plus.d": "Para equipos pequeños que venden con el mismo material.",
     "pl.plus.1": "500 GB en el Locker",
     "pl.plus.2": "Todo lo de Basic",
-    "pl.plus.3": "Carpetas completas por enlace",
-    "pl.plus.4": "Comparte con todas las personas que quieras",
-    "pl.plus.5": "Videos de hasta 256 MB",
+    "pl.plus.3": "1 cuenta principal + 2 personas en el equipo",
+    "pl.plus.4": "Productos y Locker sincronizados con el equipo",
+    "pl.plus.5": "Tú eliges qué accesos rápidos, citas y clientes ve el equipo",
     "pl.pro": "Pro",
-    "pl.pro.d": "Para equipos que venden con el mismo material.",
+    "pl.pro.d": "Para equipos más grandes, con todo desbloqueado.",
     "pl.pro.1": "1 TB en el Locker",
     "pl.pro.2": "Todo lo de Plus",
-    "pl.pro.3": "1 equipo de hasta 5 personas",
-    "pl.pro.4": "Videos de hasta 1 GB",
-    "pl.pro.5": "Soporte prioritario",
+    "pl.pro.3": "1 cuenta principal + 5 personas en el equipo",
+    "pl.pro.4": "Soporte prioritario",
     "how.title": "Listo en tres pasos.",
     "how.1t": "Regístrate en la app",
     "how.1d": "Crea tu cuenta, elige tu rubro y agrega productos, fotos y respuestas.",
@@ -370,6 +414,52 @@ var I18N = {
     "wl.errConsent": "Para entrar en la lista, marca que aceptas recibir las novedades.",
     "wl.errWhatsapp": "Escribe el WhatsApp con el código del país, como +1 305 555 0123, o déjalo en blanco.",
     "demo.play": "Continuar",
+    "nav.examples": "Ejemplos",
+    "ex.title": "Lo que vendes cabe en el teclado.",
+    "ex.lead": "Elige tu rubro y KEYCON cambia contigo: el nombre del catálogo, los campos y las etapas de la venta.",
+    "a.example": "Teclado KEYCON con los productos de este negocio",
+    "ex.casa.tab": "Casas",
+    "ex.casa.h": "Para quien vende casas",
+    "ex.casa.p": "Fotos, precio y zona van juntos a la conversación. La visita queda en la agenda ahí mismo.",
+    "ex.casa.ask": "¡Hola! ¿Me puedes enviar las fotos de la casa?",
+    "ex.casa.i": "Casa moderna con piscina",
+    "ex.casa.alt": "Agente inmobiliaria respondiendo en el celular frente a una casa",
+    "ex.carro.tab": "Autos",
+    "ex.carro.h": "Para quien vende autos",
+    "ex.carro.p": "Año, precio y fotos de cada auto del lote. La prueba de manejo se agenda en la misma conversación.",
+    "ex.carro.ask": "¿El SUV blanco sigue disponible?",
+    "ex.carro.i": "SUV blanco 2023",
+    "ex.carro.s": "$28,900 · Un dueño",
+    "ex.carro.alt": "Vendedor de autos respondiendo en el celular junto a un SUV",
+    "ex.bolo.tab": "Pasteles",
+    "ex.bolo.h": "Para quien hace pasteles",
+    "ex.bolo.p": "Un menú con fotos y precios. Cada pedido tiene su lugar en el CRM, de nuevo a entregado.",
+    "ex.bolo.ask": "¿Haces pasteles para 30 personas?",
+    "ex.bolo.i": "Pastel de fresa 2 pisos",
+    "ex.bolo.s": "$145 · Para 30 personas",
+    "ex.bolo.alt": "Pastelera respondiendo en el celular junto a un pastel de fresa",
+    "ex.unha.tab": "Uñas",
+    "ex.unha.h": "Para quien hace uñas",
+    "ex.unha.p": "Tu trabajo como portafolio, con precio y duración. La clienta elige y tú agendas la hora.",
+    "ex.unha.ask": "¡Hola! ¿Cuánto cuesta la francesa?",
+    "ex.unha.i": "Manicura francesa",
+    "ex.unha.alt": "Manicurista respondiendo en el celular en su mesa",
+    "c.p1d": "$28,900 · Un dueño",
+    "tm.vt": "Tú eliges lo que ve el equipo.",
+    "tm.vl": "Todo lo tuyo empieza privado. En la cuenta principal, activa solo lo que el equipo debe tener.",
+    "tm.1t": "Accesos rápidos",
+    "tm.1d": "Graba un audio y todo el equipo puede enviarlo. Lo mismo con textos y enlaces.",
+    "tm.2t": "Agenda",
+    "tm.2d": "Muestra las citas que el equipo debe conocer. Las demás quedan solo contigo.",
+    "tm.3t": "Clientes",
+    "tm.3d": "Abre un cliente o todos. El equipo ve y conversa, pero no cambia ni elimina.",
+    "tm.vn": "Incluido en Plus y Pro. Solo la cuenta principal puede compartir.",
+    "s.team": "Pantalla de accesos rápidos con lo que ve el equipo y lo que es privado",
+    "pl.basic.6": "Plan individual, para 1 persona",
+    "pl.plus.6": "Carpetas completas por enlace",
+    "pl.plus.7": "Archivos sin internet en la computadora",
+    "faq.9q": "¿Qué ve mi equipo?",
+    "faq.9a": "Los productos y archivos de la empresa, siempre al día. Tus accesos rápidos, agenda y clientes empiezan privados, y la cuenta principal elige qué mostrar. El equipo usa lo compartido, pero no lo cambia ni lo elimina.",
   },
 };
 // Textos em inglês que só aparecem quando os links forem preenchidos
@@ -670,6 +760,69 @@ var EN_EXTRA = {
       };
       whileSeen(el, function () { id = requestAnimationFrame(move); }, function () { cancelAnimationFrame(id); });
     });
+  }
+
+  // ── Exemplos: em cada negócio o cliente pergunta, "Usar" é tocado e a foto vai ──
+  // Passa sozinho até a pessoa mexer (arrastar, tocar num botão ou pausar).
+  var examples = document.querySelector('[data-exemplos]');
+  if (examples) {
+    var track = examples.querySelector('[data-trilho]');
+    var slides = Array.prototype.slice.call(track.children);
+    var goTo = Array.prototype.slice.call(examples.querySelectorAll('[data-ex-ir]'));
+    var exPause = examples.querySelector('[data-ex-pausa]');
+    var exText = exPause.querySelector('span');
+    var at = 0, exAuto = !still, exSeen = false, exTimer = 0;
+    var phase = function (slide, name) { slide.querySelector('.tela').dataset.modo = name; };
+    var mark = function (i) {
+      at = i;
+      goTo.forEach(function (b, n) { if (n === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    };
+    // Janela mudou de tamanho (ou o celular virou): continua no mesmo quadro
+    var width = track.clientWidth;
+    var slideTo = function (i) {
+      track.scrollTo({ left: slides[i].offsetLeft - slides[0].offsetLeft, behavior: still ? 'auto' : 'smooth' });
+    };
+    // A conversa do quadro atual; no fim, vai para o próximo
+    var play = function () {
+      clearTimeout(exTimer);
+      if (still || !exSeen) return;
+      var slide = slides[at], use = slide.querySelector('.usar');
+      slides.forEach(function (s) { s.querySelector('.usar').classList.remove('toca'); if (s !== slide) phase(s, 'products'); });
+      phase(slide, 'products');
+      exTimer = setTimeout(function () {
+        use.classList.add('toca');
+        exTimer = setTimeout(function () {
+          use.classList.remove('toca'); phase(slide, 'keys');
+          if (exAuto) exTimer = setTimeout(function () { slideTo((at + 1) % slides.length); }, 3600);
+        }, 380);
+      }, 2000);
+    };
+    var exSetAuto = function (on) {
+      exAuto = on;
+      exPause.setAttribute('aria-pressed', String(!on));
+      exText.dataset.i18n = on ? 'demo.pause' : 'demo.play';
+      exText.textContent = tr(exText.dataset.i18n);
+      if (on) play();
+    };
+    window.addEventListener('resize', function () {
+      width = track.clientWidth;
+      track.scrollTo({ left: slides[at].offsetLeft - slides[0].offsetLeft, behavior: 'instant' });
+    });
+    track.addEventListener('scroll', function () {
+      if (track.clientWidth !== width) return;
+      var step = slides[1].offsetLeft - slides[0].offsetLeft;
+      var i = Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / step)));
+      if (i !== at) { mark(i); play(); }
+    }, { passive: true });
+    // Só para de passar; a conversa que já começou termina
+    ['pointerdown', 'touchstart', 'keydown'].forEach(function (n) {
+      track.addEventListener(n, function (e) { if (exAuto && e.key !== 'Tab') exSetAuto(false); }, { passive: true });
+    });
+    track.addEventListener('wheel', function (e) { if (exAuto && Math.abs(e.deltaX) > Math.abs(e.deltaY)) exSetAuto(false); }, { passive: true });
+    goTo.forEach(function (b, i) { b.addEventListener('click', function () { exSetAuto(false); if (i === at) play(); else slideTo(i); }); });
+    exPause.addEventListener('click', function () { exSetAuto(!exAuto); });
+    exPause.hidden = still;
+    whileSeen(track, function () { exSeen = true; play(); }, function () { exSeen = false; clearTimeout(exTimer); }, .3);
   }
 
   // ── Demonstração: as abas trocam o teclado; "Usar" manda para a conversa ──
