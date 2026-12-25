@@ -205,8 +205,8 @@ delete from public.locker_folders where user_id = '<User UID>';
 | Pro | 1 TB | `pro` | 1099511627776 |
 | Enterprise | combinado com o suporte | `enterprise` | o valor combinado (ex.: 1 TB = 1099511627776) |
 
-Limite de cada arquivo (no app e no servidor): **foto 16 MB, vídeo 64 MB, outros 10 MB**
-(PDF, documentos, áudio). O medidor na tela Locker do app mostra quanto já foi usado.
+Limite de cada arquivo: só vale para quem **não** rodou o `plans.sql` (foto 16 MB, vídeo 64 MB,
+outros 10 MB). Com ele, os planos não têm limite por arquivo (decisão de 13/12/2026). O medidor na tela Locker do app mostra quanto já foi usado.
 
 **Com os planos de assinatura (`supabase/plans.sql`)** os limites passam a seguir o plano de
 cada conta, e a tabela acima vale só para quem não rodou esse arquivo. O que cada plano
@@ -214,11 +214,11 @@ permite fica na tabela `plan_limits`:
 
 | Plano | Espaço | Foto / vídeo / outros | Arquivos | Pessoas por e-mail | Equipes / dependentes | Pasta por link | Lixeira |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Free (sem assinatura) | 5 GB | 16 / 64 / 10 MB | 1 pasta, 3 arquivos | — | — | — | 30 dias |
-| Basic | 100 GB | 16 / 64 / 10 MB | sem limite | 3 | — | — | 30 dias |
-| Plus | 500 GB | 32 / 256 / 50 MB | sem limite | sem limite | 1 / 5 | sim | 60 dias |
-| Pro | 1 TB | 64 MB / 1 GB / 200 MB | sem limite | sem limite | 5 / 50 | sim | 90 dias |
-| Enterprise | combinado | 64 MB / 1 GB / 200 MB | sem limite | sem limite | sem limite | sim | 90 dias |
+| Free (sem assinatura) | 5 GB | sem limite | 1 pasta, 3 arquivos | — | — | — | 30 dias |
+| Basic | 100 GB | sem limite | sem limite | — | — | — | 30 dias |
+| Plus | 500 GB | sem limite | sem limite | sem limite | 1 / 2 | sim | 60 dias |
+| Pro | 1 TB | sem limite | sem limite | sem limite | 1 / 5 | sim | 90 dias |
+| Enterprise | combinado | sem limite | sem limite | sem limite | sem limite | sim | 90 dias |
 
 Para ligar: rode `supabase/plans.sql` no SQL Editor (depois do `locker.sql`) e republique:
 
@@ -261,7 +261,8 @@ A pessoa só consegue **ler** o próprio plano: quem muda é o servidor (chave s
 
 No app, **Conta → Equipe da empresa** (só para quem assina o Plus, o Pro ou o Enterprise): a
 empresa cria o acesso de cada pessoa (nome, e-mail e senha inicial), monta as equipes e remove
-quem sair. Só no Pro: 1 equipe com até 5 pessoas (Basic e Plus não têm equipe).
+quem sair. Plus: 1 equipe com até 2 pessoas. Pro: 1 equipe com até 5. O Basic é individual
+(decisão de 25/12/2026).
 
 - O dependente entra no app com o próprio e-mail. Vê e baixa o **Locker da empresa** (só
   leitura, no app e no teclado); teclado, produtos, atalhos, clientes e agenda são só dele.
