@@ -10,7 +10,7 @@ import React, { memo } from 'react';
 import { Animated, Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { ImageSourcePropType, StyleProp, ViewStyle } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
-import { useLoop, wave, waveDeg } from '../hooks/useMotion';
+import { useLoop, useMotionAllowed, wave, waveDeg } from '../hooks/useMotion';
 import desk from '../../assets/home/mesa.png';
 import folder from '../../assets/home/pasta.png';
 import team from '../../assets/home/equipe.png';
@@ -177,6 +177,38 @@ export const ProductsScene = memo(({ play }: SceneProps) => {
   );
 });
 
+const EMPTY_ART = {
+  folder: { layers: [folder], width: 138, height: Math.round(138 * FOLDER_RATIO) },
+  team: { layers: [teamBase, team], ...TEAM },
+  cubes: { layers: [cubeLeft, cubeRight, cubeMain], ...CUBES },
+} as const;
+
+/** A peça de uma tela vazia (Locker, Produtos, CRM): flutua devagar sobre a luz coral. */
+export const EmptyArt = memo(({ kind }: { kind: keyof typeof EMPTY_ART }) => {
+  const loop = useLoop(6600, useMotionAllowed());
+  const { layers, width, height } = EMPTY_ART[kind];
+  return (
+    <View pointerEvents="none" style={[styles.empty, { height: height + 14 }]}>
+      <Floor id={`kc-floor-empty-${kind}`} width={200} height={60} style={styles.emptyFloor} />
+      <Animated.View style={{ width, height, transform: [{ translateY: wave(loop, 0, -5) }] }}>
+        {layers.map((source, i) => (
+          <Layer key={i} source={source} width={width} height={height} />
+        ))}
+      </Animated.View>
+    </View>
+  );
+});
+
+/** A pasta de vidro, pequena e parada (medidor do Locker). */
+export const FolderBadge = memo(({ width = 92 }: { width?: number }) => {
+  const height = Math.round(width * FOLDER_RATIO);
+  return (
+    <View pointerEvents="none" style={{ width, height }}>
+      <Layer source={folder} width={width} height={height} />
+    </View>
+  );
+});
+
 /** Largura do palco dos cards menores: as peças têm lugar fixo nele, e ele fica no meio do card. */
 const STAGE_W = 176;
 const STAGE_H = 124;
@@ -195,4 +227,6 @@ const styles = StyleSheet.create({
   miniFloor: { left: 0, bottom: -4 },
   team: { position: 'absolute', left: 6, bottom: 6 },
   cubes: { position: 'absolute', left: 2, bottom: 8 },
+  empty: { width: 200, alignItems: 'center' },
+  emptyFloor: { left: 0, bottom: -6 },
 });

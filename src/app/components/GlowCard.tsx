@@ -1,6 +1,7 @@
 /**
  * Cartão do app (layout novo): fundo sólido em degradê e borda fina com brilho.
- *  - `neutral`: cinza, um pouco mais claro no canto de cima (os cards comuns e os atalhos);
+ *  - `neutral`: vidro escuro com a borda que nasce coral no canto e vira prata, como o menu do
+ *    teclado (os cards comuns e a barra de baixo);
  *  - `coral`: a luz coral entra pela esquerda e escurece até o cinza (o card do teclado);
  *  - `ember`: coral mais fraco, vindo de baixo à esquerda (o card da organização);
  *  - `hero` e `scene`: os cards com peças 3D do Início (Locker; Teams e Produtos), com a luz
@@ -170,10 +171,13 @@ interface Fill {
   spot?: { cx: string; cy: string; r: number; opacity: number };
 }
 
+/** As cores da borda do MenuCard (teclado), do canto de cima à esquerda para baixo. */
 const NEUTRAL_EDGE: Stops = [
-  ['0', '#FFFFFF', 0.24],
-  ['0.5', '#FFFFFF', 0.09],
-  ['1', '#FFFFFF', 0.05],
+  ['0', '#F5B7A3', 0.95],
+  ['0.14', '#D9A395', 0.7],
+  ['0.32', '#8E8587', 0.5],
+  ['0.6', '#76797E', 0.38],
+  ['1', '#8A8D93', 0.55],
 ];
 
 const FILLS: Record<'dark' | 'light', Record<GlowVariant, Fill>> = {
@@ -181,9 +185,10 @@ const FILLS: Record<'dark' | 'light', Record<GlowVariant, Fill>> = {
     neutral: {
       dir: ['0', '0', '1', '1'],
       stops: [
-        ['0', '#2A2C33', 1],
-        ['0.55', '#1E2025', 1],
-        ['1', '#18191D', 1],
+        ['0', '#33282A', 1],
+        ['0.22', '#232226', 1],
+        ['0.6', '#1C1E22', 1],
+        ['1', '#1A1B1F', 1],
       ],
       edge: NEUTRAL_EDGE,
     },
@@ -250,12 +255,15 @@ const FILLS: Record<'dark' | 'light', Record<GlowVariant, Fill>> = {
     neutral: {
       dir: ['0', '0', '1', '1'],
       stops: [
-        ['0', '#FFFFFF', 1],
-        ['1', '#F1F2F5', 1],
+        ['0', '#FFF1EC', 1],
+        ['0.25', '#FFFFFF', 1],
+        ['1', '#F6F7F9', 1],
       ],
       edge: [
-        ['0', '#1B1E26', 0.1],
-        ['1', '#1B1E26', 0.06],
+        ['0', '#F17860', 0.75],
+        ['0.16', '#F3A08F', 0.6],
+        ['0.4', '#C6CAD2', 0.7],
+        ['1', '#C6CAD2', 0.7],
       ],
     },
     coral: {

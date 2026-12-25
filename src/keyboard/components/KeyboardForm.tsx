@@ -15,7 +15,7 @@ import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { InputContext } from '../../native/KeyboardBridge';
 import { isLiteMode } from '../utils/idle';
 import { t } from '../../i18n';
-import { makeStyles, radius, spacing, useColors } from '../theme';
+import { glassBorder, makeStyles, radius, spacing, useColors } from '../theme';
 import { TypingKeyboard } from './TypingKeyboard';
 import type { TextSink } from './TypingKeyboard';
 
@@ -520,7 +520,7 @@ export function ChoiceRow<T extends string>({
             key={o.value}
             accessibilityRole="radio"
             accessibilityState={{ selected }}
-            style={[styles.choice, onCard && styles.choiceOnCard, selected && styles.choiceSelected]}
+            style={[styles.choice, onCard && styles.choiceOnCard, selected && styles.choiceSelected, onCard && selected && styles.choiceOnCardSelected]}
             onPress={() => onChange(o.value)}>
             <Text style={[styles.choiceText, selected && styles.choiceTextSelected]} numberOfLines={1}>
               {label ? label(o) : o.label}
@@ -579,7 +579,9 @@ const useStyles = makeStyles(colors => ({
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
   },
-  choiceOnCard: { backgroundColor: colors.surfaceAlt },
+  // No app: vidro com a borda fina (coral no escolhido), como os outros botões
+  choiceOnCard: { backgroundColor: colors.surfaceAlt, ...glassBorder(colors) },
+  choiceOnCardSelected: colors.glass ? { borderColor: colors.primary, borderTopColor: colors.primary } : {},
   choiceSelected: { backgroundColor: colors.primarySoft },
   choiceText: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
   choiceTextSelected: { color: colors.primaryText, fontWeight: '600' },

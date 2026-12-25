@@ -30,6 +30,7 @@ import { isDictionaryWord } from '../../keyboard/typing/lexicon';
 import { forgetEmail, savedEmails } from '../../keyboard/typing/emailMemory';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { Repo } from '../../storage/storage';
+import { glassField } from '../components/GlassBits';
 import { Button, Card, CardText, CardTitle, Page, SubHeader } from '../components/ui';
 import { MenuOrderPreview } from '../components/MenuOrderPreview';
 import { SmartVideoCard } from '../components/SmartVideoCard';
@@ -516,7 +517,7 @@ const useStyles = makeStyles(colors => ({
   label: { ...typography.label, color: colors.textMuted, marginTop: spacing.sm, marginBottom: spacing.xs },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
@@ -557,7 +558,7 @@ const useStyles = makeStyles(colors => ({
     paddingRight: spacing.sm,
     minHeight: 34,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
   chipText: { fontSize: 14, color: colors.text },
   empty: { fontSize: 14, color: colors.textMuted, marginTop: spacing.md },

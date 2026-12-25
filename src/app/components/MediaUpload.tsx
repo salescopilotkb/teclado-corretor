@@ -7,6 +7,7 @@ import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native
 import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { glassBorder, makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
+import { glassField, iconCoral } from './GlassBits';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { PickError } from '../../native/MediaPicker';
 import { UploadError, uploadMedia } from '../../services/mediaUpload';
@@ -37,7 +38,7 @@ export function SourceButtons({ options, disabled }: { options: SourceOption[]; 
           disabled={disabled}
           onPress={o.onPress}
           style={({ pressed }) => [styles.source, pressed && styles.pressed, disabled && styles.disabled]}>
-          <Icon name={o.icon} size={18} color={colors.text} />
+          <Icon name={o.icon} size={18} color={iconCoral(colors)} />
           <Text style={styles.sourceText}>{o.label}</Text>
         </Pressable>
       ))}
@@ -241,7 +242,7 @@ const useStyles = makeStyles(colors => ({
     gap: spacing.md,
     padding: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
   statusError: { backgroundColor: colors.dangerBg },
   statusTitle: { fontSize: 13, fontWeight: '600', color: colors.text },

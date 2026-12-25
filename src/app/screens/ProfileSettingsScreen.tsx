@@ -7,6 +7,7 @@ import { applyProfileLanguages } from '../../i18n/profile';
 import { forgetTypingLanguage } from '../../keyboard/keyboardSettings';
 import { ProfilePhoto } from '../components/ProfilePhoto';
 import { ProfilePhotoEditor } from '../components/ProfilePhotoEditor';
+import { glassField, glassSelected } from '../components/GlassBits';
 import { GlowCard } from '../components/GlowCard';
 import { AudiencePicker, CountryPicker, CurrencyPicker, LanguagePicker, marketSummary } from '../components/LanguagePickers';
 /**
@@ -178,7 +179,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
 
   return (
     <Page>
-      <ScreenTitle title={t('Ajustes')} />
+      <ScreenTitle icon="configuracoes" title={t('Ajustes')} />
 
       <ProfileCard
         seller={seller}
@@ -207,7 +208,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
         <MenuRow
           icon="etiquetas"
           title={t('Onde você vende?')}
-          value={marketSummary(seller)}
+          subtitle={marketSummary(seller)}
           onPress={() => setSection('market')}
         />
         <MenuRow
@@ -759,7 +760,7 @@ const useStyles = makeStyles(colors => ({
   field: { gap: spacing.xs },
   label: { ...typography.label, color: colors.textSecondary },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
@@ -770,12 +771,12 @@ const useStyles = makeStyles(colors => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderRadius: radius.md,
   },
-  optionActive: { backgroundColor: colors.primarySoft },
+  optionActive: glassSelected(colors),
   optionLabel: { fontSize: 15, fontWeight: '500', color: colors.textSecondary },
   optionLabelActive: { color: colors.text, fontWeight: '600' },
   optionDesc: { fontSize: 12, color: colors.textMuted, marginTop: 2 },

@@ -8,6 +8,7 @@ import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextI
 import { t } from '../../i18n';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Icon } from '../../keyboard/components/Icon';
+import { glassField } from './GlassBits';
 import {
   PHONE_COUNTRIES,
   countryName,
@@ -166,12 +167,12 @@ const useStyles = makeStyles(colors => ({
     paddingHorizontal: spacing.md,
     minHeight: touchTarget + 4,
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
   flag: { fontSize: 20 },
   dial: { fontSize: 14, fontWeight: '600', color: colors.text },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,

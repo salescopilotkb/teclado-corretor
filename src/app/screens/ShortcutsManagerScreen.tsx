@@ -8,15 +8,16 @@ import {
   View,
 } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
+import { useAppBack } from '../../navigation/back';
 import { Repo } from '../../storage/storage';
 import type { AudioShortcut, LinkShortcut, ShortcutsData, TextShortcut } from '../../types';
 import { deleteShortcut, saveAudioShortcut, saveLinkShortcut } from '../../shortcuts/shortcuts';
 import { limitError } from '../../plans/plan';
 import { alertPlanLimit } from '../components/planAlert';
 import { normalizeUrl } from '../../utils/formatters';
-import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
-import { Icon, IconTile } from '../../keyboard/components/Icon';
-import { CoralSheen, EmptyState } from '../components/ui';
+import { coralGlass, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
+import { glassField, glassSelected, IconTile } from '../components/GlassBits';
+import { Button, CoralSheen, EmptyState, ScreenTitle } from '../components/ui';
 import { GlowCard } from '../components/GlowCard';
 import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpload';
 import { canRecord, cancelRecording, RecorderError, startRecording, stopRecording } from '../../native/AudioRecorder';
@@ -77,8 +78,10 @@ function quickTitle(now = new Date()): string {
  * `initialTab`: abre direto numa aba (ex.: "Áudios" no Início abre os áudios).
  * `toRecord`: veio do teclado do iPhone para gravar. Abre no "Gravar agora" (só grava quando a
  * pessoa toca) e, ao parar, salva sozinho.
+ * `onBack`: a seta do título (e o "voltar" do celular) sai da tela.
  */
-export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false }: { initialTab?: ShortcutTab; toRecord?: boolean } = {}) {
+export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, onBack }: { initialTab?: ShortcutTab; toRecord?: boolean; onBack?: () => void } = {}) {
+  useAppBack(onBack);
   const colors = useColors();
   const styles = useStyles();
   const [shortcuts, setShortcuts] = useState<ShortcutsData>(() => Repo.getShortcuts());
@@ -337,6 +340,9 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false }
     </View>
   );
 
+  const showsEmpty =
+    activeTab === 'text' ? !shortcuts.texts.length && !textForm : activeTab === 'link' ? !shortcuts.links.length && !linkForm : !shortcuts.audios.length && !audioForm;
+
   return (
     // Uma rolagem só, a da página (formulários e listas no fluxo, sem caixas com rolagem própria)
     <ScrollView
@@ -345,30 +351,26 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false }
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       automaticallyAdjustKeyboardInsets>
-      <View style={styles.headerBar}>
-        <View>
-          <Text style={styles.badge}>{t('Respostas rápidas')}</Text>
-          <Text style={styles.headerTitle}>{t('Atalhos do Teclado')}</Text>
-        </View>
-        <Pressable
-          style={styles.addBtn}
-          onPress={() => {
-            // Plano grátis: avisa antes de preencher o formulário
-            const tooMany = limitError(activeTab);
-            if (tooMany) {
-              alertPlanLimit(tooMany);
-              return;
-            }
-            if (activeTab === 'text') setTextForm({ id: null, title: '', text: '' });
-            else if (activeTab === 'link') setLinkForm(EMPTY_LINK_FORM);
-            else setAudioForm(EMPTY_AUDIO_FORM);
-          }}>
-          <CoralSheen />
-          <Icon name="adicionar" size={18} color={colors.onPrimary} />
-          <Text style={styles.addBtnText}>
-            {activeTab === 'text' ? t('Novo texto') : activeTab === 'link' ? t('Novo link') : t('Novo áudio')}
-          </Text>
-        </Pressable>
+      <View style={styles.header}>
+        <ScreenTitle icon="atalhos" overline={t('Respostas rápidas')} title={t('Atalhos do Teclado')} onBack={onBack} />
+        {/* Lista vazia: o botão de criar já está no cartão dela */}
+        {showsEmpty ? null : (
+          <Button
+            icon="adicionar"
+            label={activeTab === 'text' ? t('Novo texto') : activeTab === 'link' ? t('Novo link') : t('Novo áudio')}
+            onPress={() => {
+              // Plano grátis: avisa antes de preencher o formulário
+              const tooMany = limitError(activeTab);
+              if (tooMany) {
+                alertPlanLimit(tooMany);
+                return;
+              }
+              if (activeTab === 'text') setTextForm({ id: null, title: '', text: '' });
+              else if (activeTab === 'link') setLinkForm(EMPTY_LINK_FORM);
+              else setAudioForm(EMPTY_AUDIO_FORM);
+            }}
+          />
+        )}
       </View>
 
       {/* Alternador de Tipo */}
@@ -736,42 +738,11 @@ const useStyles = makeStyles(colors => ({
     gap: spacing.md,
     padding: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
   disabledBtn: { opacity: 0.5 },
   container: { flex: 1, backgroundColor: colors.bg },
-  headerBar: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  badge: {
-    ...typography.overline,
-    color: colors.primaryText,
-    marginBottom: 2,
-  },
-  headerTitle: {
-    ...typography.h2,
-    color: colors.text,
-  },
-  addBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    minHeight: touchTarget,
-    borderRadius: radius.md,
-    ...coralGlass(colors),
-  },
-  addBtnText: {
-    ...onCoralText,
-    color: colors.onPrimary,
-    ...typography.button,
-  },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.md, gap: spacing.lg },
   tabToggleOuter: { marginHorizontal: spacing.lg },
   tabToggle: { flexDirection: 'row', gap: spacing.xs, padding: spacing.xs },
   toggleBtn: {
@@ -781,9 +752,7 @@ const useStyles = makeStyles(colors => ({
     borderRadius: radius.sm,
     alignItems: 'center',
   },
-  toggleBtnActive: {
-    backgroundColor: colors.primarySoft,
-  },
+  toggleBtnActive: glassSelected(colors),
   toggleText: {
     fontSize: 14,
     fontWeight: '500',
@@ -816,8 +785,8 @@ const useStyles = makeStyles(colors => ({
   durationBadge: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.violet,
-    backgroundColor: colors.violetBg,
+    color: colors.primaryText,
+    backgroundColor: colors.primarySoft,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
     borderRadius: radius.pill,
@@ -833,8 +802,8 @@ const useStyles = makeStyles(colors => ({
   formContainer: {
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
-    // O card termina acima da barra de baixo (que flutua por cima das telas)
-    marginBottom: TAB_BAR_SPACE,
+    // O espaço da barra de baixo já vem da página (pageContent)
+    marginBottom: spacing.sm,
   },
   formBody: { padding: spacing.lg, gap: spacing.sm },
   sectionTitle: {
@@ -854,7 +823,7 @@ const useStyles = makeStyles(colors => ({
     lineHeight: 17,
   },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
@@ -873,10 +842,10 @@ const useStyles = makeStyles(colors => ({
   },
   cancelBtn: {
     flex: 1,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     minHeight: touchTarget,
     justifyContent: 'center',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
   },
   cancelBtnText: { color: colors.text, ...typography.button },
@@ -885,7 +854,7 @@ const useStyles = makeStyles(colors => ({
     backgroundColor: colors.primary,
     minHeight: touchTarget,
     justifyContent: 'center',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     ...coralGlass(colors),
   },

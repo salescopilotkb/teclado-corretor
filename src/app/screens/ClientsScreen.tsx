@@ -27,11 +27,13 @@ import { Repo } from '../../storage/storage';
 import type { CRMLead } from '../../types';
 import { Icon } from '../../keyboard/components/Icon';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
+import { glassField, iconCoral } from '../components/GlassBits';
+import { EmptyArt } from '../components/HomeScenes';
 import { UseButton } from '../../keyboard/components/KeyboardButtons';
 import { TagChip, TagFilter, TagList, TagPicker } from '../../keyboard/components/TagChips';
 import { PhoneField } from '../components/PhoneField';
-import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
-import { CoralSheen, Button, Card, CardText, CardTitle, EmptyState, Page, ScreenTitle, SubHeader } from '../components/ui';
+import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
+import { Button, Card, CardText, CardTitle, EmptyState, Page, ScreenTitle, SubHeader } from '../components/ui';
 import { GlowCard } from '../components/GlowCard';
 import { useStoredList } from '../hooks/useStoredList';
 
@@ -176,9 +178,10 @@ function LeadList({
   if (!leads.length) {
     return (
       <Page>
-        <ScreenTitle title={t('Clientes')} />
+        <ScreenTitle icon="clientes" title={t('Clientes')} />
         <EmptyState
           icon="clientes"
+          art={<EmptyArt kind="team" />}
           title={t('Nenhum cliente ainda')}
           text={t('Cadastre aqui ou direto no teclado (botão CRM), durante a conversa.')}
           actionLabel={t('Novo cliente')}
@@ -191,34 +194,27 @@ function LeadList({
 
   return (
     <Page>
-      <View style={styles.titleRow}>
-        <ScreenTitle title={t('Clientes')} subtitle={t('{length} no funil', { length: leads.length })} />
-        <View style={styles.titleActions}>
-          {/* Nova etiqueta, ao lado do "+ Novo" */}
-          <Pressable
-            testID="clients-tags"
-            accessibilityRole="button"
-            accessibilityLabel={t('Criar etiqueta')}
-            style={({ pressed }) => [styles.tagBtn, pressed && styles.pressed]}
-            onPress={onTags}>
-            <Icon name="etiquetas" size={18} color={colors.text} />
-            <Text style={styles.tagBtnText}>{t('Etiqueta')}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" style={styles.addBtn} onPress={onNew}>
-            <CoralSheen />
-            <Icon name="adicionar" size={18} color={colors.onPrimary} />
-            <Text style={styles.addBtnText}>{t('Novo')}</Text>
-          </Pressable>
+      <ScreenTitle icon="clientes" title={t('Clientes')} subtitle={t('{length} no funil', { length: leads.length })} />
+      {/* Novo cliente e, ao lado, nova etiqueta */}
+      <View style={styles.titleActions}>
+        <View style={styles.flex}>
+          <Button label={t('Novo cliente')} icon="adicionar" onPress={onNew} />
+        </View>
+        <View style={styles.flex}>
+          <Button testID="clients-tags" label={t('Etiqueta')} icon="etiquetas" variant="secondary" onPress={onTags} />
         </View>
       </View>
 
-      <TextInput
-        style={styles.search}
-        placeholder={t('Buscar por nome, telefone ou etiqueta')}
-        placeholderTextColor={colors.textMuted}
-        value={query}
-        onChangeText={setQuery}
-      />
+      <View style={styles.search}>
+        <Icon name="busca" size={17} color={iconCoral(colors)} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder={t('Buscar por nome, telefone ou etiqueta')}
+          placeholderTextColor={colors.textMuted}
+          value={query}
+          onChangeText={setQuery}
+        />
+      </View>
 
       {/* Funil: quantidade por etapa (toque para filtrar) */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.section} contentContainerStyle={styles.funnel}>
@@ -569,42 +565,19 @@ function LeadForm({
 
 const useStyles = makeStyles(colors => ({
   flex: { flex: 1 },
-  pressed: { opacity: 0.7 },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   titleActions: { flexDirection: 'row', gap: spacing.sm },
-  tagBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    minHeight: touchTarget,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-  },
-  tagBtnText: { color: colors.text, ...typography.button },
   tagRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 40 },
   tagCount: { flex: 1, fontSize: 13, color: colors.textMuted },
-  addBtn: {
+  search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    minHeight: touchTarget,
-    borderRadius: radius.md,
-    ...coralGlass(colors),
-  },
-  addBtnText: { color: colors.onPrimary, ...typography.button, ...onCoralText },
-  search: {
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    color: colors.text,
-    borderRadius: radius.md,
+    gap: spacing.sm,
+    ...glassField(colors),
+    borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
     minHeight: touchTarget + 4,
-    fontSize: 15,
   },
+  searchInput: { flex: 1, color: colors.text, fontSize: 15, paddingVertical: 8 },
   funnel: { gap: spacing.sm },
   stage: { minWidth: 96, maxWidth: 160 },
   stageBody: { padding: spacing.md },
@@ -615,7 +588,7 @@ const useStyles = makeStyles(colors => ({
   section: { marginTop: spacing.xs, marginBottom: spacing.xs },
   list: { gap: spacing.md, marginTop: spacing.xs },
   leadCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   avatarLarge: { width: 56, height: 56, borderRadius: 28 },
   avatarText: { fontSize: 15, fontWeight: '700', color: colors.primaryText },
   avatarTextLarge: { fontSize: 19 },
@@ -632,7 +605,7 @@ const useStyles = makeStyles(colors => ({
   field: { gap: spacing.xs },
   label: { ...typography.label, color: colors.textSecondary },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,

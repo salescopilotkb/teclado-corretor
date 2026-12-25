@@ -18,8 +18,11 @@ import { currentMarketInfo, formatMoney, moneyFromDigits } from '../../i18n/mark
 import { deleteFolder, deleteProduct, draftFromProduct, emptyDraft, saveFolder, saveProductDraft } from '../../catalog/catalog';
 import type { ProductDraft } from '../../catalog/catalog';
 import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
-import { Icon, IconTile } from '../../keyboard/components/Icon';
-import { CoralSheen, EmptyState } from '../components/ui';
+import { Icon } from '../../keyboard/components/Icon';
+import { BackCircle, glassField, glassSelected, IconTile } from '../components/GlassBits';
+import { GlowCard } from '../components/GlowCard';
+import { EmptyArt } from '../components/HomeScenes';
+import { Button, CoralSheen, EmptyState, ScreenTitle } from '../components/ui';
 import { SourceButtons, UploadStatus, useUploader } from '../components/MediaUpload';
 import { canUseCamera, captureWithCamera, pickFromGallery, pickImageFile } from '../../native/MediaPicker';
 import { deleteUploadedMedia } from '../../services/mediaUpload';
@@ -313,7 +316,7 @@ export function ProductsManagerScreen({
             style={styles.headerBack}
             hitSlop={8}
             onPress={closeProductForm}>
-            <Icon name="voltar" size={18} color={colors.textMuted} />
+            <BackCircle />
             <Text style={styles.backBtnText}>{t('Voltar')}</Text>
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>
@@ -510,11 +513,11 @@ export function ProductsManagerScreen({
     return (
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
         <Pressable style={styles.backBtn} onPress={() => openProduct(null)}>
-          <Icon name="voltar" size={18} color={colors.textMuted} />
+          <BackCircle />
           <Text style={styles.backBtnText}>{t('Voltar aos {items} de {name}', { items, name: folder.name })}</Text>
         </Pressable>
 
-        <View style={styles.card}>
+        <GlowCard radius={24} glow={0.8} contentStyle={styles.card}>
           {photo?.url ? (
             <FitImage uri={photo.url} style={styles.detailImage} shape />
           ) : null}
@@ -536,7 +539,7 @@ export function ProductsManagerScreen({
               </Pressable>
             </View>
           )}
-        </View>
+        </GlowCard>
       </ScrollView>
     );
   }
@@ -550,7 +553,7 @@ export function ProductsManagerScreen({
       <View style={styles.container}>
         <View style={styles.headerBar}>
           <Pressable style={styles.headerBack} hitSlop={8} onPress={() => openFolder(null)}>
-            <Icon name="voltar" size={18} color={colors.textMuted} />
+            <BackCircle />
             <Text style={styles.backBtnText}>{t('Pastas')}</Text>
           </Pressable>
           {folder.fromCompany ? null : (
@@ -599,6 +602,7 @@ export function ProductsManagerScreen({
           ListEmptyComponent={
             <EmptyState
               icon="arquivos"
+              art={<EmptyArt kind="cubes" />}
               title={t('Nenhum {item} nesta pasta', { item })}
               text={
                 folder.fromCompany
@@ -608,9 +612,7 @@ export function ProductsManagerScreen({
             />
           }
           renderItem={({ item: p }) => (
-            <Pressable
-              style={styles.itemCard}
-              onPress={() => openProduct(p.id)}>
+            <GlowCard radius={radius.lg} glow={0.5} contentStyle={styles.itemCard} onPress={() => openProduct(p.id)}>
               {p.photos[0]?.url ? (
                 <FitImage uri={p.photos[0].url} style={styles.itemThumb} />
               ) : (
@@ -623,7 +625,7 @@ export function ProductsManagerScreen({
                 </Text>
               </View>
               <Icon name="avancar" size={18} color={colors.textMuted} />
-            </Pressable>
+            </GlowCard>
           )}
         />
       </View>
@@ -636,36 +638,20 @@ export function ProductsManagerScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.headerBar}>
-        <View style={styles.headerLeft}>
-          {onBack && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('Voltar')}
-              style={({ pressed }) => [styles.headerBackBtn, pressed && styles.pressed]}
-              onPress={onBack}
-              hitSlop={8}>
-              <Icon name="voltar" size={20} color={colors.textMuted} />
-            </Pressable>
-          )}
-          <View>
-            <Text style={styles.badge}>{t('Catálogo')}</Text>
-            <Text style={styles.headerTitle}>{segment.terms.catalog}</Text>
-          </View>
-        </View>
+      <View style={styles.header}>
+        <ScreenTitle icon="caixa" overline={t('Catálogo')} title={segment.terms.catalog} onBack={onBack} />
         <View style={styles.headerActions}>
-          <Pressable
-            style={styles.addBtn}
-            onPress={() => startCreateProduct()}>
-            <CoralSheen />
-            <Icon name="adicionar" size={18} color={colors.onPrimary} />
-            <Text style={styles.addBtnText}>{t('Novo {item}', { item })}</Text>
-          </Pressable>
-          <Pressable
-            style={styles.secondaryHeaderBtn}
-            onPress={() => !blockedBy('productFolders') && setFolderForm({ id: null, name: '', description: '' })}>
-            <Icon name="novaPasta" size={18} color={colors.text} />
-          </Pressable>
+          <View style={styles.flex}>
+            <Button label={t('Novo {item}', { item })} icon="adicionar" onPress={() => startCreateProduct()} />
+          </View>
+          <View style={styles.flex}>
+            <Button
+              label={t('Nova pasta')}
+              icon="novaPasta"
+              variant="secondary"
+              onPress={() => !blockedBy('productFolders') && setFolderForm({ id: null, name: '', description: '' })}
+            />
+          </View>
         </View>
       </View>
 
@@ -682,6 +668,7 @@ export function ProductsManagerScreen({
           folderForm ? null : (
             <EmptyState
               icon="novaPasta"
+              art={<EmptyArt kind="cubes" />}
               title={t('Comece pela primeira pasta')}
               text={t('As pastas organizam seus {items}. {folderName}.', { items, folderName: segment.examples.folderName })}
               actionLabel={t('Criar pasta')}
@@ -690,9 +677,7 @@ export function ProductsManagerScreen({
           )
         }
         renderItem={({ item: f }) => (
-          <Pressable
-            style={styles.itemCard}
-            onPress={() => openFolder(f.id)}>
+          <GlowCard radius={radius.lg} glow={0.5} contentStyle={styles.itemCard} onPress={() => openFolder(f.id)}>
             <IconTile name="pasta" size={40} />
             <View style={styles.itemInfo}>
               <Text style={styles.itemTitle}>{f.name}</Text>
@@ -703,7 +688,7 @@ export function ProductsManagerScreen({
               </Text>
             </View>
             <Icon name="avancar" size={18} color={colors.textMuted} />
-          </Pressable>
+          </GlowCard>
         )}
       />
     </View>
@@ -712,6 +697,8 @@ export function ProductsManagerScreen({
 
 const useStyles = makeStyles(colors => ({
   container: { flex: 1, backgroundColor: colors.bg },
+  flex: { flex: 1 },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, gap: spacing.lg },
   content: { padding: spacing.lg, paddingBottom: TAB_BAR_SPACE + spacing.lg },
   headerBar: {
     paddingHorizontal: spacing.lg,
@@ -721,21 +708,7 @@ const useStyles = makeStyles(colors => ({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    flexShrink: 1,
-  },
-  headerBackBtn: {
-    width: 36,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: radius.md,
-  },
-  pressed: { opacity: 0.7 },
-  headerBack: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  headerBack: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headerTitle: {
     flexShrink: 1,
     ...typography.h2,
@@ -767,15 +740,6 @@ const useStyles = makeStyles(colors => ({
     color: colors.onPrimary,
     ...typography.button,
   },
-  secondaryHeaderBtn: {
-    width: touchTarget,
-    height: touchTarget,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
-    ...glassBorder(colors),
-  },
   saveHeaderBtn: {
     paddingHorizontal: spacing.md,
     minHeight: 36,
@@ -800,16 +764,9 @@ const useStyles = makeStyles(colors => ({
   },
   linkText: { color: colors.primaryText, fontSize: 14, fontWeight: '600' },
   deleteText: { color: colors.danger, fontSize: 14, fontWeight: '600' },
-  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, marginBottom: spacing.md, minHeight: 32 },
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md, minHeight: 32 },
   backBtnText: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
-  card: {
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    padding: spacing.lg,
-    borderRadius: radius.xl,
-    marginBottom: spacing.lg,
-    gap: spacing.sm,
-  },
+  card: { padding: spacing.lg, gap: spacing.sm },
   detailImage: {
     width: '100%',
     height: 220,
@@ -833,10 +790,7 @@ const useStyles = makeStyles(colors => ({
   },
   list: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: TAB_BAR_SPACE, gap: spacing.sm },
   itemCard: {
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
     padding: spacing.md,
-    borderRadius: radius.lg,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -876,7 +830,7 @@ const useStyles = makeStyles(colors => ({
     fontSize: 13,
   },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
@@ -900,13 +854,9 @@ const useStyles = makeStyles(colors => ({
     minHeight: 36,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceAlt,
-    ...glassBorder(colors),
+    ...glassField(colors),
   },
-  categoryChipSelected: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-  },
+  categoryChipSelected: glassSelected(colors),
   categoryChipText: {
     fontSize: 13,
     fontWeight: '500',
@@ -918,12 +868,12 @@ const useStyles = makeStyles(colors => ({
   },
   uploadArea: {
     gap: spacing.sm,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     padding: spacing.md,
     borderRadius: radius.lg,
   },
   imagePreviewBox: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     borderRadius: radius.lg,
     overflow: 'hidden',
     padding: spacing.sm,
@@ -964,10 +914,10 @@ const useStyles = makeStyles(colors => ({
   },
   cancelBtn: {
     flex: 1,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     minHeight: touchTarget,
     justifyContent: 'center',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
   },
   cancelBtnText: { color: colors.text, ...typography.button },
@@ -976,7 +926,7 @@ const useStyles = makeStyles(colors => ({
     backgroundColor: colors.primary,
     minHeight: touchTarget,
     justifyContent: 'center',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
     ...coralGlass(colors),
   },
@@ -986,7 +936,7 @@ const useStyles = makeStyles(colors => ({
     backgroundColor: colors.dangerBg,
     minHeight: touchTarget,
     justifyContent: 'center',
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     alignItems: 'center',
   },
   dangerBtnText: { color: colors.danger, ...typography.button },

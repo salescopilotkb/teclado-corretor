@@ -9,6 +9,7 @@ import { t } from '../../i18n';
 import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
+import { glassField, glassSelected, iconCoral } from './GlassBits';
 
 export type LockerView = 'drive' | 'recent' | 'starred' | 'trash';
 export type LockerSort = 'manual' | 'name' | 'newest' | 'size';
@@ -107,7 +108,7 @@ function BigAction({ icon, label, onPress, testID }: { icon: IconName; label: st
   const styles = useStyles();
   return (
     <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.big, pressed && styles.pressed]}>
-      <Icon name={icon} size={22} color={colors.primary} strokeWidth={1.9} />
+      <Icon name={icon} size={22} color={iconCoral(colors)} strokeWidth={1.9} />
       <Text style={styles.bigText}>{label}</Text>
     </Pressable>
   );
@@ -123,7 +124,7 @@ function Row({ icon, label, on, onPress, testID }: { icon: IconName; label: stri
       accessibilityState={{ selected: !!on }}
       onPress={onPress}
       style={({ pressed }) => [styles.row, on && styles.rowOn, pressed && styles.pressed]}>
-      <Icon name={icon} size={20} color={on ? colors.primary : colors.textSecondary} strokeWidth={1.9} />
+      <Icon name={icon} size={20} color={iconCoral(colors)} strokeWidth={1.9} />
       <Text style={[styles.rowText, on && styles.rowTextOn]}>{label}</Text>
       {on ? <Icon name="check" size={18} color={colors.primary} /> : null}
     </Pressable>
@@ -163,7 +164,7 @@ const useStyles = makeStyles(colors => ({
     gap: 6,
     paddingVertical: spacing.md,
     borderRadius: radius.lg,
-    backgroundColor: colors.primarySoft,
+    ...glassSelected(colors),
   },
   bigText: { fontSize: 14, fontWeight: '700', color: colors.text },
   group: { marginTop: spacing.md, marginBottom: 2, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: colors.textMuted, textTransform: 'uppercase' },
@@ -172,9 +173,9 @@ const useStyles = makeStyles(colors => ({
   rowText: { flex: 1, fontSize: 15, color: colors.text },
   rowTextOn: { fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.surfaceAlt },
-  chipOn: { backgroundColor: colors.primary },
+  chip: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 999, ...glassField(colors) },
+  chipOn: glassSelected(colors),
   chipText: { fontSize: 13.5, fontWeight: '600', color: colors.textSecondary },
-  chipTextOn: { color: colors.onPrimary },
+  chipTextOn: { color: colors.primaryText },
   pressed: { opacity: 0.7 },
 }));

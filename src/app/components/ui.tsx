@@ -8,13 +8,15 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { CoralSheen } from '../../keyboard/components/Glass';
-import { Icon, IconTile } from '../../keyboard/components/Icon';
+import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
-import { coralGlass, glassBorder, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
+import { coralGlass, makeStyles, onCoralText, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { t } from '../../i18n';
 import type { DragScroll } from '../../keyboard/components/Reorder';
 import { useAppBack } from '../../navigation/back';
+import { BackCircle, glassField, iconCoral, IconTile } from './GlassBits';
 import { GlowCard } from './GlowCard';
+import { CoralTile } from './HomeArt';
 import { TAB_BAR_SPACE } from './LiquidTabBar';
 
 /** Raio dos cards. */
@@ -52,21 +54,37 @@ export function Page({ children, scrollEnabled = true, scroll }: { children: Rea
   );
 }
 
-/** Título da tela: sobrelinha opcional + título + uma linha de apoio. */
-export function ScreenTitle({ overline, title, subtitle }: { overline?: string; title: string; subtitle?: string }) {
+/**
+ * Título da tela: a peça coral com o ícone da aba, sobrelinha opcional, título e uma linha de
+ * apoio. `onBack` põe a seta de voltar na frente (quem usa registra o "voltar" do celular).
+ */
+export function ScreenTitle({ icon, overline, title, subtitle, onBack }: { icon?: IconName; overline?: string; title: string; subtitle?: string; onBack?: () => void }) {
   const styles = useStyles();
   return (
-    <View style={styles.titleBlock}>
-      {overline ? <Text style={styles.overline}>{overline}</Text> : null}
-      <Text style={styles.title}>{title}</Text>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    <View style={styles.titleRow}>
+      {onBack ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Voltar')} onPress={onBack} hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
+          <BackCircle />
+        </Pressable>
+      ) : null}
+      {icon ? <CoralTile icon={icon} width={46} height={46} iconSize={24} /> : null}
+      <View style={styles.titleBlock}>
+        {overline ? (
+          <Text style={styles.overline} numberOfLines={1}>
+            {overline}
+          </Text>
+        ) : null}
+        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          {title}
+        </Text>
+        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      </View>
     </View>
   );
 }
 
 /** Cabeçalho de submenu: voltar + título. O "voltar" do celular faz o mesmo. */
 export function SubHeader({ title, subtitle, onBack }: { title: string; subtitle?: string; onBack: () => void }) {
-  const colors = useColors();
   const styles = useStyles();
   useAppBack(onBack);
   return (
@@ -76,7 +94,7 @@ export function SubHeader({ title, subtitle, onBack }: { title: string; subtitle
       style={({ pressed }) => [styles.subHeader, pressed && styles.pressed]}
       onPress={onBack}
       hitSlop={8}>
-      <Icon name="voltar" size={20} color={colors.textMuted} />
+      <BackCircle />
       <View style={styles.subHeaderInfo}>
         <Text style={styles.subHeaderTitle} numberOfLines={1}>
           {title}
@@ -130,7 +148,7 @@ export function MenuRow({ icon, title, subtitle, value, onPress, testID, iconCol
       onPress={onPress}
       style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
       {({ pressed }) => {
-        const iconFg = pressed ? colors.primary : (customIconColor ?? colors.iconNeutral);
+        const iconFg = pressed ? colors.primary : (customIconColor ?? iconCoral(colors));
         return (
           <>
             <IconTile name={icon} size={40} color={iconFg} />
@@ -204,7 +222,7 @@ export function Button({ label, onPress, variant = 'primary', icon, loading, dis
         <ActivityIndicator color={fg} />
       ) : (
         <>
-          {icon ? <Icon name={icon} size={18} color={fg} /> : null}
+          {icon ? <Icon name={icon} size={18} color={variant === 'secondary' ? iconCoral(colors) : fg} /> : null}
           <Text style={[styles.buttonText, { color: fg }, variant === 'primary' && onCoralText]}>{label}</Text>
         </>
       )}
@@ -212,15 +230,20 @@ export function Button({ label, onPress, variant = 'primary', icon, loading, dis
   );
 }
 
-/** Estado vazio: ícone, uma frase e (opcional) a ação para sair dele. */
+/**
+ * Estado vazio: a peça (3D em `art`, ou o ícone num quadrado coral), uma frase e (opcional) a
+ * ação para sair dele.
+ */
 export function EmptyState({
   icon,
+  art,
   title,
   text,
   actionLabel,
   onAction,
 }: {
   icon: IconName;
+  art?: ReactNode;
   title: string;
   text: string;
   actionLabel?: string;
@@ -228,8 +251,12 @@ export function EmptyState({
 }) {
   const styles = useStyles();
   return (
-    <View style={styles.empty}>
-      <IconTile name={icon} size={56} />
+    <GlowCard variant="scene" radius={GLASS_RADIUS} glow={0.8} contentStyle={styles.empty}>
+      {art ?? (
+        <View style={styles.emptyIcon}>
+          <CoralTile icon={icon} width={64} height={64} iconSize={32} />
+        </View>
+      )}
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyText}>{text}</Text>
       {actionLabel && onAction ? (
@@ -237,7 +264,7 @@ export function EmptyState({
           <Button label={actionLabel} onPress={onAction} icon="adicionar" />
         </View>
       ) : null}
-    </View>
+    </GlowCard>
   );
 }
 
@@ -268,14 +295,15 @@ const useStyles = makeStyles(colors => ({
   page: { flex: 1, backgroundColor: colors.bg },
   // Fim da rolagem acima da barra de baixo (ela flutua por cima das telas)
   pageContent: { padding: spacing.lg, paddingBottom: TAB_BAR_SPACE + spacing.lg, gap: spacing.lg },
-  titleBlock: { gap: spacing.xs, paddingTop: spacing.xs },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: spacing.xs },
+  titleBlock: { flex: 1, gap: 2 },
   overline: { ...typography.overline, color: colors.primaryText },
-  title: { ...typography.h2, color: colors.text },
-  subtitle: { ...typography.body, color: colors.textMuted },
+  title: { ...typography.h2, fontWeight: '700', color: colors.text },
+  subtitle: { fontSize: 14, lineHeight: 19, color: colors.textMuted },
   subHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: spacing.md,
     minHeight: touchTarget,
     alignSelf: 'flex-start',
   },
@@ -311,7 +339,8 @@ const useStyles = makeStyles(colors => ({
     justifyContent: 'center',
     gap: spacing.sm,
     minHeight: touchTarget + 4,
-    paddingHorizontal: spacing.xl,
+    // Dois lado a lado em tela estreita: o texto cabe em uma linha
+    paddingHorizontal: spacing.md,
     // Vidro: botões em pílula
     borderRadius: colors.glass ? radius.pill : radius.md,
   },
@@ -321,15 +350,24 @@ const useStyles = makeStyles(colors => ({
     ...coralGlass(colors),
   },
   buttonPrimaryPressed: { backgroundColor: colors.primaryStrong },
-  buttonSecondary: { backgroundColor: colors.surfaceAlt, ...glassBorder(colors) },
+  buttonSecondary: glassField(colors),
   buttonDanger: { backgroundColor: colors.dangerBg },
-  buttonText: { ...typography.button },
+  buttonText: { ...typography.button, flexShrink: 1, textAlign: 'center' },
   disabled: { opacity: 0.5 },
   empty: {
     alignItems: 'center',
     gap: spacing.sm,
     paddingVertical: spacing.xxl,
     paddingHorizontal: spacing.lg,
+  },
+  /** Luz coral embaixo da peça. */
+  emptyIcon: {
+    marginBottom: spacing.sm,
+    borderRadius: 20,
+    shadowColor: colors.primary,
+    shadowOpacity: colors.scheme === 'dark' ? 0.55 : 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
   },
   emptyTitle: { ...typography.title, color: colors.text, marginTop: spacing.sm, textAlign: 'center' },
   emptyText: { fontSize: 14, lineHeight: 20, color: colors.textMuted, textAlign: 'center', maxWidth: 300 },

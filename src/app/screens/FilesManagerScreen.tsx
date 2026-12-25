@@ -39,6 +39,8 @@ import {
 } from '../../files/locker';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
+import { glassField, glassSelected, iconCoral } from '../components/GlassBits';
+import { EmptyArt } from '../components/HomeScenes';
 import { fileIcon, Icon } from '../../keyboard/components/Icon';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { canUseCamera, captureWithCamera, pickDocuments, pickPhotoOrVideo, pickPhotosOrVideos } from '../../native/MediaPicker';
@@ -335,14 +337,14 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
       ) : onBack ? (
         <SubHeader title={LOCKER_NAME} subtitle={t('Fotos e vídeos em pastas, também no teclado')} onBack={onBack} />
       ) : (
-        <ScreenTitle title={LOCKER_NAME} subtitle={t('Fotos e vídeos em pastas, também no teclado')} />
+        <ScreenTitle icon="pasta" title={LOCKER_NAME} subtitle={t('Fotos e vídeos em pastas, também no teclado')} />
       )}
       {folder && path.length > 1 ? <Text style={styles.path}>{t('Em {folder}', { folder: parentLabel })}</Text> : null}
 
       {/* Busca no Locker todo e o menu ⋯ (o mesmo do Locker web) */}
       <View style={styles.toolbar}>
         <View style={styles.search}>
-          <Icon name="busca" size={17} color={colors.textMuted} />
+          <Icon name="busca" size={17} color={iconCoral(colors)} />
           <TextInput
             testID="locker-search"
             style={styles.searchInput}
@@ -365,7 +367,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           accessibilityLabel={t('Menu do Locker')}
           onPress={() => setMenuOpen(true)}
           style={({ pressed }) => [styles.menuBtn, pressed && styles.pressed]}>
-          <Icon name="mais" size={22} color={colors.text} />
+          <Icon name="mais" size={22} color={iconCoral(colors)} />
         </Pressable>
       </View>
       <LockerMenu
@@ -642,6 +644,7 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
       {folders.length === 0 && items.length === 0 && mode === null && view === 'drive' && !searching && (
         <EmptyState
           icon="galeria"
+          art={<EmptyArt kind="folder" />}
           title={folder ? t('Pasta vazia') : t('Seu Locker')}
           text={
             folder
@@ -819,7 +822,7 @@ function SmallAction({ icon, label, onPress, danger }: { icon: 'editar' | 'mover
   const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" style={({ pressed }) => [styles.small, styles.actionsItem, danger && styles.smallDanger, pressed && styles.pressed]} onPress={onPress}>
-      <Icon name={icon} size={18} color={danger ? colors.danger : colors.text} />
+      <Icon name={icon} size={18} color={danger ? colors.danger : iconCoral(colors)} />
       <Text style={[styles.smallText, danger && styles.smallTextDanger]} numberOfLines={1}>
         {label}
       </Text>
@@ -1077,7 +1080,7 @@ const useStyles = makeStyles(colors => ({
   actionsItem: { flexGrow: 1, flexBasis: '30%' },
   label: { ...typography.label, color: colors.textSecondary },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
@@ -1096,15 +1099,15 @@ const useStyles = makeStyles(colors => ({
     gap: 4,
     minHeight: 40,
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
-  smallDanger: { backgroundColor: colors.dangerBg },
+  smallDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBg, borderTopColor: colors.dangerBg },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  scopeRow: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
+  scopeRow: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, ...glassField(colors) },
   scopeBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 38, borderRadius: radius.sm },
-  scopeBtnOn: { backgroundColor: colors.primary },
+  scopeBtnOn: glassSelected(colors),
   scopeText: { fontSize: 14, fontWeight: '600', color: colors.textSecondary },
-  scopeTextOn: { color: colors.onPrimary },
+  scopeTextOn: { color: colors.primaryText },
   search: {
     flex: 1,
     flexDirection: 'row',
@@ -1113,7 +1116,7 @@ const useStyles = makeStyles(colors => ({
     minHeight: touchTarget,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
   searchInput: { flex: 1, color: colors.text, fontSize: 15, paddingVertical: 8 },
   menuBtn: {
@@ -1122,7 +1125,7 @@ const useStyles = makeStyles(colors => ({
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
   viewHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
   viewTitle: { fontSize: 20, fontWeight: '800', color: colors.text },
@@ -1146,9 +1149,9 @@ const useStyles = makeStyles(colors => ({
     minHeight: touchTarget,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
-  moveRowHere: { backgroundColor: colors.primarySoft },
+  moveRowHere: glassSelected(colors),
   moveText: { flex: 1, fontSize: 15, color: colors.text },
   moveTextHere: { color: colors.primaryText, fontWeight: '600' },
   moveHere: { fontSize: 12, color: colors.primaryText },
@@ -1157,9 +1160,9 @@ const useStyles = makeStyles(colors => ({
     paddingHorizontal: spacing.md,
     justifyContent: 'center',
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
   },
-  choiceSelected: { backgroundColor: colors.primarySoft },
+  choiceSelected: glassSelected(colors),
   choiceText: { fontSize: 14, fontWeight: '500', color: colors.textSecondary },
   choiceTextSelected: { color: colors.primaryText, fontWeight: '600' },
 }));

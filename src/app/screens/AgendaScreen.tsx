@@ -13,6 +13,7 @@ import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../ty
 import { Icon } from '../../keyboard/components/Icon';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { MonthCalendar, monthOf } from '../../keyboard/components/MonthCalendar';
+import { glassField } from '../components/GlassBits';
 import { ReminderPicker } from '../../keyboard/components/ReminderPicker';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Button, Card, CardText, CardTitle, Page, ScreenTitle, SubHeader } from '../components/ui';
@@ -66,7 +67,7 @@ export function AgendaScreen({ presetClientId }: Props) {
   const dayItems = itemsOn(orderAgenda(agenda), selected).sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'meeting' ? -1 : 1));
   return (
     <Page>
-      <ScreenTitle title={t('Agenda')} subtitle={t('Reuniões e tarefas, também no teclado.')} />
+      <ScreenTitle icon="calendario" title={t('Agenda')} subtitle={t('Reuniões e tarefas, também no teclado.')} />
       <Card>
         <MonthCalendar view={view} onViewChange={setView} selected={selected} onSelect={setSelected} busy={busy} />
       </Card>
@@ -150,40 +151,47 @@ function AgendaRow({
         onPress={onToggle}>
         {item.done && <Icon name="check" size={14} color={colors.onPrimary} />}
       </Pressable>
-      <Pressable style={styles.flex} onPress={onPress}>
-        <Text style={[styles.rowTitle, item.done && styles.rowTitleDone]} numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text style={styles.rowMeta} numberOfLines={2}>
-          {item.kind === 'meeting' ? t('Reunião') : t('Tarefa')}
-          {item.time ? ` · ${item.time}` : t(' · dia todo')}
-          {item.clientName ? ` · ${item.clientName}` : ''}
-          {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
-        </Text>
-        {/* O assunto embaixo do horário: para saber do que se trata */}
-        {item.notes ? (
-          <Text style={styles.rowNotes} numberOfLines={2}>
-            {item.notes}
+      <View style={styles.rowBody}>
+        <Pressable onPress={onPress}>
+          <Text style={[styles.rowTitle, item.done && styles.rowTitleDone]} numberOfLines={2}>
+            {item.title}
           </Text>
+          <Text style={styles.rowMeta} numberOfLines={2}>
+            {item.kind === 'meeting' ? t('Reunião') : t('Tarefa')}
+            {item.time ? ` · ${item.time}` : t(' · dia todo')}
+            {item.clientName ? ` · ${item.clientName}` : ''}
+            {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
+          </Text>
+          {/* O assunto embaixo do horário: para saber do que se trata */}
+          {item.notes ? (
+            <Text style={styles.rowNotes} numberOfLines={2}>
+              {item.notes}
+            </Text>
+          ) : null}
+        </Pressable>
+        {/* Embaixo do texto: ao lado, ele ficava espremido em tela estreita */}
+        {chat || (item.kind === 'meeting' && !item.done) ? (
+          <View style={styles.rowActions}>
+            {chat ? (
+              <Pressable
+                testID={`agenda-${item.id}-whatsapp`}
+                accessibilityRole="link"
+                accessibilityLabel={t('Conversar no WhatsApp')}
+                hitSlop={6}
+                style={styles.chat}
+                onPress={openChat}>
+                <Icon name="whatsapp" size={20} color={colors.primaryText} />
+              </Pressable>
+            ) : null}
+            {item.kind === 'meeting' && !item.done && (
+              <Pressable accessibilityLabel={t('Enviar confirmação')} style={styles.send} onPress={handleConfirm}>
+                <Icon name="respostas" size={16} color={colors.primaryText} />
+                <Text style={styles.sendText}>{t('Confirmar')}</Text>
+              </Pressable>
+            )}
+          </View>
         ) : null}
-      </Pressable>
-      {chat ? (
-        <Pressable
-          testID={`agenda-${item.id}-whatsapp`}
-          accessibilityRole="link"
-          accessibilityLabel={t('Conversar no WhatsApp')}
-          hitSlop={6}
-          style={styles.chat}
-          onPress={openChat}>
-          <Icon name="whatsapp" size={20} color={colors.primaryText} />
-        </Pressable>
-      ) : null}
-      {item.kind === 'meeting' && !item.done && (
-        <Pressable accessibilityLabel={t('Enviar confirmação')} style={styles.send} onPress={handleConfirm}>
-          <Icon name="respostas" size={16} color={colors.primaryText} />
-          <Text style={styles.sendText}>{t('Confirmar')}</Text>
-        </Pressable>
-      )}
+      </View>
       <Icon name="avancar" size={18} color={colors.textMuted} />
     </View>
   );
@@ -376,11 +384,13 @@ const useStyles = makeStyles(colors => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     borderRadius: radius.md,
     padding: spacing.md,
   },
   rowDone: { opacity: 0.6 },
+  rowBody: { flex: 1, gap: spacing.sm },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   check: {
     width: 24,
     height: 24,
@@ -400,7 +410,7 @@ const useStyles = makeStyles(colors => ({
   chatHintText: { flex: 1, fontSize: 12, color: colors.primaryText },
   hintError: { fontSize: 12, color: colors.danger, paddingHorizontal: spacing.xs },
   input: {
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     color: colors.text,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
@@ -412,7 +422,7 @@ const useStyles = makeStyles(colors => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.surfaceAlt,
+    ...glassField(colors),
     borderRadius: radius.md,
     minHeight: touchTarget + 4,
     paddingHorizontal: spacing.sm,
@@ -423,9 +433,9 @@ const useStyles = makeStyles(colors => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: spacing.sm,
-    minHeight: 32,
-    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    minHeight: 38,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
   },
   sendText: { fontSize: 12, fontWeight: '600', color: colors.primaryText },

@@ -7,7 +7,7 @@
 import { t } from '../../i18n';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { Icon, IconTile } from '../../keyboard/components/Icon';
+import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { brand, makeStyles, onCoralText, radius, spacing, touchTarget, useColors } from '../../keyboard/theme';
 import { getSegment } from '../../segments/segments';
@@ -22,6 +22,7 @@ import { OverLimitBanner } from '../components/OverLimitBanner';
 import { CoralTile } from '../components/HomeArt';
 import { LockerScene, ProductsScene, TeamsScene } from '../components/HomeScenes';
 import { useMotionAllowed } from '../hooks/useMotion';
+import { IconTile } from '../components/GlassBits';
 import { GlowCard } from '../components/GlowCard';
 import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 import { TeamsInfoScreen } from './TeamsInfoScreen';
@@ -70,10 +71,7 @@ export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root', vis
   if (section === 'shortcuts' || section === 'audios' || section === 'record') {
     return (
       <View style={styles.flexOnly}>
-        <View style={styles.subHeaderBar}>
-          <SubHeader title={section === 'shortcuts' ? t('Atalhos') : t('Áudios')} onBack={back} />
-        </View>
-        <ShortcutsManagerScreen initialTab={section === 'shortcuts' ? 'text' : 'audio'} toRecord={section === 'record'} />
+        <ShortcutsManagerScreen initialTab={section === 'shortcuts' ? 'text' : 'audio'} toRecord={section === 'record'} onBack={back} />
       </View>
     );
   }
@@ -404,7 +402,6 @@ const useStyles = makeStyles(colors => {
     // Avisos
     flex: { flex: 1, gap: spacing.xs },
     flexOnly: { flex: 1 },
-    subHeaderBar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
     cardHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     stepTitle: { fontSize: 15, fontWeight: '600', color: colors.text },

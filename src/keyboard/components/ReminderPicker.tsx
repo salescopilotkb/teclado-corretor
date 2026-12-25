@@ -80,7 +80,7 @@ const useStyles = makeStyles(colors => ({
     paddingHorizontal: spacing.sm,
     minHeight: touchTarget,
   },
-  dateRowOnCard: { backgroundColor: colors.surfaceAlt },
+  dateRowOnCard: { backgroundColor: colors.surfaceAlt, ...glassBorder(colors) },
   dateNav: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   dateText: { fontSize: 15, fontWeight: '600', color: colors.text },
 }));
