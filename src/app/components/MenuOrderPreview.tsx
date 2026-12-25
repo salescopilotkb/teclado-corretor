@@ -1,6 +1,6 @@
 /**
  * Prévia do teclado em Configurações do teclado › Ordem das abas do menu: o teclado
- * desenhado como ele fica (a pílula com o K e as abas, a barra de sugestões e as teclas).
+ * desenhado como ele fica (os botões do menu, a barra de sugestões e as teclas).
  * A pessoa arrasta um ícone para o lado e solta no lugar novo; a ordem vale na hora no
  * teclado de verdade (é a mesma configuração que o teclado lê).
  *
@@ -16,18 +16,11 @@ import type { LayoutChangeEvent } from 'react-native';
 import { t } from '../../i18n';
 import { Icon } from '../../keyboard/components/Icon';
 import { KeyconMark } from '../../keyboard/components/KeyconLogo';
-import { GlowBorder } from '../../keyboard/components/GlowBorder';
-import { MENU_BUTTONS } from '../../keyboard/components/SystemMenuBar';
+import { MENU_BUTTON_HEIGHT, MENU_BUTTONS, MENU_GAP, MENU_HEIGHT, MENU_PAD_X, MENU_PAD_Y } from '../../keyboard/components/SystemMenuBar';
 import { brand, makeStyles, radius } from '../../keyboard/theme';
 import type { MenuTab } from '../../types';
 import type { DragScroll } from '../../keyboard/components/Reorder';
 import { KeyboardTabPanel } from './KeyboardTabPanel';
-
-/** Medidas da pílula do menu (as do teclado). */
-const PILL_HEIGHT = 50;
-const PAD_X = 10;
-const PAD_Y = 8;
-const MENU_HEIGHT = PILL_HEIGHT + PAD_Y * 2;
 
 const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 
@@ -44,7 +37,6 @@ interface Props {
 
 export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, scroll }: Props) {
   const styles = useStyles();
-  const [width, setWidth] = useState(0);
   // A ordem na tela acompanha o dedo; grava ao soltar
   const [items, setItems] = useState<MenuTab[]>(order);
   useEffect(() => setItems(order), [order]);
@@ -135,19 +127,12 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, 
 
   return (
     <View style={styles.keyboard} testID="menu-order-preview">
-      {/* O menu: a borda com o laranja perto do K, o K e as abas */}
-      <View
-        style={styles.menu}
-        onLayout={(e: LayoutChangeEvent) => {
-          const w = e.nativeEvent.layout.width;
-          setWidth(v => (v === w ? v : w));
-        }}>
-        <GlowBorder width={width} height={MENU_HEIGHT} insetX={PAD_X} insetY={PAD_Y} pillHeight={PILL_HEIGHT} dark />
+      {/* O menu: o K e as abas, cada um no seu botão */}
+      <View style={styles.menu}>
         <View style={styles.pill}>
-          <View style={styles.logo}>
-            <KeyconMark size={20} />
+          <View style={styles.tab}>
+            <KeyconMark size={25} />
           </View>
-          <View style={styles.pillDivider} />
           <View
             ref={tabsRef}
             style={styles.tabs}
@@ -162,7 +147,6 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, 
               const label = key === 'products' && catalogLabel ? catalogLabel : t(btn.label);
               const lifted = key === dragging;
               const open = key === selected;
-              const lit = lifted || open;
               return (
                 <Pressable
                   key={key}
@@ -184,10 +168,7 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, 
                     lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
                     !!dragging && !lifted && styles.tabWaiting,
                   ]}>
-                  <Icon name={btn.icon} size={19} color={lit ? '#FFFFFF' : '#EDEFF3'} strokeWidth={1.8} />
-                  <Text style={[styles.label, lit && styles.labelLifted]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                    {label}
-                  </Text>
+                  <Icon name={btn.icon} size={24} color="#FFFFFF" strokeWidth={1.7} />
                 </Pressable>
               );
             })}
@@ -236,38 +217,33 @@ export function MenuOrderPreview({ order, onChange, catalogLabel, onDragChange, 
 // Sempre grafite (como a moldura do Locker): o teclado escuro em qualquer tema do app
 const useStyles = makeStyles(() => ({
   keyboard: {
-    backgroundColor: brand.graphite,
+    backgroundColor: '#141416',
     borderRadius: radius.lg,
     paddingBottom: 8,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  menu: { height: MENU_HEIGHT, paddingHorizontal: PAD_X },
-  pill: { flexDirection: 'row', alignItems: 'center', height: PILL_HEIGHT, marginTop: PAD_Y, paddingLeft: 14, paddingRight: 6 },
-  logo: { height: '100%', justifyContent: 'center', paddingRight: 2 },
-  pillDivider: { width: 1, height: 22, marginHorizontal: 6, backgroundColor: 'rgba(255, 255, 255, 0.18)' },
-  tabs: { flex: 1, flexDirection: 'row', alignSelf: 'stretch', paddingVertical: 5, gap: 2 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 12, borderWidth: 1, borderColor: 'transparent' },
+  menu: { height: MENU_HEIGHT, paddingHorizontal: MENU_PAD_X, paddingTop: MENU_PAD_Y },
+  pill: { flexDirection: 'row', height: MENU_BUTTON_HEIGHT, gap: MENU_GAP },
+  tabs: { flexGrow: 6, flexShrink: 1, flexBasis: MENU_GAP * 5, flexDirection: 'row', gap: MENU_GAP },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: 'rgba(255, 255, 255, 0.075)' },
   tabLifted: {
     zIndex: 10,
-    backgroundColor: 'rgba(233, 104, 78, 0.85)',
-    borderColor: 'rgba(255, 168, 146, 0.95)',
+    backgroundColor: '#4A3A38',
     shadowColor: '#000',
     shadowOpacity: 0.35,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
-  tabOpen: { backgroundColor: 'rgba(233, 104, 78, 0.55)', borderColor: 'rgba(255, 168, 146, 0.6)' },
+  tabOpen: { backgroundColor: 'rgba(241, 120, 96, 0.36)' },
   tabWaiting: { opacity: 0.6 },
-  label: { color: '#EDEFF3', fontSize: 10, fontWeight: '500' },
-  labelLifted: { color: '#FFFFFF', fontWeight: '600' },
-  suggestions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.06)' },
-  suggestion: { color: '#B9BFCC', fontSize: 13 },
+  suggestions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8 },
+  suggestion: { color: '#F5F6F8', fontSize: 13 },
   keys: { paddingHorizontal: 4, gap: 6 },
   keyRow: { flexDirection: 'row', justifyContent: 'center', gap: 4 },
-  key: { flex: 1, maxWidth: 34, height: 36, borderRadius: 7, backgroundColor: '#3A3D46', alignItems: 'center', justifyContent: 'center' },
+  key: { flex: 1, maxWidth: 34, height: 36, borderRadius: 7, backgroundColor: '#3B3C40', alignItems: 'center', justifyContent: 'center' },
   keyLabel: { color: '#F5F6F8', fontSize: 14 },
   keyWide: { maxWidth: 64 },
   keyCoral: { backgroundColor: brand.coral },

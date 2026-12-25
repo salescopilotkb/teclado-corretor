@@ -13,7 +13,6 @@ import { isCopied, KeyboardBridge } from '../native/KeyboardBridge';
 import { applyKeyboardSettings, nativeKeysOn } from './keyboardSettings';
 import { isLiteMode, refreshLiteMode, runWhenIdle } from './utils/idle';
 import { measureMemory } from './utils/keyboardPerf';
-import { useLiteMode } from './hooks/useLiteMode';
 import { keyboardBack, useKeyboardBack } from '../navigation/back';
 import type { CopiedResult, HeightMode } from '../native/KeyboardBridge';
 import { LoginRequiredPanel } from './components/LoginRequiredPanel';
@@ -46,7 +45,6 @@ import { closeFieldPopup } from './components/fieldPopup';
 import { TypingKeyboard } from './components/TypingKeyboard';
 import { ConfirmBox } from './components/KeyboardButtons';
 import { Icon, type IconName } from './components/Icon';
-import { Aurora } from './components/Glass';
 import { useKeyboardData } from './hooks/useKeyboardData';
 import { buildLexicon } from './typing/lexicon';
 import { useLanguage } from '../i18n/useLanguage';
@@ -255,7 +253,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   /** Ordem dos botões do menu (mesmo armazenamento do app). */
   const [menuOrder, setMenuOrder] = useState<MenuTab[]>(() => Repo.getMenuOrder());
   /** Celular fraco ou em economia de bateria: sem enfeites (ver utils/idle). */
-  const lite = useLiteMode();
   /** Teclado baixo e largo (celular deitado): layout compacto (ver useCompactKeyboard). */
   const [compact, setCompact] = useState(false);
   /** Tradução simultânea aberta (painel por cima do conteúdo). */
@@ -936,7 +933,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       catalogLabel={segment.terms.catalog}
       menuHidden={menuHidden}
       fluid={menuMotion !== null}
-      lite={lite}
       // O K: na área do teclado (letras) abre a janela do KEYCON; em qualquer outra área
       // (seções, tradução) volta para o teclado
       onLogoPress={() => {
@@ -973,10 +969,6 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
         const next = screen.width > screen.height && isCompactSize(e.nativeEvent.layout.width, e.nativeEvent.layout.height + menuBack);
         setCompact(c => (c === next ? c : next));
       }}>
-      {/* Liquid Glass discreto: aurora suave atrás do menu, dos cards e das teclas */}
-      {/* Celular fraco ou em economia de bateria: fundo liso (a aurora é desenho a mais) */}
-      {/* Com as teclas do iPhone, o fundo é liso como o da Apple */}
-      {!lite && !iphoneLook() && <Aurora intensity={0.55} />}
       {/* Menu no topo, em todas as abas; a setinha antes do logotipo recolhe as abas */}
       {menu}
 
@@ -1163,7 +1155,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
       {/* Janela do KEYCON: por cima de tudo, logo abaixo do menu */}
       {popupOpen && (
         <KeyconPopup
-          top={compact ? 44 : 58}
+          top={compact ? 42 : 52}
           onClose={() => setPopupOpen(false)}
           onTranslate={openTranslate}
           onDictate={openDictate}

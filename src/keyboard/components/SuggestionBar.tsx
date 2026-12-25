@@ -232,11 +232,11 @@ const useStyles = makeStyles(colors => ({
   },
   divider: {
     width: 1,
-    height: 22,
-    backgroundColor: colors.divider,
+    height: 20,
+    backgroundColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(27, 30, 38, 0.18)',
   },
   text: {
-    color: colors.textSecondary,
+    color: colors.text,
     fontSize: 18,
     fontWeight: '400',
   },

@@ -1,14 +1,13 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Platform, Pressable, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { t } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { MainSystemTab, MenuTab } from '../../types';
-import { brand, makeStyles, useColors } from '../theme';
+import { makeStyles } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
-import { KeyconLogo, KeyconMark } from './KeyconLogo';
-import { GlowBorder } from './GlowBorder';
+import { KeyconMark } from './KeyconLogo';
 import { MENU_ANIMATION_MS, MENU_EASING, MENU_FADE_MS } from './MenuToggle';
 import { useCompactKeyboard } from '../hooks/useCompactKeyboard';
 
@@ -28,18 +27,20 @@ const DRAG_HOLD_MS = 1000;
 /** Mexeu o dedo mais que isso antes de segurar: não é toque nem arrasto. */
 const TAP_SLOP = 12;
 
-/** Altura da pílula (o K e as abas, dentro da borda iluminada). */
-const PILL_HEIGHT = 50;
-/** Folga em volta da pílula: o brilho da borda passa dela e ilumina em volta. */
-const PAD_X = 10;
-const PAD_Y = 8;
-/** Altura do menu em pé: a pílula e a folga do brilho. */
-const MENU_HEIGHT = PILL_HEIGHT + PAD_Y * 2;
+/** Altura dos botões do menu (o K e as seis abas). */
+export const MENU_BUTTON_HEIGHT = 44;
+/** Respiro entre a borda de cima do teclado e os botões, e embaixo deles. */
+export const MENU_PAD_Y = 3;
+/** Folga dos lados e entre um botão e outro. */
+export const MENU_PAD_X = 5;
+export const MENU_GAP = 6;
+/** Altura do menu em pé: os botões e o respiro. */
+export const MENU_HEIGHT = MENU_BUTTON_HEIGHT + MENU_PAD_Y * 2;
 /** Menu recolhido: some (a setinha para abrir fica na linha do corretor). */
 const MENU_HEIGHT_HIDDEN = 0;
 /** Celular deitado: tudo numa linha baixa. */
 const MENU_HEIGHT_COMPACT = 40;
-const PILL_HEIGHT_COMPACT = 32;
+const BUTTON_HEIGHT_COMPACT = 32;
 /**
  * Altura do menu antigo (linha do logotipo 34 + abas 48 + borda 1): a altura do teclado
  * no Android e no iPhone foi calculada com ela. O menu novo é mais baixo, então o teclado
@@ -73,15 +74,13 @@ interface Props {
   onLogoPress?: () => void;
   /** A janela do KEYCON está aberta. */
   logoOpen?: boolean;
-  /** Celular fraco ou economia de bateria: o brilho da borda fica parado. */
-  lite?: boolean;
 }
 
 /**
- * Menu do teclado, SEMPRE VISÍVEL no topo, numa linha só:
- *  - uma pílula escura com o K do KEYCON (tocar volta para as letras) e os botões das
- *    seções (Locker, Produtos, Atalhos, Agenda, CRM, Mais), com ícone e nome; o aberto
- *    fica coral, com um tracinho coral embaixo. Tocar de novo nele volta para as letras;
+ * Menu do teclado, SEMPRE VISÍVEL no topo, numa linha só: sete botões iguais, só com o ícone
+ * (o nome fica para o leitor de tela): o K do KEYCON e as seções (Locker, Produtos, Atalhos,
+ * Agenda, CRM, Mais). O aberto tem o fundo mais claro, com um toque de coral. Tocar de novo
+ * nele volta para as letras.
  * A setinha coral que recolhe e mostra o menu fica na linha do corretor, à direita.
  * Tocar no K abre a janela do KEYCON: idioma de digitação, tradutor e ditado por voz.
  * "Trocar de teclado" fica na aba Mais.
@@ -89,11 +88,10 @@ interface Props {
  * Segurar um botão por 1 segundo: o teclado vibra, o botão descola do fundo
  * e acompanha o dedo; soltar em outra posição muda a ordem (fica salva).
  */
-export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, fluid = false, onLogoPress, logoOpen, lite = false }: Props) => {
-  const colors = useColors();
+export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalogLabel, menuHidden = false, fluid = false, onLogoPress, logoOpen }: Props) => {
   const styles = useStyles();
   const compact = useCompactKeyboard();
-  // Recolher/mostrar: a pílula NÃO muda de tamanho, só desliza e esmaece (animação nativa,
+  // Recolher/mostrar: a linha NÃO muda de tamanho, só desliza e esmaece (animação nativa,
   // fora do JS). A altura da área não é animada aqui: enquanto o menu anda (`fluid`), ela
   // ocupa o que sobra entre o teclado (que muda de altura no nativo) e as teclas (travadas)
   const showAnim = useRef(new Animated.Value(menuHidden ? 0 : 1)).current;
@@ -242,7 +240,6 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
         const btn = MENU_BUTTONS[key];
         const selected = key === active;
         const lifted = key === dragging;
-        const lit = selected || lifted;
         const label = key === 'products' && catalogLabel ? catalogLabel : t(btn.label);
         return (
           <View
@@ -258,21 +255,13 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
             onAccessibilityAction={() => onChange(key)}
             style={[
               styles.tab,
-              compact && styles.tabCompact,
               selected && styles.tabActive,
               lifted && styles.tabLifted,
               lifted && { transform: [{ translateX: dragX }, { translateY: -4 }, { scale: 1.12 }] },
               pressedKey === key && !dragging && styles.pressed,
               !!dragging && !lifted && styles.tabWaiting,
             ]}>
-            <Icon name={btn.icon} size={compact ? 17 : 19} color={lit ? '#FFFFFF' : colors.text} strokeWidth={1.8} />
-            <Text
-              style={[styles.label, compact && styles.labelCompact, lit && styles.labelActive]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}>
-              {label}
-            </Text>
+            <Icon name={btn.icon} size={compact ? 19 : 24} color={selected || lifted ? styles.iconOn.color : styles.icon.color} strokeWidth={1.7} />
           </View>
         );
       })}
@@ -285,14 +274,11 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
     : fluid
       ? { flex: 1, minHeight: 0, maxHeight: MENU_HEIGHT }
       : { height: menuHidden ? MENU_HEIGHT_HIDDEN : MENU_HEIGHT };
-  const pillHeight = compact ? PILL_HEIGHT_COMPACT : PILL_HEIGHT;
-  const padY = compact ? (MENU_HEIGHT_COMPACT - PILL_HEIGHT_COMPACT) / 2 : PAD_Y;
-  // Largo (tablet, celular deitado): o K com o nome KEYCON, como no layout
-  const [wide, setWide] = useState(false);
-  const [width, setWidth] = useState(0);
+  const buttonHeight = compact ? BUTTON_HEIGHT_COMPACT : MENU_BUTTON_HEIGHT;
+  const padY = compact ? (MENU_HEIGHT_COMPACT - BUTTON_HEIGHT_COMPACT) / 2 : MENU_PAD_Y;
   // Menu recolhido (em pé): some de vez; a setinha para abrir fica na linha do corretor
   const gone = !compact && !tabsMounted;
-  // Recolhendo: a pílula sobe um pouco e esmaece (sem mudar de tamanho)
+  // Recolhendo: a linha sobe um pouco e esmaece (sem mudar de tamanho)
   const slide = compact
     ? null
     : {
@@ -303,17 +289,9 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
       };
 
   return (
-    <Animated.View
-      style={[styles.wrap, height]}
-      testID="system-menu-bar"
-      onLayout={e => {
-        const w = e.nativeEvent.layout.width;
-        const next = w >= 520;
-        setWide(v => (v === next ? v : next));
-        setWidth(v => (v === w ? v : w));
-      }}>
+    <Animated.View style={[styles.wrap, height]} testID="system-menu-bar">
       {
-        // Altura fixa (a de aberto): recolher não aperta nada, só esconde. A pílula fica
+        // Altura fixa (a de aberto): recolher não aperta nada, só esconde. A linha fica
         // SEMPRE montada (recolhida, a área tem altura 0 e corta): no Android, desmontar e
         // montar de novo uma View presa a uma animação nativa a deixava parada no meio
         // (fora de lugar e do tamanho errado) ao expandir
@@ -322,38 +300,19 @@ export const SystemMenuBar = memo(({ active, onChange, order, onReorder, catalog
           importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
           accessibilityElementsHidden={gone}
           style={[styles.stage, { height: compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT }, slide]}>
-          {/* A borda (sem fundo): o filete com o laranja fixo perto do K, em degradê até o cinza */}
-          <GlowBorder
-            width={width}
-            height={compact ? MENU_HEIGHT_COMPACT : MENU_HEIGHT}
-            insetX={PAD_X}
-            insetY={padY}
-            pillHeight={pillHeight}
-            still={lite || gone}
-          />
-          <View style={[styles.pill, { height: pillHeight, marginTop: padY, borderRadius: pillHeight / 2 }]}>
+          <View style={[styles.row, { height: buttonHeight, marginTop: padY }]}>
             {/* O K do KEYCON: abre a janela com o idioma, o tradutor e o ditado */}
             <Pressable
               testID="system-btn-keyboard"
               accessibilityRole="button"
               accessibilityLabel={t('KEYCON: idioma, tradutor e ditado')}
               accessibilityState={{ expanded: !!logoOpen }}
-              hitSlop={6}
+              hitSlop={{ top: 6, left: 6 }}
               onPress={() => (onLogoPress ? onLogoPress() : onChange('keyboard'))}
-              style={({ pressed }) => [styles.logo, pressed && styles.pressed]}>
-              {wide ? <KeyconLogo size={compact ? 15 : 18} /> : <KeyconMark size={compact ? 16 : 20} />}
+              style={({ pressed }) => [styles.tab, logoOpen && styles.tabActive, pressed && styles.pressed]}>
+              <KeyconMark size={compact ? 18 : 25} />
             </Pressable>
-            <View style={styles.pillDivider} />
-            {dragging ? (
-              <View style={styles.flex}>
-                <Text style={styles.dragHint} numberOfLines={1}>
-                  {t('Arraste para mudar a ordem')}
-                </Text>
-                {tabs}
-              </View>
-            ) : (
-              tabs
-            )}
+            {tabs}
           </View>
         </Animated.View>
       }
@@ -365,56 +324,26 @@ const useStyles = makeStyles(colors => {
   const dark = colors.scheme === 'dark';
   return {
     wrap: {
-      // O brilho da borda fica dentro da folga; recolhendo, o que passa não aparece
+      // Recolhendo, o que passa não aparece
       overflow: 'hidden',
     },
-    stage: { paddingHorizontal: PAD_X },
-    flex: { flex: 1 },
-    /** A pílula: sem fundo, só o conteúdo (a borda é o GlowBorder). */
-    pill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingLeft: 14,
-      paddingRight: 6,
-    },
-    logo: { height: '100%', justifyContent: 'center', paddingRight: 2 },
-    pillDivider: { width: 1, height: 22, marginHorizontal: 6, backgroundColor: dark ? 'rgba(255, 255, 255, 0.18)' : colors.divider },
-    dragHint: {
-      position: 'absolute',
-      top: -2,
-      left: 0,
-      right: 0,
-      textAlign: 'center',
-      fontSize: 9,
-      fontWeight: '600',
-      color: colors.primaryText,
-    },
-    tabs: { flex: 1, flexDirection: 'row', alignSelf: 'stretch', paddingVertical: 5, gap: 2 },
+    stage: { paddingHorizontal: MENU_PAD_X },
+    row: { flexDirection: 'row', gap: MENU_GAP },
+    /** As seis abas: a largura delas (6 botões e 5 vãos) deixa o K do mesmo tamanho. */
+    tabs: { flexGrow: 6, flexShrink: 1, flexBasis: MENU_GAP * 5, flexDirection: 'row', gap: MENU_GAP },
     tab: {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 1,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: 'transparent',
+      borderRadius: 11,
+      backgroundColor: dark ? 'rgba(255, 255, 255, 0.075)' : 'rgba(255, 255, 255, 0.72)',
     },
-    /** Celular deitado: abas com o ícone ao lado do nome. */
-    tabCompact: { flexDirection: 'row', gap: 5 },
-    /** Aba aberta: coral, com brilho. */
-    tabActive: {
-      backgroundColor: 'rgba(233, 104, 78, 0.78)',
-      borderColor: 'rgba(255, 168, 146, 0.95)',
-      shadowColor: brand.coral,
-      shadowOpacity: 0.6,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 0 },
-    },
+    /** Aba aberta: o fundo clareia, com um toque de coral. */
+    tabActive: { backgroundColor: dark ? 'rgba(241, 120, 96, 0.36)' : 'rgba(241, 120, 96, 0.30)' },
     /** Botão "descolado": mais alto, com sombra, por cima dos outros e seguindo o dedo. */
     tabLifted: {
       zIndex: 10,
-      backgroundColor: colors.surface,
-      borderColor: colors.primary,
+      backgroundColor: dark ? '#4A3A38' : '#FFE3DB',
       shadowColor: '#000',
       shadowOpacity: 0.35,
       shadowRadius: 8,
@@ -424,8 +353,7 @@ const useStyles = makeStyles(colors => {
     /** Os outros botões ficam mais apagados enquanto um é arrastado. */
     tabWaiting: { opacity: 0.6 },
     pressed: { opacity: 0.7 },
-    label: { color: colors.text, fontSize: 10, fontWeight: '500' },
-    labelCompact: { fontSize: 12 },
-    labelActive: { color: '#FFFFFF', fontWeight: '600' },
+    icon: { color: colors.text },
+    iconOn: { color: dark ? '#FFFFFF' : colors.text },
   };
 });

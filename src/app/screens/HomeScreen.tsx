@@ -106,6 +106,9 @@ export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root', vis
   );
 }
 
+/** A partir desta altura de tela os cards ficam mais altos. */
+const TALL = 880;
+
 interface RootProps {
   visible: boolean;
   keyboardReady: boolean;
@@ -117,6 +120,7 @@ interface RootProps {
 }
 
 function HomeRoot({ visible, keyboardReady, onOpen, onOpenLocker, onOpenTeams }: RootProps) {
+  const tall = useWindowDimensions().height >= TALL;
   const colors = useColors();
   const styles = useStyles();
   const play = useMotionAllowed() && visible;
@@ -175,7 +179,7 @@ function HomeRoot({ visible, keyboardReady, onOpen, onOpenLocker, onOpenTeams }:
         onPress={onOpenLocker}
         testID="home-locker-card"
         accessibilityLabel={`Locker. ${t('Seus arquivos e mídias sempre à mão.')}`}
-        contentStyle={styles.hero}>
+        contentStyle={[styles.hero, tall && styles.heroTall]}>
         <LockerScene play={play} />
         <View style={styles.heroCopy}>
           <CoralTile icon="pasta" width={44} height={38} iconSize={22} />
@@ -236,7 +240,8 @@ function SceneCard({ testID, icon, title, text, onPress, children }: SceneCardPr
   const colors = useColors();
   const styles = useStyles();
   // Tela estreita: a frase quebra em duas linhas, e a peça precisa descer um pouco
-  const narrow = useWindowDimensions().width < 380;
+  const { width, height } = useWindowDimensions();
+  const narrow = width < 380;
   return (
     <GlowCard
       variant="scene"
@@ -246,7 +251,7 @@ function SceneCard({ testID, icon, title, text, onPress, children }: SceneCardPr
       accessibilityLabel={`${title}. ${text}`}
       onPress={onPress}
       style={styles.sceneOuter}
-      contentStyle={[styles.scene, narrow && styles.sceneNarrow]}>
+      contentStyle={[styles.scene, height >= TALL && styles.sceneTall, narrow && styles.sceneNarrow]}>
       {children}
       <View style={styles.sceneCopy}>
         <Icon name={icon} size={26} color={colors.primary} strokeWidth={1.7} />
@@ -339,18 +344,19 @@ const useStyles = makeStyles(colors => {
       height: 29,
       marginTop: 6,
       borderRadius: radius.pill,
-      backgroundColor: 'rgba(22, 120, 52, 0.55)',
+      backgroundColor: dark ? 'rgba(22, 120, 52, 0.55)' : 'rgba(34, 160, 80, 0.14)',
       borderWidth: 1,
-      borderColor: 'rgba(52, 211, 104, 0.8)',
+      borderColor: dark ? 'rgba(52, 211, 104, 0.8)' : 'rgba(21, 128, 61, 0.45)',
     },
     statusOff: { backgroundColor: 'rgba(245, 158, 11, 0.14)', borderColor: 'rgba(245, 158, 11, 0.55)' },
-    statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3BE37A' },
+    statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: dark ? '#3BE37A' : '#16A34A' },
     statusDotOff: { backgroundColor: colors.warning },
     statusText: { fontSize: 12, fontWeight: '600', color: dark ? '#E8FBEF' : '#15803D' },
     statusTextOff: { color: dark ? '#FDE7C2' : colors.warning },
     // Locker (o card grande): o texto fica na metade esquerda, a pasta na direita
-    hero: { minHeight: 202, justifyContent: 'center' },
-    heroCopy: { width: '54%', padding: 16, paddingRight: 0, gap: 5, alignItems: 'flex-start' },
+    hero: { minHeight: 206, justifyContent: 'center' },
+    heroTall: { minHeight: 226 },
+    heroCopy: { width: '50%', padding: 16, paddingRight: 0, gap: 5, alignItems: 'flex-start' },
     heroTitle: { fontSize: 25, lineHeight: 31, fontWeight: '700', letterSpacing: -0.5, color: colors.text, marginTop: 6 },
     heroText: { fontSize: 13, lineHeight: 18, color: colors.textSecondary },
     cta: {
@@ -370,7 +376,9 @@ const useStyles = makeStyles(colors => {
     // Teams e Produtos
     pair: { flexDirection: 'row', gap: 10 },
     sceneOuter: { flex: 1 },
-    scene: { height: 206 },
+    scene: { height: 212 },
+    /** Celular grande: os cards usam a altura que sobra. */
+    sceneTall: { height: 230 },
     sceneNarrow: { height: 224 },
     sceneCopy: { padding: 14, gap: 3 },
     sceneTitle: { fontSize: 18, lineHeight: 23, fontWeight: '700', letterSpacing: -0.3, color: colors.text, marginTop: 3 },

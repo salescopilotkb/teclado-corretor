@@ -302,7 +302,7 @@ function buildIphoneRows(mode: Mode, typingLang: Lang): KeyDef[][] {
       { id: 'mode-main', label: mode === 'alpha' ? '123' : 'ABC', kind: 'func', flex: 1.25, action: { t: 'mode', to: mode === 'alpha' ? 'numeric' : 'alpha' } },
       { id: 'emoji', label: '😊', icon: 'emoji', kind: 'func', flex: 1.25, action: { t: 'emoji' } },
       { id: 'space', label: '', kind: 'space', flex: 5, action: { t: 'space' } },
-      { id: 'enter', label: '↵', icon: 'enter', kind: 'func', flex: 2.5, action: { t: 'enter' } },
+      { id: 'enter', label: '↵', icon: 'enter', kind: 'enter', flex: 2.5, action: { t: 'enter' } },
     ],
   ];
 }

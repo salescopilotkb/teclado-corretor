@@ -53,19 +53,3 @@ export function wave(loop: Animated.Value, from: number, to: number, phase = 0) 
 export function waveDeg(loop: Animated.Value, from: number, to: number, phase = 0) {
   return loop.interpolate({ inputRange: POINTS, outputRange: POINTS.map(t => `${(from + (to - from) * swing(t, phase)).toFixed(3)}deg`) });
 }
-
-/** Quadro a quadro, ida e volta: `position(quadro)` diz onde fica cada quadro na folha de desenhos. */
-export function frames(loop: Animated.Value, count: number, position: (frame: number) => number) {
-  const input = [0];
-  const output = [position(0)];
-  const step = (t: number, from: number, to: number) => {
-    input.push(t - 1e-4, t + 1e-4);
-    output.push(position(from), position(to));
-  };
-  const turn = (i: number) => Math.acos(1 - (2 * (i + 0.5)) / (count - 1)) / (2 * Math.PI);
-  for (let i = 0; i < count - 1; i++) step(turn(i), i, i + 1);
-  for (let i = count - 2; i >= 0; i--) step(1 - turn(i), i + 1, i);
-  input.push(1);
-  output.push(position(0));
-  return loop.interpolate({ inputRange: input, outputRange: output });
-}

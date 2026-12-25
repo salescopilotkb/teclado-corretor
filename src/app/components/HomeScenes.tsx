@@ -1,31 +1,26 @@
 /**
  * Peças 3D dos cards do Início (pasta do Locker, equipe do Teams, cubos dos Produtos).
  *
- * As peças são imagens prontas, com fundo transparente (scripts/home-art), e aqui só se mexem:
- * posição e giro, na parte nativa. Nada é redesenhado a cada quadro, então a rolagem continua
- * leve. Os cubos giram de verdade: são 40 desenhos do giro, numa folha só. Só o app usa isto;
- * o teclado não carrega estas imagens.
+ * As peças são imagens prontas, com fundo transparente e separadas em camadas
+ * (scripts/home-art), e aqui só se mexem: posição e giro, na parte nativa. Nada é redesenhado
+ * a cada quadro, então a rolagem continua leve. Só o app usa isto; o teclado não carrega
+ * estas imagens.
  */
 import React, { memo } from 'react';
 import { Animated, Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { ImageSourcePropType, StyleProp, ViewStyle } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
-import { frames, useLoop, wave, waveDeg } from '../hooks/useMotion';
+import { useLoop, wave, waveDeg } from '../hooks/useMotion';
 import desk from '../../assets/home/mesa.png';
-import back from '../../assets/home/pasta-tras.png';
-import front from '../../assets/home/pasta-frente.png';
-import sheet1 from '../../assets/home/folha1.png';
-import sheet2 from '../../assets/home/folha2.png';
-import sheet3 from '../../assets/home/folha3.png';
-import stage from '../../assets/home/palco.png';
-import person from '../../assets/home/pessoa.png';
-import cubeK from '../../assets/home/cubo-k.png';
-import cube from '../../assets/home/cubo.png';
+import folder from '../../assets/home/pasta.png';
+import team from '../../assets/home/equipe.png';
+import teamBase from '../../assets/home/equipe-base.png';
+import cubeMain from '../../assets/home/cubo-k.png';
+import cubeLeft from '../../assets/home/cubo-esq.png';
+import cubeRight from '../../assets/home/cubo-dir.png';
 
 /** Número no app (Metro), endereço na versão de teste do navegador. */
 type Art = string | number;
-
-const ART = { desk, back, front, sheets: [sheet3, sheet2, sheet1], stage, person, cubeK, cube };
 
 const artSource = (art: Art): ImageSourcePropType => (typeof art === 'string' ? { uri: art } : art);
 
@@ -58,40 +53,49 @@ const Floor = memo(({ id, width, height, style }: { id: string; width: number; h
   </View>
 ));
 
-const FOLDER_W = 200;
-const FOLDER_H = 190;
+/**
+ * Camada só da peça que gira. No iPhone, vistas irmãs dividem a mesma profundidade: a metade
+ * da peça que vira para trás passava por dentro da mesa ou da base e sumia. Dentro de uma
+ * vista própria ela é achatada antes e fica sempre na frente.
+ */
+const Plane = ({ children }: { children: React.ReactNode }) => (
+  <View collapsable={false} style={StyleSheet.absoluteFill}>
+    {children}
+  </View>
+);
 
-/** Locker: a pasta sobe e balança, e as folhas de vidro sobem cada uma no seu tempo. */
+/** Proporção da imagem da pasta. */
+const FOLDER_RATIO = 777 / 900;
+
+/** Locker: a pasta de vidro sobe e balança em perspectiva; a mesa fica parada. */
 export const LockerScene = memo(({ play }: SceneProps) => {
   const loop = useLoop(6600, play);
+  // Metade direita do card: a pasta não chega no texto, nem em tela estreita
+  const width = Math.min(204, Math.round((useWindowDimensions().width - 24) * 0.48));
+  const folderSize = { width, height: Math.round(width * FOLDER_RATIO) };
   return (
     <View pointerEvents="none" style={styles.locker}>
       <Swoosh />
       <Floor id="kc-floor-locker" width={230} height={90} style={styles.lockerFloor} />
-      <Layer source={ART.desk} width={248} height={101} style={styles.desk} />
-      <Animated.View
-        style={[
-          styles.folder,
-          {
-            transform: [
-              { perspective: 700 },
-              { translateY: wave(loop, 0, -7) },
-              { rotateX: waveDeg(loop, 0, 4) },
-              { rotateY: waveDeg(loop, -6, 8) },
-              { rotateZ: waveDeg(loop, -1.5, 1.5) },
-            ],
-          },
-        ]}>
-        <Layer source={ART.back} width={FOLDER_W} height={FOLDER_H} style={styles.sheet} />
-        {ART.sheets.map((source, i) => (
-          <Animated.View
-            key={i}
-            style={[styles.sheet, { transform: [{ translateX: wave(loop, 1.5 - i * 0.4, -1.5 + i * 0.4) }, { translateY: wave(loop, 0, -4, 0.17 - i * 0.08) }] }]}>
-            <Layer source={source} width={FOLDER_W} height={FOLDER_H} />
-          </Animated.View>
-        ))}
-        <Layer source={ART.front} width={FOLDER_W} height={FOLDER_H} style={styles.sheet} />
-      </Animated.View>
+      <Layer source={desk} width={248} height={101} style={styles.desk} />
+      <Plane>
+        <Animated.View
+          style={[
+            styles.folder,
+            folderSize,
+            {
+              transform: [
+                { perspective: 700 },
+                { translateY: wave(loop, 0, -7) },
+                { rotateX: waveDeg(loop, 0, 4) },
+                { rotateY: waveDeg(loop, -6, 8) },
+                { rotateZ: waveDeg(loop, -1.2, 1.2) },
+              ],
+            },
+          ]}>
+          <Layer source={folder} {...folderSize} />
+        </Animated.View>
+      </Plane>
     </View>
   );
 });
@@ -123,54 +127,31 @@ function useStageFit(): ViewStyle | undefined {
   return useWindowDimensions().width < 380 ? styles.miniNarrow : undefined;
 }
 
-/** Teams: as três pessoas flutuam e giram um pouco em volta da do meio; a base fica parada. */
+const TEAM = { width: 164, height: 110 };
+
+/** Teams: as três pessoas flutuam e viram um pouco para os lados; a base fica parada. */
 export const TeamsScene = memo(({ play }: SceneProps) => {
   const loop = useLoop(7300, play);
   const fit = useStageFit();
   return (
     <View pointerEvents="none" style={styles.mini}>
       <View style={[styles.miniStage, fit]}>
-        <Floor id="kc-floor-teams" width={170} height={54} style={styles.miniFloor} />
-        <Layer source={ART.stage} width={164} height={61} style={styles.stage} />
-        <Animated.View style={[styles.sideLeft, { transform: [{ translateY: wave(loop, 0, -3) }, { translateX: wave(loop, 2, -2.6) }, { scale: wave(loop, 0.98, 1.03) }] }]}>
-          <Layer source={ART.person} width={54} height={69} />
-        </Animated.View>
-        <Animated.View style={[styles.sideRight, { transform: [{ translateY: wave(loop, 0, -3) }, { translateX: wave(loop, 1.8, -2.6) }, { scale: wave(loop, 1.02, 0.97) }] }]}>
-          <Layer source={ART.person} width={54} height={69} />
-        </Animated.View>
-        <Animated.View style={[styles.center, { transform: [{ translateY: wave(loop, 0, -4) }, { translateX: wave(loop, -1.5, 2) }] }]}>
-          <Layer source={ART.person} width={74} height={95} />
-        </Animated.View>
+        <Floor id="kc-floor-teams" width={176} height={54} style={styles.miniFloor} />
+        <Layer source={teamBase} {...TEAM} style={styles.team} />
+        <Plane>
+          <Animated.View
+            style={[styles.team, TEAM, { transform: [{ perspective: 600 }, { translateY: wave(loop, 0, -4) }, { rotateY: waveDeg(loop, -7, 10) }] }]}>
+            <Layer source={team} {...TEAM} />
+          </Animated.View>
+        </Plane>
       </View>
     </View>
   );
 });
 
-const CUBE_FRAMES = 40;
-const CUBE_COLUMNS = 8;
+const CUBES = { width: 172, height: 98 };
 
-/** Um cubo girando: a janela mostra um desenho da folha de cada vez. */
-function Cube({ source, size, loop, style }: { source: Art; size: number; loop: Animated.Value; style?: StyleProp<ViewStyle> }) {
-  const [move] = React.useState(() => [
-    { translateX: frames(loop, CUBE_FRAMES, i => -(i % CUBE_COLUMNS) * size) },
-    { translateY: frames(loop, CUBE_FRAMES, i => -Math.floor(i / CUBE_COLUMNS) * size) },
-  ]);
-  return (
-    <View style={[styles.cube, { width: size, height: size }, style]}>
-      <Animated.View style={{ transform: move }}>
-        <Image
-          source={artSource(source)}
-          style={{ width: size * CUBE_COLUMNS, height: (size * CUBE_FRAMES) / CUBE_COLUMNS }}
-          resizeMode="stretch"
-          fadeDuration={0}
-          accessible={false}
-        />
-      </Animated.View>
-    </View>
-  );
-}
-
-/** Produtos: três cubos, o do meio com a marca; sobem e giram, os de trás um pouco menos. */
+/** Produtos: três cubos, o do meio com a marca; cada um sobe no seu tempo e o grande vira. */
 export const ProductsScene = memo(({ play }: SceneProps) => {
   const loop = useLoop(6300, play);
   const fit = useStageFit();
@@ -178,15 +159,19 @@ export const ProductsScene = memo(({ play }: SceneProps) => {
     <View pointerEvents="none" style={styles.mini}>
       <View style={[styles.miniStage, fit]}>
         <Floor id="kc-floor-products" width={176} height={58} style={styles.miniFloor} />
-        <Animated.View style={[styles.cubeLeft, { transform: [{ translateY: wave(loop, 0, -3, 0.08) }] }]}>
-          <Cube source={ART.cube} size={52} loop={loop} />
+        {/* Os de trás ficam 2 pontos para dentro: o grande vira e não abre vão entre eles */}
+        <Animated.View style={[styles.cubes, CUBES, { transform: [{ translateX: 2 }, { translateY: wave(loop, 0, -3, 0.1) }] }]}>
+          <Layer source={cubeLeft} {...CUBES} />
         </Animated.View>
-        <Animated.View style={[styles.cubeRight, { transform: [{ translateY: wave(loop, 0, -3, 0.16) }] }]}>
-          <Cube source={ART.cube} size={56} loop={loop} />
+        <Animated.View style={[styles.cubes, CUBES, { transform: [{ translateX: -2 }, { translateY: wave(loop, 0, -3, 0.2) }] }]}>
+          <Layer source={cubeRight} {...CUBES} />
         </Animated.View>
-        <Animated.View style={[styles.cubeMain, { transform: [{ translateY: wave(loop, 0, -5) }] }]}>
-          <Cube source={ART.cubeK} size={104} loop={loop} />
-        </Animated.View>
+        <Plane>
+          <Animated.View
+            style={[styles.cubes, CUBES, { transform: [{ perspective: 600 }, { translateY: wave(loop, 0, -5) }, { rotateY: waveDeg(loop, -7, 13) }] }]}>
+            <Layer source={cubeMain} {...CUBES} />
+          </Animated.View>
+        </Plane>
       </View>
     </View>
   );
@@ -198,23 +183,16 @@ const STAGE_H = 124;
 
 const styles = StyleSheet.create({
   layer: { position: 'absolute' },
-  sheet: { position: 'absolute', left: 0, top: 0 },
   // Locker: metade direita do card
   locker: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 230 },
   lockerFloor: { right: -20, bottom: -14 },
-  desk: { right: -30, bottom: -24 },
-  folder: { position: 'absolute', right: 2, bottom: 6, width: FOLDER_W, height: FOLDER_H },
+  desk: { right: -22, bottom: -18 },
+  folder: { position: 'absolute', right: 4, bottom: 24 },
   // Teams e Produtos: a parte de baixo do card (um pouco à esquerda, por causa da setinha)
   mini: { position: 'absolute', left: 0, right: 12, bottom: 0, height: STAGE_H, alignItems: 'center' },
   miniStage: { width: STAGE_W, height: STAGE_H },
   miniNarrow: { transform: [{ translateY: 8 }, { scale: 0.86 }] },
   miniFloor: { left: 0, bottom: -4 },
-  stage: { left: 6, bottom: 2 },
-  sideLeft: { position: 'absolute', left: 13, bottom: 28, width: 54, height: 69 },
-  sideRight: { position: 'absolute', right: 13, bottom: 28, width: 54, height: 69 },
-  center: { position: 'absolute', left: 51, bottom: 19, width: 74, height: 95 },
-  cube: { overflow: 'hidden' },
-  cubeLeft: { position: 'absolute', left: 4, bottom: 20 },
-  cubeRight: { position: 'absolute', right: 0, bottom: 34 },
-  cubeMain: { position: 'absolute', left: 35, bottom: 4 },
+  team: { position: 'absolute', left: 6, bottom: 6 },
+  cubes: { position: 'absolute', left: 2, bottom: 8 },
 });
