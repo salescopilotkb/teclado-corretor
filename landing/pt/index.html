@@ -70,19 +70,37 @@
           {
             "@type": "Offer",
             "name": "Basic",
-            "price": "24.99",
+            "price": "14.99",
             "priceCurrency": "USD"
           },
           {
             "@type": "Offer",
             "name": "Plus",
-            "price": "49.99",
+            "price": "29.99",
             "priceCurrency": "USD"
           },
           {
             "@type": "Offer",
             "name": "Pro",
-            "price": "99.99",
+            "price": "59.99",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "name": "Basic (annual)",
+            "price": "119.99",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "name": "Plus (annual)",
+            "price": "239.99",
+            "priceCurrency": "USD"
+          },
+          {
+            "@type": "Offer",
+            "name": "Pro (annual)",
+            "price": "479.99",
             "priceCurrency": "USD"
           }
         ],
@@ -164,6 +182,14 @@
           },
           {
             "@type": "Question",
+            "name": "Posso usar o KEYCON no computador?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sim. Entre pelo site com o mesmo e-mail e a mesma senha do app. Arraste arquivos para o Locker, cadastre produtos, atalhos, compromissos e clientes, e encontre tudo no teclado. Faz parte dos planos pagos."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "Posso mandar vídeos grandes?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -176,6 +202,14 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "O app e o teclado estão em português, inglês e espanhol. O tradutor também traduz para francês, italiano e alemão."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como funciona o plano anual?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Você paga uma vez por ano e economiza 33% em relação a doze mensalidades: $119,99 no Basic, $239,99 no Plus e $479,99 no Pro."
             }
           },
           {
@@ -195,7 +229,7 @@
   <link rel="icon" type="image/png" href="../img/favicon.png">
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
   <link rel="preload" href="../fonts/inter-bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../styles.css?v=2026122502">
+  <link rel="stylesheet" href="../styles.css?v=2026122503">
   <!-- Pixel da Meta, Google Tag Manager e Google Analytics: carregados pelo script.js só depois do "Aceitar" no aviso de cookies -->
 </head>
 <body>
@@ -203,9 +237,10 @@
 
   <header class="site-header">
     <div class="wrap header-row">
-      <a class="brand" href="#inicio"><img src="../img/logo-keycon.png?v=2026122502" alt="KEYCON" width="150" height="32"></a>
+      <a class="brand" href="#inicio"><img src="../img/logo-keycon.png?v=2026122503" alt="KEYCON" width="150" height="32"></a>
       <nav class="nav" aria-label="Main">
         <a href="#exemplos" data-i18n="nav.examples">Exemplos</a><a href="#recursos" data-i18n="nav.features">Recursos</a>
+        <a href="#computador" data-i18n="nav.computer">No computador</a>
         <a href="#planos" data-i18n="nav.plans">Planos</a>
         <a href="#privacidade-resumo" data-i18n="nav.privacy">Privacidade</a>
         <a href="#perguntas" data-i18n="nav.faq">Perguntas</a>
@@ -214,6 +249,7 @@
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" data-set-lang="en" lang="en">EN</button><button type="button" data-set-lang="es" lang="es">ES</button><button type="button" data-set-lang="pt" lang="pt-BR">PT</button>
         </div>
+        <a class="entrar" href="https://locker.keyconapp.com/" data-painel data-i18n="nav.signin">Entrar</a>
         <a class="btn btn-primary btn-sm" href="#baixar" data-cta data-i18n="nav.cta">Quero o KEYCON</a>
       </div>
     </div>
@@ -235,16 +271,16 @@
         <div class="palco" data-palco aria-hidden="true">
           <div class="mesa">
             <div class="kb3d">
-            <div class="kb-menu"><img src="../img/k-mark.png?v=2026122502" width="103" height="96" alt=""><s></s><span class="kb-tab" data-t="locker"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg><b data-i18n="m.locker">Locker</b></span><span class="kb-tab" data-t="products"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20.5 7.4v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="M3.5 7.4 12 12l8.5-4.6M12 12v9.2"/></svg><b data-i18n="m.products">Produtos</b></span><span class="kb-tab" data-t="shortcuts"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><b data-i18n="m.shortcuts">Atalhos</b></span><span class="kb-tab" data-t="agenda"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="M7.5 14h3M13.5 14h3M7.5 17.5h3"/></svg><b data-i18n="m.agenda">Agenda</b></span><span class="kb-tab" data-t="crm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 3.3a4 4 0 0 1 0 7.4"/><path d="M19 14.3a6 6 0 0 1 3 5.2V21"/></svg><b data-i18n="m.crm">CRM</b></span><span class="kb-tab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="19.5" cy="12" r="1.1" fill="currentColor"/></svg><b data-i18n="m.more">Mais</b></span></div>
+            <div class="kb-menu"><img src="../img/k-mark.png?v=2026122503" width="103" height="96" alt=""><s></s><span class="kb-tab" data-t="locker"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg><b data-i18n="m.locker">Locker</b></span><span class="kb-tab" data-t="products"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20.5 7.4v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="M3.5 7.4 12 12l8.5-4.6M12 12v9.2"/></svg><b data-i18n="m.products">Produtos</b></span><span class="kb-tab" data-t="shortcuts"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><b data-i18n="m.shortcuts">Atalhos</b></span><span class="kb-tab" data-t="agenda"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="M7.5 14h3M13.5 14h3M7.5 17.5h3"/></svg><b data-i18n="m.agenda">Agenda</b></span><span class="kb-tab" data-t="crm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 3.3a4 4 0 0 1 0 7.4"/><path d="M19 14.3a6 6 0 0 1 3 5.2V21"/></svg><b data-i18n="m.crm">CRM</b></span><span class="kb-tab"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="12" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="19.5" cy="12" r="1.1" fill="currentColor"/></svg><b data-i18n="m.more">Mais</b></span></div>
             <div class="kb-row"><i class="k" data-k="Q">Q</i><i class="k" data-k="W">W</i><i class="k" data-k="E">E</i><i class="k" data-k="R">R</i><i class="k" data-k="T">T</i><i class="k" data-k="Y">Y</i><i class="k" data-k="U">U</i><i class="k" data-k="I">I</i><i class="k" data-k="O">O</i><i class="k" data-k="P">P</i></div>
             <div class="kb-row kb-mid"><i class="k" data-k="A">A</i><i class="k" data-k="S">S</i><i class="k" data-k="D">D</i><i class="k" data-k="F">F</i><i class="k" data-k="G">G</i><i class="k" data-k="H">H</i><i class="k" data-k="J">J</i><i class="k" data-k="K">K</i><i class="k" data-k="L">L</i></div>
             <div class="kb-row"><i class="k k-w" data-k="shift"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20v-7H4.5L12 4.5l7.5 8.5H15v7z"/></svg></i><i class="k" data-k="Z">Z</i><i class="k" data-k="X">X</i><i class="k" data-k="C">C</i><i class="k" data-k="V">V</i><i class="k" data-k="B">B</i><i class="k" data-k="N">N</i><i class="k" data-k="M">M</i><i class="k k-w" data-k="del"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5a2 2 0 0 0-1.4.6l-5.4 5.7a1 1 0 0 0 0 1.4l5.4 5.7a2 2 0 0 0 1.4.6H20a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="M12 9l6 6M18 9l-6 6"/></svg></i></div>
             <div class="kb-row"><i class="k k-w k-t" data-k="num">123</i><i class="k" data-k="emoji"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 1 0 18a9 9 0 0 1 0-18zM9 6.7a2.2 2.2 0 0 0 0 4.4a2.2 2.2 0 0 0 0-4.4zM15 6.7a2.2 2.2 0 0 0 0 4.4a2.2 2.2 0 0 0 0-4.4zM6.6 12.6a5.5 5.5 0 0 0 10.8 0z" fill="currentColor"/></svg></i><i class="k k-sp" data-k="space"></i><i class="k k-en" data-k="enter"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg></i></div>
             </div>
           </div>
-          <div class="peca peca-pasta" data-p="locker"><img class="" src="../img/arte/pasta.webp?v=2026122502" width="900" height="777" alt="" decoding="async"></div>
-          <div class="peca peca-equipe" data-p="crm"><img class="" src="../img/arte/equipe-base.webp?v=2026122502" width="900" height="602" alt="" decoding="async"><img class="sobe" src="../img/arte/equipe.webp?v=2026122502" width="900" height="602" alt="" decoding="async"></div>
-          <div class="peca peca-cubo" data-p="products"><img class="esq" src="../img/arte/cubo-esq.webp?v=2026122502" width="900" height="514" alt="" decoding="async"><img class="dir" src="../img/arte/cubo-dir.webp?v=2026122502" width="900" height="514" alt="" decoding="async"><img class="" src="../img/arte/cubo-k.webp?v=2026122502" width="900" height="514" alt="" decoding="async"></div>
+          <div class="peca peca-pasta" data-p="locker"><img class="" src="../img/arte/pasta.webp?v=2026122503" width="900" height="777" alt="" decoding="async"></div>
+          <div class="peca peca-equipe" data-p="crm"><img class="" src="../img/arte/equipe-base.webp?v=2026122503" width="900" height="602" alt="" decoding="async"><img class="sobe" src="../img/arte/equipe.webp?v=2026122503" width="900" height="602" alt="" decoding="async"></div>
+          <div class="peca peca-cubo" data-p="products"><img class="esq" src="../img/arte/cubo-esq.webp?v=2026122503" width="900" height="514" alt="" decoding="async"><img class="dir" src="../img/arte/cubo-dir.webp?v=2026122503" width="900" height="514" alt="" decoding="async"><img class="" src="../img/arte/cubo-k.webp?v=2026122503" width="900" height="514" alt="" decoding="async"></div>
         </div>
       </div>
     </section>
@@ -254,48 +290,52 @@
       <div class="wrap"><div class="cab-sec"><h2 id="ex-titulo" data-i18n="ex.title">O que você vende cabe no teclado.</h2><p class="lead" data-i18n="ex.lead">Escolha o seu ramo e o KEYCON muda junto: o nome do catálogo, os campos e as etapas da venda.</p></div></div>
       <div class="ex-trilho" data-trilho tabindex="0" role="group" aria-labelledby="ex-titulo">
         <article class="ex" data-ex="casa">
-          <img class="ex-pessoa" src="../img/arte/ex-casa-pessoa.webp?v=2026122502" width="960" height="1200" alt="Corretora respondendo no celular em frente a uma casa" data-i18n-alt="ex.casa.alt" loading="lazy" decoding="async">
+          <img class="ex-pessoa" src="../img/arte/ex-casa-pessoa.webp?v=2026122503" width="960" height="1200" alt="Corretora respondendo no celular em frente a uma casa" data-i18n-alt="ex.casa.alt" loading="lazy" decoding="async">
+          <video class="ex-pessoa ex-video" data-video="img/video/ex-casa.mp4" width="960" height="1200" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
           <div class="fone fone-demo"><div class="fone-tela"><div class="tela" data-modo="keys">
             <div class="barra" aria-hidden="true"><span>9:41</span><i></i><svg viewBox="0 0 48 13"><rect y="8" width="3.4" height="5" rx="1"/><rect x="5" y="5.500" width="3.400" height="7.500" rx="1"/><rect x="10" y="3" width="3.400" height="10" rx="1"/><rect x="15" width="3.400" height="13" rx="1"/><rect x="25.500" y=".5" width="20" height="12" rx="3.600" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="27" y="2" width="17" height="9" rx="2.300"/></svg></div>
             <div class="cab"><span class="av">JM</span><div><b>Jessica Miller</b><small>online</small></div></div>
-            <div class="msgs"><p class="m" data-i18n="ex.casa.ask">Oi! Você consegue me mandar as fotos da casa?</p><div class="m eu foto"><img src="../img/arte/ex-casa-1.webp?v=2026122502" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.casa.i">Casa moderna com piscina</b><br><span>$849,000 · Winter Park, FL</span></p></div></div>
+            <div class="msgs"><p class="m" data-i18n="ex.casa.ask">Oi! Você consegue me mandar as fotos da casa?</p><div class="m eu foto"><img src="../img/arte/ex-casa-1.webp?v=2026122503" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.casa.i">Casa moderna com piscina</b><br><span>$849,000 · Winter Park, FL</span></p></div></div>
             <div class="campo" aria-hidden="true"><span data-i18n="c.field">Mensagem</span><em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></em></div>
-            <div class="kb"><img class="kb-p" src="../img/pt/kb-produtos.webp?v=2026122502" data-shot="kb-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-letras.webp?v=2026122502" data-shot="kb-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
+            <div class="kb"><img class="kb-p" src="../img/pt/kb-produtos.webp?v=2026122503" data-shot="kb-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-letras.webp?v=2026122503" data-shot="kb-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
           </div></div></div>
-          <div class="ex-texto"><h3 data-i18n="ex.casa.h">Para quem vende casas</h3><p data-i18n="ex.casa.p">Fotos, preço e bairro vão juntos para a conversa. A visita já fica marcada na agenda, ali mesmo.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-casa-1.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-casa-2.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-casa-3.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
+          <div class="ex-texto"><h3 data-i18n="ex.casa.h">Para quem vende casas</h3><p data-i18n="ex.casa.p">Fotos, preço e bairro vão juntos para a conversa. A visita já fica marcada na agenda, ali mesmo.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-casa-1.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-casa-2.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-casa-3.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
         </article>
         <article class="ex" data-ex="carro">
-          <img class="ex-pessoa" src="../img/arte/ex-carro-pessoa.webp?v=2026122502" width="960" height="1200" alt="Vendedor de carros respondendo no celular ao lado de um SUV" data-i18n-alt="ex.carro.alt" loading="lazy" decoding="async">
+          <img class="ex-pessoa" src="../img/arte/ex-carro-pessoa.webp?v=2026122503" width="960" height="1200" alt="Vendedor de carros respondendo no celular ao lado de um SUV" data-i18n-alt="ex.carro.alt" loading="lazy" decoding="async">
+          <video class="ex-pessoa ex-video" data-video="img/video/ex-carro.mp4" width="960" height="1200" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
           <div class="fone fone-demo"><div class="fone-tela"><div class="tela" data-modo="keys">
             <div class="barra" aria-hidden="true"><span>9:41</span><i></i><svg viewBox="0 0 48 13"><rect y="8" width="3.4" height="5" rx="1"/><rect x="5" y="5.500" width="3.400" height="7.500" rx="1"/><rect x="10" y="3" width="3.400" height="10" rx="1"/><rect x="15" width="3.400" height="13" rx="1"/><rect x="25.500" y=".5" width="20" height="12" rx="3.600" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="27" y="2" width="17" height="9" rx="2.300"/></svg></div>
             <div class="cab"><span class="av">MB</span><div><b>Michael Brown</b><small>online</small></div></div>
-            <div class="msgs"><p class="m" data-i18n="ex.carro.ask">O SUV branco ainda está disponível?</p><div class="m eu foto"><img src="../img/arte/ex-carro-1.webp?v=2026122502" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.carro.i">SUV branco 2023</b><br><span data-i18n="ex.carro.s">$28,900 · Um dono</span></p></div></div>
+            <div class="msgs"><p class="m" data-i18n="ex.carro.ask">O SUV branco ainda está disponível?</p><div class="m eu foto"><img src="../img/arte/ex-carro-1.webp?v=2026122503" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.carro.i">SUV branco 2023</b><br><span data-i18n="ex.carro.s">$28,900 · Um dono</span></p></div></div>
             <div class="campo" aria-hidden="true"><span data-i18n="c.field">Mensagem</span><em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></em></div>
-            <div class="kb"><img class="kb-p" src="../img/pt/kb-carro-produtos.webp?v=2026122502" data-shot="kb-carro-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-carro-letras.webp?v=2026122502" data-shot="kb-carro-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
+            <div class="kb"><img class="kb-p" src="../img/pt/kb-carro-produtos.webp?v=2026122503" data-shot="kb-carro-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-carro-letras.webp?v=2026122503" data-shot="kb-carro-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
           </div></div></div>
-          <div class="ex-texto"><h3 data-i18n="ex.carro.h">Para quem vende carros</h3><p data-i18n="ex.carro.p">Ano, preço e fotos de cada carro do pátio. O test drive é marcado na mesma conversa.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-carro-1.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-carro-2.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-carro-3.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
+          <div class="ex-texto"><h3 data-i18n="ex.carro.h">Para quem vende carros</h3><p data-i18n="ex.carro.p">Ano, preço e fotos de cada carro do pátio. O test drive é marcado na mesma conversa.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-carro-1.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-carro-2.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-carro-3.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
         </article>
         <article class="ex" data-ex="bolo">
-          <img class="ex-pessoa" src="../img/arte/ex-bolo-pessoa.webp?v=2026122502" width="960" height="1200" alt="Confeiteira respondendo no celular ao lado de um bolo de morango" data-i18n-alt="ex.bolo.alt" loading="lazy" decoding="async">
+          <img class="ex-pessoa" src="../img/arte/ex-bolo-pessoa.webp?v=2026122503" width="960" height="1200" alt="Confeiteira respondendo no celular ao lado de um bolo de morango" data-i18n-alt="ex.bolo.alt" loading="lazy" decoding="async">
+          <video class="ex-pessoa ex-video" data-video="img/video/ex-bolo.mp4" width="960" height="1200" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
           <div class="fone fone-demo"><div class="fone-tela"><div class="tela" data-modo="keys">
             <div class="barra" aria-hidden="true"><span>9:41</span><i></i><svg viewBox="0 0 48 13"><rect y="8" width="3.4" height="5" rx="1"/><rect x="5" y="5.500" width="3.400" height="7.500" rx="1"/><rect x="10" y="3" width="3.400" height="10" rx="1"/><rect x="15" width="3.400" height="13" rx="1"/><rect x="25.500" y=".5" width="20" height="12" rx="3.600" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="27" y="2" width="17" height="9" rx="2.300"/></svg></div>
             <div class="cab"><span class="av">SD</span><div><b>Sarah Davis</b><small>online</small></div></div>
-            <div class="msgs"><p class="m" data-i18n="ex.bolo.ask">Você faz bolo para 30 pessoas?</p><div class="m eu foto"><img src="../img/arte/ex-bolo-1.webp?v=2026122502" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.bolo.i">Bolo de morango 2 andares</b><br><span data-i18n="ex.bolo.s">$145 · Serve 30 pessoas</span></p></div></div>
+            <div class="msgs"><p class="m" data-i18n="ex.bolo.ask">Você faz bolo para 30 pessoas?</p><div class="m eu foto"><img src="../img/arte/ex-bolo-1.webp?v=2026122503" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.bolo.i">Bolo de morango 2 andares</b><br><span data-i18n="ex.bolo.s">$145 · Serve 30 pessoas</span></p></div></div>
             <div class="campo" aria-hidden="true"><span data-i18n="c.field">Mensagem</span><em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></em></div>
-            <div class="kb"><img class="kb-p" src="../img/pt/kb-bolo-produtos.webp?v=2026122502" data-shot="kb-bolo-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-bolo-letras.webp?v=2026122502" data-shot="kb-bolo-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
+            <div class="kb"><img class="kb-p" src="../img/pt/kb-bolo-produtos.webp?v=2026122503" data-shot="kb-bolo-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-bolo-letras.webp?v=2026122503" data-shot="kb-bolo-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
           </div></div></div>
-          <div class="ex-texto"><h3 data-i18n="ex.bolo.h">Para quem faz bolos</h3><p data-i18n="ex.bolo.p">Um cardápio com fotos e preços. Cada encomenda tem seu lugar no CRM, do pedido à entrega.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-bolo-1.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-bolo-2.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-bolo-3.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
+          <div class="ex-texto"><h3 data-i18n="ex.bolo.h">Para quem faz bolos</h3><p data-i18n="ex.bolo.p">Um cardápio com fotos e preços. Cada encomenda tem seu lugar no CRM, do pedido à entrega.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-bolo-1.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-bolo-2.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-bolo-3.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
         </article>
         <article class="ex" data-ex="unha">
-          <img class="ex-pessoa" src="../img/arte/ex-unha-pessoa.webp?v=2026122502" width="960" height="1200" alt="Manicure respondendo no celular na mesa de atendimento" data-i18n-alt="ex.unha.alt" loading="lazy" decoding="async">
+          <img class="ex-pessoa" src="../img/arte/ex-unha-pessoa.webp?v=2026122503" width="960" height="1200" alt="Manicure respondendo no celular na mesa de atendimento" data-i18n-alt="ex.unha.alt" loading="lazy" decoding="async">
+          <video class="ex-pessoa ex-video" data-video="img/video/ex-unha.mp4" width="960" height="1200" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
           <div class="fone fone-demo"><div class="fone-tela"><div class="tela" data-modo="keys">
             <div class="barra" aria-hidden="true"><span>9:41</span><i></i><svg viewBox="0 0 48 13"><rect y="8" width="3.4" height="5" rx="1"/><rect x="5" y="5.500" width="3.400" height="7.500" rx="1"/><rect x="10" y="3" width="3.400" height="10" rx="1"/><rect x="15" width="3.400" height="13" rx="1"/><rect x="25.500" y=".5" width="20" height="12" rx="3.600" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="27" y="2" width="17" height="9" rx="2.300"/></svg></div>
             <div class="cab"><span class="av">AS</span><div><b>Ana Souza</b><small>online</small></div></div>
-            <div class="msgs"><p class="m" data-i18n="ex.unha.ask">Oi! Quanto é a francesinha?</p><div class="m eu foto"><img src="../img/arte/ex-unha-1.webp?v=2026122502" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.unha.i">Francesinha</b><br><span>$45 · 45 min</span></p></div></div>
+            <div class="msgs"><p class="m" data-i18n="ex.unha.ask">Oi! Quanto é a francesinha?</p><div class="m eu foto"><img src="../img/arte/ex-unha-1.webp?v=2026122503" width="640" height="480" alt="" loading="lazy" decoding="async"><p><b data-i18n="ex.unha.i">Francesinha</b><br><span>$45 · 45 min</span></p></div></div>
             <div class="campo" aria-hidden="true"><span data-i18n="c.field">Mensagem</span><em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></em></div>
-            <div class="kb"><img class="kb-p" src="../img/pt/kb-unha-produtos.webp?v=2026122502" data-shot="kb-unha-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-unha-letras.webp?v=2026122502" data-shot="kb-unha-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
+            <div class="kb"><img class="kb-p" src="../img/pt/kb-unha-produtos.webp?v=2026122503" data-shot="kb-unha-produtos" width="880" height="1040" alt="Teclado KEYCON com os produtos deste negócio" data-i18n-alt="a.example" loading="lazy" decoding="async"><img class="kb-l" src="../img/pt/kb-unha-letras.webp?v=2026122503" data-shot="kb-unha-letras" width="880" height="622" alt="" loading="lazy" decoding="async"><i class="usar" aria-hidden="true"></i></div>
           </div></div></div>
-          <div class="ex-texto"><h3 data-i18n="ex.unha.h">Para quem faz unhas</h3><p data-i18n="ex.unha.p">Seu trabalho como portfólio, com preço e duração. A cliente escolhe e você marca o horário.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-unha-1.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-unha-2.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-unha-3.webp?v=2026122502" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
+          <div class="ex-texto"><h3 data-i18n="ex.unha.h">Para quem faz unhas</h3><p data-i18n="ex.unha.p">Seu trabalho como portfólio, com preço e duração. A cliente escolhe e você marca o horário.</p><div class="ex-fotos" aria-hidden="true"><img src="../img/arte/ex-unha-1.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-unha-2.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/ex-unha-3.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"></div></div>
         </article>
       </div>
       <div class="wrap ex-barra"><div class="ex-botoes"><button type="button" data-ex-ir="casa" aria-current="true"><span data-i18n="ex.casa.tab">Casas</span></button><button type="button" data-ex-ir="carro"><span data-i18n="ex.carro.tab">Carros</span></button><button type="button" data-ex-ir="bolo"><span data-i18n="ex.bolo.tab">Bolos</span></button><button type="button" data-ex-ir="unha"><span data-i18n="ex.unha.tab">Unhas</span></button></div><button type="button" class="pausa" data-ex-pausa aria-pressed="false" hidden><span data-i18n="demo.pause">Pausar</span></button></div>
@@ -310,7 +350,7 @@
             <button type="button" class="aba" role="tab" id="aba-locker" aria-controls="demo-tela" aria-selected="false" tabindex="-1" data-aba="locker"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg><span><b data-i18n="m.locker">Locker</b><small data-i18n="d.locker">Fotos, vídeos e PDFs em pastas. Mande um arquivo ou o link da pasta inteira.</small></span></button>
             <button type="button" class="aba" role="tab" id="aba-products" aria-controls="demo-tela" aria-selected="true" data-aba="products"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20.5 7.4v9.2L12 21.2l-8.5-4.6V7.4z"/><path d="M3.5 7.4 12 12l8.5-4.6M12 12v9.2"/></svg><span><b data-i18n="m.products">Produtos</b><small data-i18n="d.products">Seu catálogo com foto, preço e detalhes. Toque em Usar e ele vai para a conversa.</small></span></button>
             <button type="button" class="aba" role="tab" id="aba-shortcuts" aria-controls="demo-tela" aria-selected="false" tabindex="-1" data-aba="shortcuts"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span><b data-i18n="m.shortcuts">Atalhos</b><small data-i18n="d.shortcuts">Respostas prontas em texto, áudio e link, para não digitar tudo de novo.</small></span></button>
-            <button type="button" class="aba" role="tab" id="aba-agenda" aria-controls="demo-tela" aria-selected="false" tabindex="-1" data-aba="agenda"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="M7.5 14h3M13.5 14h3M7.5 17.5h3"/></svg><span><b data-i18n="m.agenda">Agenda</b><small data-i18n="d.agenda">Compromissos e tarefas do dia, marcados sem fechar a conversa.</small></span></button>
+            <button type="button" class="aba" role="tab" id="aba-agenda" aria-controls="demo-tela" aria-selected="false" tabindex="-1" data-aba="agenda"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="M7.5 14h3M13.5 14h3M7.5 17.5h3"/></svg><span><b data-i18n="m.agenda">Agenda</b><small data-i18n="d.agenda">A sua agenda e a da equipe, em duas abas, marcadas sem fechar a conversa.</small></span></button>
             <button type="button" class="aba" role="tab" id="aba-crm" aria-controls="demo-tela" aria-selected="false" tabindex="-1" data-aba="crm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 3.3a4 4 0 0 1 0 7.4"/><path d="M19 14.3a6 6 0 0 1 3 5.2V21"/></svg><span><b data-i18n="m.crm">CRM</b><small data-i18n="d.crm">Cada cliente na etapa certa da venda, com etiquetas e anotações.</small></span></button>
           </div>
           <p class="aba-legenda" data-aba-legenda></p>
@@ -326,38 +366,59 @@
               </div>
               <div class="campo" aria-hidden="true"><span data-i18n="c.field">Mensagem</span><em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></em></div>
               <div class="kb">
-                <img src="../img/pt/kb-locker.webp?v=2026122502" data-shot="kb-locker" width="880" height="1040" alt="Teclado KEYCON na aba Locker" data-i18n-alt="a.locker" data-kb="locker" hidden loading="lazy" decoding="async">
-                <img src="../img/pt/kb-carro-produtos.webp?v=2026122502" data-shot="kb-carro-produtos" width="880" height="1040" alt="Teclado KEYCON na aba Produtos" data-i18n-alt="a.products" data-kb="products" loading="lazy" decoding="async">
-                <img src="../img/pt/kb-atalhos.webp?v=2026122502" data-shot="kb-atalhos" width="880" height="1040" alt="Teclado KEYCON na aba Atalhos" data-i18n-alt="a.shortcuts" data-kb="shortcuts" hidden loading="lazy" decoding="async">
-                <img src="../img/pt/kb-agenda.webp?v=2026122502" data-shot="kb-agenda" width="880" height="1040" alt="Teclado KEYCON na aba Agenda" data-i18n-alt="a.agenda" data-kb="agenda" hidden loading="lazy" decoding="async">
-                <img src="../img/pt/kb-crm.webp?v=2026122502" data-shot="kb-crm" width="880" height="1040" alt="Teclado KEYCON na aba CRM" data-i18n-alt="a.crm" data-kb="crm" hidden loading="lazy" decoding="async">
-                <img src="../img/pt/kb-carro-letras.webp?v=2026122502" data-shot="kb-carro-letras" width="880" height="622" alt="Teclado KEYCON com o menu acima das letras" data-i18n-alt="a.keys" data-kb="keys" hidden loading="lazy" decoding="async">
+                <img src="../img/pt/kb-locker.webp?v=2026122503" data-shot="kb-locker" width="880" height="1040" alt="Teclado KEYCON na aba Locker" data-i18n-alt="a.locker" data-kb="locker" hidden loading="lazy" decoding="async">
+                <img src="../img/pt/kb-carro-produtos.webp?v=2026122503" data-shot="kb-carro-produtos" width="880" height="1040" alt="Teclado KEYCON na aba Produtos" data-i18n-alt="a.products" data-kb="products" loading="lazy" decoding="async">
+                <img src="../img/pt/kb-atalhos.webp?v=2026122503" data-shot="kb-atalhos" width="880" height="1040" alt="Teclado KEYCON na aba Atalhos" data-i18n-alt="a.shortcuts" data-kb="shortcuts" hidden loading="lazy" decoding="async">
+                <img src="../img/pt/kb-agenda.webp?v=2026122503" data-shot="kb-agenda" width="880" height="1040" alt="Teclado KEYCON na aba Agenda" data-i18n-alt="a.agenda" data-kb="agenda" hidden loading="lazy" decoding="async">
+                <img src="../img/pt/kb-crm.webp?v=2026122503" data-shot="kb-crm" width="880" height="1040" alt="Teclado KEYCON na aba CRM" data-i18n-alt="a.crm" data-kb="crm" hidden loading="lazy" decoding="async">
+                <img src="../img/pt/kb-carro-letras.webp?v=2026122503" data-shot="kb-carro-letras" width="880" height="622" alt="Teclado KEYCON com o menu acima das letras" data-i18n-alt="a.keys" data-kb="keys" hidden loading="lazy" decoding="async">
                 <div class="alvos"><button type="button" data-alvo="locker" tabindex="-1" aria-hidden="true"></button><button type="button" data-alvo="products" tabindex="-1" aria-hidden="true"></button><button type="button" data-alvo="shortcuts" tabindex="-1" aria-hidden="true"></button><button type="button" data-alvo="agenda" tabindex="-1" aria-hidden="true"></button><button type="button" data-alvo="crm" tabindex="-1" aria-hidden="true"></button></div>
                 <button type="button" class="usar" data-usar><span class="sr-only" data-i18n="c.send">Enviar para a conversa</span></button>
               </div>
             </div></div>
           </div>
           <button type="button" class="pausa" data-pausa aria-pressed="false"><span data-i18n="demo.pause">Pausar</span></button>
-          <template data-envio="products"><div class="m eu foto"><img src="../img/arte/ex-carro-1.webp?v=2026122502" width="640" height="480" alt=""><p><b data-i18n="c.p1">SUV branco 2023</b><br><span data-i18n="c.p1d">$28,900 · Um dono</span></p></div></template>
-          <template data-envio="locker"><div class="m eu foto"><img src="../img/arte/ex-carro-1.webp?v=2026122502" width="640" height="480" alt=""><p><b data-i18n="c.p1">SUV branco 2023</b><br><span data-i18n="c.l1">3 arquivos · locker.keyconapp.com</span></p></div></template>
+          <template data-envio="products"><div class="m eu foto"><img src="../img/arte/ex-carro-1.webp?v=2026122503" width="640" height="480" alt=""><p><b data-i18n="c.p1">SUV branco 2023</b><br><span data-i18n="c.p1d">$28,900 · Um dono</span></p></div></template>
+          <template data-envio="locker"><div class="m eu foto"><img src="../img/arte/ex-carro-1.webp?v=2026122503" width="640" height="480" alt=""><p><b data-i18n="c.p1">SUV branco 2023</b><br><span data-i18n="c.l1">3 arquivos · locker.keyconapp.com</span></p></div></template>
           <template data-envio="shortcuts"><p class="m eu" data-i18n="c.s1">Oi! Que bom falar com você. Qual carro você procura?</p></template>
         </div>
       </div>
     </section>
 
-    <!-- Locker -->
-    <section class="sec locker" id="locker">
-      <div class="wrap faixa-2">
-        <div class="arte arte-pasta" data-solta aria-hidden="true"><img class="" src="../img/arte/pasta.webp?v=2026122502" width="900" height="777" alt="" decoding="async"></div>
-        <div>
-          <h2 data-i18n="lk.title">Uma pasta inteira em um link.</h2>
-          <p class="lead" data-i18n="lk.lead">O Locker guarda suas fotos, vídeos e documentos por cliente, produto ou coleção. Quem recebe o link abre tudo no navegador, sem criar conta.</p>
-          <ul class="pontos">
-            <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="M16 10.5l6-3.5v10l-6-3.5"/></svg><div><h3 data-i18n="lk.1t">Vídeo grande cabe</h3><p data-i18n="lk.1d">O KEYCON prepara uma versão mais leve para a conversa, no próprio celular.</p></div></li>
-            <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><div><h3 data-i18n="lk.2t">Você escolhe quem vê</h3><p data-i18n="lk.2d">Cada pasta é privada ou aberta só para quem tem o link.</p></div></li>
-            <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><div><h3 data-i18n="lk.3t">Também no computador</h3><p data-i18n="lk.3d">Suba tudo em locker.keyconapp.com e encontre no teclado.</p></div></li>
+    <!-- Locker: a pasta abre conforme a página rola (quadros em img/pasta/, desenhados num canvas) -->
+    <section class="locker filme" id="locker" data-filme>
+      <div class="filme-fixo">
+        <div class="filme-tela" aria-hidden="true"><img src="../img/pasta/fim.webp?v=2026122503" width="1600" height="900" alt="" loading="lazy" decoding="async"><canvas width="1600" height="900" hidden></canvas></div>
+        <div class="wrap filme-texto">
+          <div class="filme-t">
+            <h2 data-i18n="lk.title">Uma pasta inteira em um link.</h2>
+            <p class="lead" data-i18n="lk.lead">O Locker guarda suas fotos, vídeos e documentos por cliente, produto ou coleção. Quem recebe o link abre tudo no navegador, sem criar conta.</p>
+            <p class="nota" data-i18n="lk.note">Pastas inteiras por link fazem parte do Plus e do Pro.</p>
+          </div>
+          <ul class="pontos filme-p">
+              <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="M16 10.5l6-3.5v10l-6-3.5"/></svg><div><h3 data-i18n="lk.1t">Vídeo grande cabe</h3><p data-i18n="lk.1d">O KEYCON prepara uma versão mais leve para a conversa, no próprio celular.</p></div></li>
+              <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><div><h3 data-i18n="lk.2t">Você escolhe quem vê</h3><p data-i18n="lk.2d">Cada pasta é privada ou aberta só para quem tem o link.</p></div></li>
+              <li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><div><h3 data-i18n="lk.3t">Também no computador</h3><p data-i18n="lk.3d">Suba tudo em locker.keyconapp.com e encontre no teclado.</p></div></li>
           </ul>
-          <p class="nota" data-i18n="lk.note">Pastas inteiras por link fazem parte do Plus e do Pro.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Agenda -->
+    <section class="sec agenda" id="agenda">
+      <div class="wrap agenda-in">
+        <div class="agenda-t">
+          <h2 data-i18n="ag.title">A sua agenda e a da equipe.</h2>
+          <p class="lead" data-i18n="ag.lead">Duas abas, uma ao lado da outra. O que é privado fica com você, e o que é da empresa aparece para todos.</p>
+          <ul class="linhas agenda-l">
+            <li><div><h3 data-i18n="ag.1t">O horário exato</h3><p data-i18n="ag.1d">Gire a roda até o minuto certo, com AM e PM.</p></div></li>
+            <li><div><h3 data-i18n="ag.2t">As suas etiquetas</h3><p data-i18n="ag.2d">Toque no + e crie as que precisar, como Médico ou Entrega.</p></div></li>
+            <li><div><h3 data-i18n="ag.3t">Também no teclado</h3><p data-i18n="ag.3d">Marque o compromisso no meio da conversa e mande a confirmação.</p></div></li>
+          </ul>
+        </div>
+        <div class="agenda-f" data-solta>
+          <figure class="fone"><div class="fone-tela"><img src="../img/pt/app-agenda-equipe.webp?v=2026122503" data-shot="app-agenda-equipe" width="720" height="1565" alt="Agenda da equipe com os compromissos da empresa" data-i18n-alt="s.agTeam" loading="lazy" decoding="async"></div></figure>
+          <figure class="fone"><div class="fone-tela"><img src="../img/pt/app-agenda-hora.webp?v=2026122503" data-shot="app-agenda-hora" width="720" height="1565" alt="Roda de horário com hora, minuto, AM e PM" data-i18n-alt="s.agTime" loading="lazy" decoding="async"></div></figure>
         </div>
       </div>
     </section>
@@ -371,10 +432,10 @@
             <p class="lead" data-i18n="tm.lead">A conta principal organiza os arquivos e produtos. Eles aparecem no teclado de cada pessoa da equipe, sempre na versão atual.</p>
             <p class="nota" data-i18n="tm.note">1 conta principal + 2 pessoas no plano Plus, ou + 5 pessoas no Pro.</p>
           </div>
-          <div class="arte arte-equipe" data-solta aria-hidden="true"><img class="" src="../img/arte/equipe-base.webp?v=2026122502" width="900" height="602" alt="" decoding="async"><img class="sobe" src="../img/arte/equipe.webp?v=2026122502" width="900" height="602" alt="" decoding="async"></div>
+          <div class="arte arte-equipe" data-solta aria-hidden="true"><img class="" src="../img/arte/equipe-base.webp?v=2026122503" width="900" height="602" alt="" decoding="async"><img class="sobe" src="../img/arte/equipe.webp?v=2026122503" width="900" height="602" alt="" decoding="async"></div>
         </div>
         <div class="equipe-ve">
-          <figure class="fone"><div class="fone-tela"><img src="../img/pt/app-equipe.webp?v=2026122502" data-shot="app-equipe" width="720" height="1565" alt="Tela de Atalhos mostrando o que a equipe vê e o que é privado" data-i18n-alt="s.team" loading="lazy" decoding="async"></div></figure>
+          <figure class="fone"><div class="fone-tela"><img src="../img/pt/app-equipe.webp?v=2026122503" data-shot="app-equipe" width="720" height="1565" alt="Tela de Atalhos mostrando o que a equipe vê e o que é privado" data-i18n-alt="s.team" loading="lazy" decoding="async"></div></figure>
           <div><h3 data-i18n="tm.vt">Você escolhe o que a equipe vê.</h3><p class="lead" data-i18n="tm.vl">Tudo o que é seu começa privado. Na conta principal, ligue só o que a equipe deve ter.</p><ul class="pontos"><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><div><h4 data-i18n="tm.1t">Atalhos</h4><p data-i18n="tm.1d">Grave um áudio e a equipe toda pode enviar. O mesmo vale para textos e links.</p></div></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="M7.5 14h3M13.5 14h3M7.5 17.5h3"/></svg><div><h4 data-i18n="tm.2t">Agenda</h4><p data-i18n="tm.2d">Mostre os compromissos que a equipe precisa saber. Os outros ficam só com você.</p></div></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 3.3a4 4 0 0 1 0 7.4"/><path d="M19 14.3a6 6 0 0 1 3 5.2V21"/></svg><div><h4 data-i18n="tm.3t">Clientes</h4><p data-i18n="tm.3d">Abra um cliente ou todos. A equipe vê e conversa, mas não muda nem exclui.</p></div></li></ul><p class="nota" data-i18n="tm.vn">Incluído no Plus e no Pro. Só a conta principal pode compartilhar.</p></div>
         </div>
       </div>
@@ -389,11 +450,60 @@
         </div>
       </div>
       <div class="fones" tabindex="0" role="group" aria-label="KEYCON app">
-        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-locker.webp?v=2026122502" data-shot="app-locker" width="720" height="1565" alt="Tela do Locker com as pastas e o espaço usado" data-i18n-alt="s.locker" loading="lazy" decoding="async"></div></figure>
-        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-agenda.webp?v=2026122502" data-shot="app-agenda" width="720" height="1565" alt="Tela da Agenda com os compromissos do dia" data-i18n-alt="s.agenda" loading="lazy" decoding="async"></div></figure>
-        <figure class="fone fone-meio"><div class="fone-tela"><img src="../img/pt/app-inicio.webp?v=2026122502" data-shot="app-inicio" width="720" height="1565" alt="Tela inicial do KEYCON" data-i18n-alt="s.home" loading="lazy" decoding="async"></div></figure>
-        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-crm.webp?v=2026122502" data-shot="app-crm" width="720" height="1565" alt="Tela de clientes por etapa da venda" data-i18n-alt="s.crm" loading="lazy" decoding="async"></div></figure>
-        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-produtos.webp?v=2026122502" data-shot="app-produtos" width="720" height="1565" alt="Tela do catálogo com bolos e preços" data-i18n-alt="s.products" loading="lazy" decoding="async"></div></figure>
+        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-locker.webp?v=2026122503" data-shot="app-locker" width="720" height="1565" alt="Tela do Locker com as pastas e o espaço usado" data-i18n-alt="s.locker" loading="lazy" decoding="async"></div></figure>
+        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-agenda.webp?v=2026122503" data-shot="app-agenda" width="720" height="1565" alt="Tela da Agenda com os compromissos do dia" data-i18n-alt="s.agenda" loading="lazy" decoding="async"></div></figure>
+        <figure class="fone fone-meio"><div class="fone-tela"><img src="../img/pt/app-inicio.webp?v=2026122503" data-shot="app-inicio" width="720" height="1565" alt="Tela inicial do KEYCON" data-i18n-alt="s.home" loading="lazy" decoding="async"></div></figure>
+        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-crm.webp?v=2026122503" data-shot="app-crm" width="720" height="1565" alt="Tela de clientes por etapa da venda" data-i18n-alt="s.crm" loading="lazy" decoding="async"></div></figure>
+        <figure class="fone "><div class="fone-tela"><img src="../img/pt/app-produtos.webp?v=2026122503" data-shot="app-produtos" width="720" height="1565" alt="Tela do catálogo com bolos e preços" data-i18n-alt="s.products" loading="lazy" decoding="async"></div></figure>
+      </div>
+    </section>
+
+    <!-- No computador: o painel de verdade (locker/) na tela do notebook. A foto sai da pasta, vira produto e chega ao teclado -->
+    <section class="sec pc" id="computador" data-pc>
+      <div class="wrap pc-cab">
+        <div class="cab-sec">
+          <h2 data-i18n="pc.title">Prepare tudo na tela grande.</h2>
+          <p class="lead" data-i18n="pc.lead">Entre com o e-mail e a senha do app. O que você salva no computador aparece no teclado do celular.</p>
+        </div>
+        <div class="pc-abas" role="tablist" aria-label="KEYCON">
+          <button type="button" role="tab" id="pc-aba-produtos" aria-controls="pc-tela" aria-selected="true" data-pc-aba="produtos" data-i18n="pc.t1">Produtos</button>
+          <button type="button" role="tab" id="pc-aba-locker" aria-controls="pc-tela" aria-selected="false" tabindex="-1" data-pc-aba="locker">Locker</button>
+          <button type="button" role="tab" id="pc-aba-agenda" aria-controls="pc-tela" aria-selected="false" tabindex="-1" data-pc-aba="agenda" data-i18n="pc.t3">Agenda</button>
+          <button type="button" role="tab" id="pc-aba-crm" aria-controls="pc-tela" aria-selected="false" tabindex="-1" data-pc-aba="crm" data-i18n="pc.t4">Clientes</button>
+        </div>
+      </div>
+      <div class="pc-cena" data-pc-cena data-passo="4" data-aba="produtos">
+        <picture class="pc-note"><source media="(max-width: 700px)" srcset="../img/arte/notebook-m.webp?v=2026122503"><img src="../img/arte/notebook.webp?v=2026122503" width="2720" height="1530" alt="" loading="lazy" decoding="async"></picture>
+        <div class="pc-tela" id="pc-tela" role="tabpanel" aria-labelledby="pc-aba-produtos">
+          <img src="../img/pt/pc-produtos.webp?v=2026122503" data-shot="pc-produtos" width="1920" height="1200" alt="" data-pc-tela="produtos" loading="lazy" decoding="async">
+          <img src="../img/pt/pc-solta.webp?v=2026122503" data-shot="pc-solta" width="1920" height="1200" alt="" data-pc-tela="solta" loading="lazy" decoding="async">
+          <img src="../img/pt/pc-cadastro.webp?v=2026122503" data-shot="pc-cadastro" width="1920" height="1200" alt="" data-pc-tela="cadastro" loading="lazy" decoding="async">
+          <img src="../img/pt/pc-pronto.webp?v=2026122503" data-shot="pc-pronto" width="1920" height="1200" alt="KEYCON no computador: produtos com foto e preço" data-i18n-alt="pc.a1" data-pc-tela="pronto" loading="lazy" decoding="async">
+          <img src="../img/pt/pc-locker.webp?v=2026122503" data-shot="pc-locker" width="1920" height="1200" alt="KEYCON no computador: pastas e arquivos no Locker" data-i18n-alt="pc.a2" data-pc-tela="locker" loading="lazy" decoding="async">
+          <img src="../img/pt/pc-agenda.webp?v=2026122503" data-shot="pc-agenda" width="1920" height="1200" alt="KEYCON no computador: agenda e compromissos do dia" data-i18n-alt="pc.a3" data-pc-tela="agenda" loading="lazy" decoding="async">
+          <img src="../img/pt/pc-crm.webp?v=2026122503" data-shot="pc-crm" width="1920" height="1200" alt="KEYCON no computador: clientes por etapa da venda" data-i18n-alt="pc.a4" data-pc-tela="crm" loading="lazy" decoding="async">
+        </div>
+        <div class="pc-pasta" aria-hidden="true">
+          <p><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.500h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span data-i18n="pc.folder">Fotos novas</span></p>
+          <div class="pc-fotos"><span class="pc-vaga"></span><img src="../img/arte/loja-7.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"><img src="../img/arte/loja-8.webp?v=2026122503" width="400" height="300" alt="" loading="lazy" decoding="async"></div>
+        </div>
+        <img class="pc-voa" src="../img/arte/loja-1.webp?v=2026122503" width="400" height="300" alt="" aria-hidden="true" loading="lazy" decoding="async">
+        <div class="fone pc-fone"><div class="fone-tela">
+          <p class="pc-balao" data-i18n="pc.ask">Oi! Tem bolsa na cor caramelo?</p>
+          <div class="pc-kb"><img src="../img/pt/kb-loja-antes.webp?v=2026122503" data-shot="kb-loja-antes" width="640" height="756" alt="" loading="lazy" decoding="async"><img src="../img/pt/kb-loja.webp?v=2026122503" data-shot="kb-loja" width="640" height="756" alt="Teclado KEYCON com o produto novo no topo da lista" data-i18n-alt="pc.a5" loading="lazy" decoding="async"><i></i></div>
+        </div></div>
+      </div>
+      <button type="button" class="pausa" data-pc-pausa aria-pressed="false" hidden><span data-i18n="demo.pause">Pausar</span></button>
+      <div class="wrap">
+        <ul class="pc-lista">
+          <li><h3 data-i18n="pc.1t">Arraste e solte</h3><p data-i18n="pc.1">Fotos, vídeos, PDFs e documentos, de uma pasta do computador ou do Google Drive para computador.</p></li>
+          <li><h3 data-i18n="pc.2t">O app inteiro, com teclado de verdade</h3><p data-i18n="pc.2">Cadastre produtos, escreva atalhos, marque compromissos e atualize clientes sem digitar no celular.</p></li>
+          <li><h3 data-i18n="pc.3t">Nada para exportar</h3><p data-i18n="pc.3">Salve no computador, abra uma conversa no celular e já está no teclado.</p></li>
+        </ul>
+        <div class="pc-fim">
+          <a class="btn btn-primary" href="https://locker.keyconapp.com/" data-painel data-i18n="pc.cta">Entrar pelo computador</a>
+          <p class="nota" data-i18n="pc.note">No plano grátis você usa produtos e atalhos no computador. Locker, agenda e clientes fazem parte dos planos pagos.</p>
+        </div>
       </div>
     </section>
 
@@ -440,35 +550,41 @@
     <section class="sec planos" id="planos">
       <div class="wrap">
         <div class="cab-sec">
-          <h2 data-i18n="pl.title">Comece grátis.</h2>
-          <p class="lead" data-i18n="pl.lead">A primeira assinatura do Plus começa com 7 dias grátis. Preços em dólar, cobrados por mês pela loja de apps.</p>
+          <h2 id="planos-t" data-i18n="pl.title">Comece grátis.</h2>
+          <p class="lead" data-i18n="pl.lead">Pague por mês ou economize 33% no plano anual. Preços em dólar, cobrados pela loja de apps.</p>
         </div>
+        <div class="periodo" role="group" aria-labelledby="planos-t" data-periodo><button type="button" data-ver="mes" aria-pressed="true"><span data-i18n="pl.monthly">Mensal</span></button><button type="button" data-ver="ano" aria-pressed="false"><span data-i18n="pl.annual">Anual</span><b>-33%</b></button></div>
         <div class="planos-in">
           <article class="plano">
             <h3 data-i18n="pl.free">Grátis</h3>
             <p class="preco"><b>$0</b></p>
+            <p class="equivale" data-i18n="pl.free.e">pelo tempo que você quiser</p>
             <p class="para" data-i18n="pl.free.d">Para testar o teclado na próxima venda.</p>
             <ul class="lista-ok"><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.free.1">3 produtos e 3 arquivos</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.free.2">1 atalho de texto, 1 de áudio e 1 de link</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.free.3">Teclado com correção e tradução</span></li></ul>
           </article>
           <article class="plano">
             <h3 data-i18n="pl.basic">Basic</h3>
-            <p class="preco"><b>$24.99</b><span data-i18n="pl.month">/mês</span></p>
+            <p class="preco" data-de="mes"><b>$14.99</b><span data-i18n="pl.month">/mês</span></p><p class="preco" data-de="ano" hidden><b>$119.99</b><span data-i18n="pl.year">/ano</span></p>
+            <p class="equivale" data-de="mes"><span data-i18n="pl.or">ou</span> $119.99<span data-i18n="pl.year">/ano</span></p><p class="equivale" data-de="ano" hidden><span data-i18n="pl.same">equivale a</span> $10.00<span data-i18n="pl.month">/mês</span></p>
             <p class="para" data-i18n="pl.basic.d">Para quem vende sozinho todos os dias.</p>
             <ul class="lista-ok"><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.basic.1">100 GB no Locker</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.basic.2">Acesso completo ao teclado</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.basic.3">Produtos, atalhos e arquivos sem limite</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.basic.4">Agenda e CRM</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.basic.5">Locker no computador</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.basic.6">Plano individual, para 1 pessoa</span></li></ul>
           </article>
           <article class="plano plano-luz">
             <h3 data-i18n="pl.plus">Plus</h3>
-            <p class="preco"><b>$49.99</b><span data-i18n="pl.month">/mês</span></p>
+            <p class="preco" data-de="mes"><b>$29.99</b><span data-i18n="pl.month">/mês</span></p><p class="preco" data-de="ano" hidden><b>$239.99</b><span data-i18n="pl.year">/ano</span></p>
+            <p class="equivale" data-de="mes"><span data-i18n="pl.or">ou</span> $239.99<span data-i18n="pl.year">/ano</span></p><p class="equivale" data-de="ano" hidden><span data-i18n="pl.same">equivale a</span> $20.00<span data-i18n="pl.month">/mês</span></p>
             <p class="para" data-i18n="pl.plus.d">Para equipes pequenas que vendem com o mesmo material.</p>
             <ul class="lista-ok"><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.plus.1">500 GB no Locker</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.plus.2">Tudo do Basic</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.plus.3">1 conta principal + 2 pessoas na equipe</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.plus.4">Produtos e Locker sincronizados com a equipe</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.plus.5">Você escolhe quais atalhos, compromissos e clientes a equipe vê</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.plus.6">Pastas inteiras por link</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.plus.7">Arquivos sem internet no computador</span></li></ul>
           </article>
           <article class="plano">
             <h3 data-i18n="pl.pro">Pro</h3>
-            <p class="preco"><b>$99.99</b><span data-i18n="pl.month">/mês</span></p>
+            <p class="preco" data-de="mes"><b>$59.99</b><span data-i18n="pl.month">/mês</span></p><p class="preco" data-de="ano" hidden><b>$479.99</b><span data-i18n="pl.year">/ano</span></p>
+            <p class="equivale" data-de="mes"><span data-i18n="pl.or">ou</span> $479.99<span data-i18n="pl.year">/ano</span></p><p class="equivale" data-de="ano" hidden><span data-i18n="pl.same">equivale a</span> $40.00<span data-i18n="pl.month">/mês</span></p>
             <p class="para" data-i18n="pl.pro.d">Para equipes maiores, com tudo desbloqueado.</p>
             <ul class="lista-ok"><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.pro.1">1 TB no Locker</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.pro.2">Tudo do Plus</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.pro.3">1 conta principal + 5 pessoas na equipe</span></li><li><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="pl.pro.4">Suporte prioritário</span></li></ul>
           </article>
         </div>
+        <p class="nota planos-nota" data-i18n="pl.note">A primeira assinatura mensal do Plus começa com 7 dias grátis. Cancele quando quiser na Google Play ou na App Store.</p>
       </div>
     </section>
 
@@ -495,8 +611,10 @@
           <details><summary><span data-i18n="faq.4q">O KEYCON lê o que eu digito?</span></summary><p data-i18n="faq.4a">Não. O que você digita é processado só no celular, para corrigir e sugerir palavras, e nunca é enviado aos nossos servidores.</p></details>
           <details><summary><span data-i18n="faq.5q">E se eu trocar de celular?</span></summary><p data-i18n="faq.5a">Entre com a mesma conta e seus produtos, atalhos, clientes e agenda voltam. O KEYCON guarda uma cópia privada ligada à sua conta.</p></details>
           <details><summary><span data-i18n="faq.9q">O que a minha equipe vê?</span></summary><p data-i18n="faq.9a">Os produtos e arquivos da empresa, sempre atualizados. Seus atalhos, agenda e clientes começam privados, e a conta principal escolhe o que mostrar. A equipe usa o que foi compartilhado, mas não muda nem exclui.</p></details>
+          <details><summary><span data-i18n="faq.10q">Posso usar o KEYCON no computador?</span></summary><p data-i18n="faq.10a">Sim. Entre pelo site com o mesmo e-mail e a mesma senha do app. Arraste arquivos para o Locker, cadastre produtos, atalhos, compromissos e clientes, e encontre tudo no teclado. Faz parte dos planos pagos.</p></details>
           <details><summary><span data-i18n="faq.6q">Posso mandar vídeos grandes?</span></summary><p data-i18n="faq.6a">Sim. Quando o vídeo é grande demais para a conversa, o KEYCON prepara uma versão mais leve no próprio celular. Você também pode mandar o link e manter a qualidade original.</p></details>
           <details><summary><span data-i18n="faq.7q">Em quais idiomas funciona?</span></summary><p data-i18n="faq.7a">O app e o teclado estão em português, inglês e espanhol. O tradutor também traduz para francês, italiano e alemão.</p></details>
+          <details><summary><span data-i18n="faq.11q">Como funciona o plano anual?</span></summary><p data-i18n="faq.11a">Você paga uma vez por ano e economiza 33% em relação a doze mensalidades: $119,99 no Basic, $239,99 no Plus e $479,99 no Pro.</p></details>
           <details><summary><span data-i18n="faq.8q">Como cancelo um plano?</span></summary><p data-i18n="faq.8a">Nas assinaturas da Google Play ou da App Store, quando você quiser.</p></details>
         </div>
       </div>
@@ -535,7 +653,7 @@
               <p data-wl-done-text></p>
               <button type="button" class="link-claro" data-wl-reset data-i18n="wl.reset">Usar outro e-mail</button>
             </div>
-            <div class="arte arte-cubo" data-solta aria-hidden="true"><img class="esq" src="../img/arte/cubo-esq.webp?v=2026122502" width="900" height="514" alt="" decoding="async"><img class="dir" src="../img/arte/cubo-dir.webp?v=2026122502" width="900" height="514" alt="" decoding="async"><img class="" src="../img/arte/cubo-k.webp?v=2026122502" width="900" height="514" alt="" decoding="async"></div>
+            <div class="arte arte-cubo" data-solta aria-hidden="true"><img class="esq" src="../img/arte/cubo-esq.webp?v=2026122503" width="900" height="514" alt="" decoding="async"><img class="dir" src="../img/arte/cubo-dir.webp?v=2026122503" width="900" height="514" alt="" decoding="async"><img class="" src="../img/arte/cubo-k.webp?v=2026122503" width="900" height="514" alt="" decoding="async"></div>
           </div>
         </div>
       </div>
@@ -548,10 +666,11 @@
 
   <footer class="site-footer">
     <div class="wrap footer-row">
-      <img src="../img/logo-keycon.png?v=2026122502" alt="KEYCON" width="120" height="26">
+      <img src="../img/logo-keycon.png?v=2026122503" alt="KEYCON" width="120" height="26">
       <nav aria-label="Footer">
         <a href="../privacidade.html" data-i18n="foot.privacy">Política de Privacidade</a>
         <a href="../termos.html" data-i18n="foot.terms">Termos de Uso</a>
+        <a href="https://locker.keyconapp.com/" data-painel data-i18n="foot.panel">Entrar no painel</a>
         <a href="blog/" data-i18n="foot.blog">Blog</a>
         <a href="../media-kit/">Media Kit</a>
         <button type="button" class="footer-link" data-consent-open data-i18n="foot.choices">Suas escolhas de privacidade</button>
@@ -574,6 +693,6 @@
     </div>
   </div>
 
-  <script src="../script.js?v=2026122502"></script>
+  <script src="../script.js?v=2026122503"></script>
 </body>
 </html>

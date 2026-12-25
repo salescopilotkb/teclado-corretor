@@ -4,7 +4,7 @@
  * Com equipe: duas abas no alto, a agenda privada e a da equipe (src/agenda/scope.ts).
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { AGENDA_GROUPS, addDays, busyDays, confirmationMessage, formatDayLong, groupOf, itemsOn, kindLabel, newAgendaId, suggestedTime, todayISO } from '../../agenda/agenda';
 import { AGENDA_SCOPES, SCOPE_HINT, SCOPE_LABEL, scopeOf, useAgendaRole } from '../../agenda/scope';
 import type { AgendaScope } from '../../agenda/scope';
@@ -25,6 +25,7 @@ import { makeStyles, radius, spacing, touchTarget, typography, useColors } from 
 import { Button, Card, CardText, CardTitle, Page, ScreenTitle, SubHeader } from '../components/ui';
 import { CompanyBadge } from '../components/TeamShare';
 import { useStoredList } from '../hooks/useStoredList';
+import { DESKTOP_PANEL } from '../../config/panel';
 import { t } from '../../i18n';
 import { formatClock } from '../../i18n/clock';
 
@@ -86,33 +87,49 @@ export function AgendaScreen({ presetClientId }: Props) {
     <Page>
       <ScreenTitle icon="calendario" title={t('Agenda')} subtitle={t('Reuniões e tarefas, também no teclado.')} />
       {role ? <ScopeTabs value={scope} onChange={setScope} /> : null}
-      <Card>
-        <MonthCalendar view={view} onViewChange={setView} selected={selected} onSelect={setSelected} busy={busy} />
-      </Card>
-
-      <Card>
-        <CardTitle>{formatDayLong(selected)}</CardTitle>
-        {dayItems.length === 0 ? <CardText>{t('Nada marcado neste dia.')}</CardText> : null}
-        {dayItems.map(item => (
-          <AgendaRow
-            key={item.id}
-            item={item}
-            leads={Repo.getAllCRM()}
-            onToggle={() => {
-              Repo.saveAgendaItem({ ...item, done: !item.done });
-              reload();
-            }}
-            onPress={() => (item.fromCompany ? showCompanyItem(item) : setForm({ item }))}
-          />
-        ))}
-        {/* Na agenda da equipe, só a conta principal marca */}
-        {role === 'member' && scope === 'team' ? (
-          <CardText>{t('Quem marca aqui é a conta principal.')}</CardText>
-        ) : (
-          <Button label={t('Novo compromisso')} icon="adicionar" onPress={() => setForm({ item: null })} />
-        )}
-      </Card>
+      {/* No painel do computador, o mês e o dia ficam lado a lado */}
+      <Columns>
+        <Card>
+          <MonthCalendar view={view} onViewChange={setView} selected={selected} onSelect={setSelected} busy={busy} />
+        </Card>
+        <Card>
+          <CardTitle>{formatDayLong(selected)}</CardTitle>
+          {dayItems.length === 0 ? <CardText>{t('Nada marcado neste dia.')}</CardText> : null}
+          {dayItems.map(item => (
+            <AgendaRow
+              key={item.id}
+              item={item}
+              leads={Repo.getAllCRM()}
+              onToggle={() => {
+                Repo.saveAgendaItem({ ...item, done: !item.done });
+                reload();
+              }}
+              onPress={() => (item.fromCompany ? showCompanyItem(item) : setForm({ item }))}
+            />
+          ))}
+          {/* Na agenda da equipe, só a conta principal marca */}
+          {role === 'member' && scope === 'team' ? (
+            <CardText>{t('Quem marca aqui é a conta principal.')}</CardText>
+          ) : (
+            <Button label={t('Novo compromisso')} icon="adicionar" onPress={() => setForm({ item: null })} />
+          )}
+        </Card>
+      </Columns>
     </Page>
+  );
+}
+
+/** Celular: um embaixo do outro. Painel do computador, com largura: lado a lado. */
+function Columns({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
+  const { width } = useWindowDimensions();
+  if (!DESKTOP_PANEL || width < 1000) return <>{children}</>;
+  return (
+    <View style={styles.columns}>
+      {React.Children.map(children, child => (
+        <View style={styles.column}>{child}</View>
+      ))}
+    </View>
   );
 }
 
@@ -490,6 +507,8 @@ function AgendaForm({
 
 const useStyles = makeStyles(colors => ({
   flex: { flex: 1 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg },
+  column: { flex: 1 },
   newTag: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   newTagBtn: { minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.primarySoft },
   deleteTag: { fontSize: 13, fontWeight: '600', color: colors.textMuted, textDecorationLine: 'underline' },

@@ -3,23 +3,14 @@
  * lidas direto do Supabase (a segurança RLS só entrega o que é da pessoa) e
  * atualizadas em tempo real quando algo muda no app, no teclado ou em outra aba.
  */
-import { createClient } from '@supabase/supabase-js';
-import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../../src/config/supabase';
+import { supabase } from './supabase';
 import { LOCKER_PLANS, isLockerPlan } from '../../src/files/limits';
 import type { LockerPlanId } from '../../src/files/limits';
 import { DEMO_USER, demoData, demoUsage, PREVIEW } from './demo';
 import { OPEN, planFromServer } from '../../src/plans/planInfo';
 import type { PlanInfo } from '../../src/plans/planInfo';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: {
-    persistSession: true,
-    autoRefreshToken: true,
-    // O botão "Abrir" do app chega com a sessão no endereço (link de uso único)
-    detectSessionInUrl: true,
-    flowType: 'implicit',
-  },
-});
+export { supabase };
 
 export type Visibility = 'private' | 'link' | 'public';
 

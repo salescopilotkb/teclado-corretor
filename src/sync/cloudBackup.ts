@@ -342,11 +342,41 @@ async function currentUser(): Promise<string | null> {
   return userId && Repo.getUserId() === userId ? userId : null;
 }
 
+/**
+ * Como está a cópia na nuvem, para quem mostra isso na tela (painel do computador):
+ * saved = tudo já está na nuvem; saving = subindo; waiting = mudou algo e ainda não subiu.
+ */
+export type CloudState = 'saved' | 'saving' | 'waiting';
+let cloudState: CloudState = 'saved';
+const stateListeners = new Set<(state: CloudState) => void>();
+
+function setCloudState(next: CloudState) {
+  if (next === cloudState) return;
+  cloudState = next;
+  stateListeners.forEach(cb => cb(next));
+}
+
+export const getCloudState = (): CloudState => cloudState;
+
+export function onCloudState(cb: (state: CloudState) => void): () => void {
+  stateListeners.add(cb);
+  return () => {
+    stateListeners.delete(cb);
+  };
+}
+
 /** Baixa, junta e sobe. Sem login, sem internet ou sem a nuvem ligada: não faz nada. */
 async function doSync(): Promise<void> {
   if (DEMO_MODE) return;
+  setCloudState('saving');
+  // Só vira "saved" quando a nuvem confirma que tem tudo
+  setCloudState((await exchange()) && !pushPending ? 'saved' : 'waiting');
+}
+
+/** true = a nuvem ficou com tudo o que está neste aparelho. */
+async function exchange(): Promise<boolean> {
   const userId = await currentUser();
-  if (!userId) return;
+  if (!userId) return false;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const now = Date.now();
@@ -357,13 +387,13 @@ async function doSync(): Promise<void> {
     const snapshotBefore = JSON.stringify(lists);
 
     const got = await callBackup<{ data: unknown; etag: string | null }>({ action: 'get' });
-    if (!got.ok) return; // nuvem não ligada ou sem internet: tenta de novo na próxima mudança/abertura
+    if (!got.ok) return false; // nuvem não ligada ou sem internet: tenta de novo na próxima mudança/abertura
     lastPull = Date.now();
     // Trocou de conta enquanto baixava: o que veio não é desta
-    if ((await currentUser()) !== userId) return;
+    if ((await currentUser()) !== userId) return false;
     // Cópia gravada por uma versão mais nova do app: não mexe (atualize o app)
     const version = (got.data.data as { v?: unknown } | null)?.v;
-    if (typeof version === 'number' && version > VERSION) return;
+    if (typeof version === 'number' && version > VERSION) return false;
     const remote = parseSnapshot(got.data.data);
 
     const merged = {} as Record<CollectionName, Merged>;
@@ -406,7 +436,7 @@ async function doSync(): Promise<void> {
       const theirs = remote?.collections[name];
       return theirs ? signature(mine) !== signature(theirs) : !emptyCollection(mine);
     });
-    if (!remoteChanged) return;
+    if (!remoteChanged) return true;
 
     const collections: CloudSnapshot['collections'] = {};
     for (const name of NAMES) collections[name] = merged[name].cloud;
@@ -422,11 +452,12 @@ async function doSync(): Promise<void> {
       const mine = merged.folders.cloud;
       const productsChanged = theirs ? signature(mine) !== signature(theirs) : !emptyCollection(mine);
       if (productsChanged || JSON.stringify(teamShareOf(collections)) !== JSON.stringify(teamShareOf(remote?.collections))) notifyCompanyChanged();
-      return;
+      return true;
     }
-    if (put.error !== 'conflict') return; // sem internet: sobe na próxima vez (as datas já estão guardadas)
+    if (put.error !== 'conflict') return false; // sem internet: sobe na próxima vez (as datas já estão guardadas)
     // Outro aparelho gravou no meio: baixa de novo e junta
   }
+  return false;
 }
 
 let running: Promise<void> | null = null;
@@ -441,7 +472,7 @@ function sync(): Promise<void> {
   running = (async () => {
     do {
       again = false;
-      await doSync().catch(() => {});
+      await doSync().catch(() => setCloudState('waiting'));
     } while (again);
   })().finally(() => {
     running = null;
@@ -462,6 +493,7 @@ function schedulePush(delayMs = PUSH_DELAY_MS) {
   const due = Date.now() + delayMs;
   if (pushPending && pushDue <= due) return;
   pushPending = true;
+  setCloudState('waiting');
   pushDue = due;
   runWhenIdle(
     'cloudPush',
@@ -479,6 +511,17 @@ function flushPending() {
   cancelIdle('cloudPush');
   pushPending = false;
   sync();
+}
+
+/** Sobe já e diz se a nuvem ficou com tudo (sair da conta num computador). */
+export async function saveToCloudNow(): Promise<boolean> {
+  if (DEMO_MODE) return true;
+  if (pushPending) {
+    cancelIdle('cloudPush');
+    pushPending = false;
+  }
+  await sync();
+  return cloudState === 'saved';
 }
 
 /** Confere a nuvem (no máximo uma vez por minuto, salvo force). */

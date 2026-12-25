@@ -22,7 +22,7 @@ const load = (p: string) => import(pathToFileURL(p).href);
 /** Constantes cujos textos a tela passa por t() (t(item.label), t(spec.label)...). */
 const TRANSLATED_CONSTANTS = new Set(['NAV_ITEMS', 'BUTTONS', 'FILTERS', 'AGENDA_FIELDS', 'LEAD_FIELDS', 'NEW_TAG_FIELD', 'FOLDER_FIELDS', 'TEXT_FIELDS', 'LINK_FIELDS', 'AUDIO_FIELDS', 'THEME_LABEL', 'THEME_OPTIONS', 'EMOJI_CATEGORIES',
   // Locker web (locker/src)
-  'NAV', 'TYPE_FILTERS', 'DATE_FILTERS', 'OPTIONS']);
+  'NAV', 'SECTIONS', 'TYPE_FILTERS', 'DATE_FILTERS', 'OPTIONS']);
 const TRANSLATED_PROPS = new Set(['label', 'placeholder', 'desc', 'hint']);
 
 /**
@@ -31,6 +31,9 @@ const TRANSLATED_PROPS = new Set(['label', 'placeholder', 'desc', 'hint']);
  * formulário do teclado (FilesTab).
  */
 const EXTRA_KEYS = [
+  // Painel do computador (locker/src/painel/MediaPicker.ts)
+  'Solte uma foto (JPG, PNG ou WEBP).',
+  'Solte um arquivo de áudio (MP3, M4A ou WAV).',
   'Nenhum app de galeria ou câmera encontrado neste aparelho.',
   'Não foi possível abrir a galeria ou a câmera.',
   'Não foi possível abrir a galeria.',

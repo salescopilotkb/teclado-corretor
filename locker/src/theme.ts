@@ -18,6 +18,9 @@ function resolve(pref: ThemePreference): 'dark' | 'light' {
   return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
+/** O tema escolhido na conta (Ajustes › Aparência mostra este). */
+export const themePreference = (): ThemePreference => current;
+
 /** Aplica o tema na página (e guarda para a próxima visita). */
 export function applyTheme(pref: ThemePreference) {
   current = pref;

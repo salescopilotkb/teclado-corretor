@@ -2,7 +2,7 @@
 
 // Versão dos arquivos: troque a cada publicação para o navegador não usar imagens antigas
 // (a mesma usada no ?v= de index.html)
-var ASSET_VERSION = '2026122502';
+var ASSET_VERSION = '2026122503';
 
 // ── Preencha aqui quando tiver os links ────────────────────────────────
 // Enquanto um link das lojas estiver vazio, o botão mostra "Em breve".
@@ -50,7 +50,7 @@ var I18N = {
     "d.locker": "Fotos, vídeos e PDFs em pastas. Mande um arquivo ou o link da pasta inteira.",
     "d.products": "Seu catálogo com foto, preço e detalhes. Toque em Usar e ele vai para a conversa.",
     "d.shortcuts": "Respostas prontas em texto, áudio e link, para não digitar tudo de novo.",
-    "d.agenda": "Compromissos e tarefas do dia, marcados sem fechar a conversa.",
+    "d.agenda": "A sua agenda e a da equipe, em duas abas, marcadas sem fechar a conversa.",
     "d.crm": "Cada cliente na etapa certa da venda, com etiquetas e anotações.",
     "demo.ios": "No iPhone, por regra da Apple, fotos e vídeos são copiados e você cola com um toque.",
     "c.ask": "Oi! Você consegue me mandar as fotos do SUV?",
@@ -78,6 +78,26 @@ var I18N = {
     "tm.title": "Sua equipe com o mesmo material.",
     "tm.lead": "A conta principal organiza os arquivos e produtos. Eles aparecem no teclado de cada pessoa da equipe, sempre na versão atual.",
     "tm.note": "1 conta principal + 2 pessoas no plano Plus, ou + 5 pessoas no Pro.",
+    "pc.title": "Prepare tudo na tela grande.",
+    "pc.lead": "Entre com o e-mail e a senha do app. O que você salva no computador aparece no teclado do celular.",
+    "pc.t1": "Produtos",
+    "pc.t3": "Agenda",
+    "pc.t4": "Clientes",
+    "pc.a1": "KEYCON no computador: produtos com foto e preço",
+    "pc.a2": "KEYCON no computador: pastas e arquivos no Locker",
+    "pc.a3": "KEYCON no computador: agenda e compromissos do dia",
+    "pc.a4": "KEYCON no computador: clientes por etapa da venda",
+    "pc.a5": "Teclado KEYCON com o produto novo no topo da lista",
+    "pc.folder": "Fotos novas",
+    "pc.ask": "Oi! Tem bolsa na cor caramelo?",
+    "pc.1t": "Arraste e solte",
+    "pc.1": "Fotos, vídeos, PDFs e documentos, de uma pasta do computador ou do Google Drive para computador.",
+    "pc.2t": "O app inteiro, com teclado de verdade",
+    "pc.2": "Cadastre produtos, escreva atalhos, marque compromissos e atualize clientes sem digitar no celular.",
+    "pc.3t": "Nada para exportar",
+    "pc.3": "Salve no computador, abra uma conversa no celular e já está no teclado.",
+    "pc.cta": "Entrar pelo computador",
+    "pc.note": "No plano grátis você usa produtos e atalhos no computador. Locker, agenda e clientes fazem parte dos planos pagos.",
     "ap.title": "Organize no app. Use no teclado.",
     "ap.lead": "Produtos, pastas, agenda e clientes ficam em um só app e já aparecem quando você abre qualquer conversa.",
     "s.locker": "Tela do Locker com as pastas e o espaço usado",
@@ -109,7 +129,7 @@ var I18N = {
     "priv.sell": "Nós nunca vendemos seus dados.",
     "priv.link": "Ler a Política de Privacidade",
     "pl.title": "Comece grátis.",
-    "pl.lead": "A primeira assinatura do Plus começa com 7 dias grátis. Preços em dólar, cobrados por mês pela loja de apps.",
+    "pl.lead": "Pague por mês ou economize 33% no plano anual. Preços em dólar, cobrados pela loja de apps.",
     "pl.free": "Grátis",
     "pl.free.d": "Para testar o teclado na próxima venda.",
     "pl.free.1": "3 produtos e 3 arquivos",
@@ -244,6 +264,30 @@ var I18N = {
     "pl.plus.7": "Arquivos sem internet no computador",
     "faq.9q": "O que a minha equipe vê?",
     "faq.9a": "Os produtos e arquivos da empresa, sempre atualizados. Seus atalhos, agenda e clientes começam privados, e a conta principal escolhe o que mostrar. A equipe usa o que foi compartilhado, mas não muda nem exclui.",
+    "pl.year": "/ano",
+    "pl.or": "ou",
+    "pl.same": "equivale a",
+    "pl.free.e": "pelo tempo que você quiser",
+    "pl.monthly": "Mensal",
+    "pl.annual": "Anual",
+    "pl.note": "A primeira assinatura mensal do Plus começa com 7 dias grátis. Cancele quando quiser na Google Play ou na App Store.",
+    "nav.computer": "No computador",
+    "nav.signin": "Entrar",
+    "foot.panel": "Entrar no painel",
+    "faq.10q": "Posso usar o KEYCON no computador?",
+    "faq.10a": "Sim. Entre pelo site com o mesmo e-mail e a mesma senha do app. Arraste arquivos para o Locker, cadastre produtos, atalhos, compromissos e clientes, e encontre tudo no teclado. Faz parte dos planos pagos.",
+    "faq.11q": "Como funciona o plano anual?",
+    "faq.11a": "Você paga uma vez por ano e economiza 33% em relação a doze mensalidades: $119,99 no Basic, $239,99 no Plus e $479,99 no Pro.",
+    "ag.title": "A sua agenda e a da equipe.",
+    "ag.lead": "Duas abas, uma ao lado da outra. O que é privado fica com você, e o que é da empresa aparece para todos.",
+    "ag.1t": "O horário exato",
+    "ag.1d": "Gire a roda até o minuto certo, com AM e PM.",
+    "ag.2t": "As suas etiquetas",
+    "ag.2d": "Toque no + e crie as que precisar, como Médico ou Entrega.",
+    "ag.3t": "Também no teclado",
+    "ag.3d": "Marque o compromisso no meio da conversa e mande a confirmação.",
+    "s.agTeam": "Agenda da equipe com os compromissos da empresa",
+    "s.agTime": "Roda de horário com hora, minuto, AM e PM",
   },
   es: {
     "store.soon": "Muy pronto en",
@@ -266,7 +310,7 @@ var I18N = {
     "d.locker": "Fotos, videos y PDF en carpetas. Envía un archivo o el enlace de la carpeta completa.",
     "d.products": "Tu catálogo con foto, precio y detalles. Toca Usar y va a la conversación.",
     "d.shortcuts": "Respuestas listas en texto, audio y enlace, para no escribir todo otra vez.",
-    "d.agenda": "Citas y tareas del día, agendadas sin cerrar la conversación.",
+    "d.agenda": "Tu agenda y la del equipo, en dos pestañas, sin cerrar la conversación.",
     "d.crm": "Cada cliente en la etapa correcta de la venta, con etiquetas y notas.",
     "demo.ios": "En iPhone, por regla de Apple, las fotos y los videos se copian y los pegas con un toque.",
     "c.ask": "¡Hola! ¿Me puedes enviar las fotos del SUV?",
@@ -294,6 +338,26 @@ var I18N = {
     "tm.title": "Todo tu equipo con el mismo material.",
     "tm.lead": "La cuenta principal organiza los archivos y productos. Aparecen en el teclado de cada persona del equipo, siempre en la versión actual.",
     "tm.note": "1 cuenta principal + 2 personas en el plan Plus, o + 5 personas en Pro.",
+    "pc.title": "Prepara todo en la pantalla grande.",
+    "pc.lead": "Entra desde la computadora con el mismo correo y contraseña de la app. Lo que guardas ahí aparece en el teclado del celular.",
+    "pc.t1": "Productos",
+    "pc.t3": "Agenda",
+    "pc.t4": "Clientes",
+    "pc.a1": "KEYCON en la computadora: productos con foto y precio",
+    "pc.a2": "KEYCON en la computadora: carpetas y archivos en el Locker",
+    "pc.a3": "KEYCON en la computadora: agenda y citas del día",
+    "pc.a4": "KEYCON en la computadora: clientes por etapa de la venta",
+    "pc.a5": "Teclado KEYCON con el producto nuevo al inicio de la lista",
+    "pc.folder": "Fotos nuevas",
+    "pc.ask": "¡Hola! ¿Tienes un bolso color caramelo?",
+    "pc.1t": "Arrastra y suelta",
+    "pc.1": "Fotos, videos, PDF y documentos, desde una carpeta de tu computadora o desde Google Drive para computadoras.",
+    "pc.2t": "Toda la app, con un teclado de verdad",
+    "pc.2": "Agrega productos, escribe accesos rápidos, agenda citas y actualiza clientes sin escribir en el celular.",
+    "pc.3t": "Nada que exportar",
+    "pc.3": "Guarda en la computadora, abre un chat en el celular y ya está en el teclado.",
+    "pc.cta": "Entrar desde la computadora",
+    "pc.note": "En el plan gratis usas productos y accesos rápidos en la computadora. Locker, agenda y clientes son parte de los planes de pago.",
     "ap.title": "Organiza en la app. Usa en el teclado.",
     "ap.lead": "Productos, carpetas, agenda y clientes viven en una sola app y aparecen cuando abres cualquier conversación.",
     "s.locker": "Pantalla del Locker con las carpetas y el espacio usado",
@@ -325,7 +389,7 @@ var I18N = {
     "priv.sell": "Nunca vendemos tus datos.",
     "priv.link": "Leer la Política de Privacidad",
     "pl.title": "Empieza gratis.",
-    "pl.lead": "La primera suscripción a Plus empieza con 7 días gratis. Precios en dólares, cobrados cada mes por la tienda de apps.",
+    "pl.lead": "Paga por mes o ahorra un 33% con el plan anual. Precios en dólares, cobrados por la tienda de apps.",
     "pl.free": "Gratis",
     "pl.free.d": "Para probar el teclado en tu próxima venta.",
     "pl.free.1": "3 productos y 3 archivos",
@@ -460,6 +524,30 @@ var I18N = {
     "pl.plus.7": "Archivos sin internet en la computadora",
     "faq.9q": "¿Qué ve mi equipo?",
     "faq.9a": "Los productos y archivos de la empresa, siempre al día. Tus accesos rápidos, agenda y clientes empiezan privados, y la cuenta principal elige qué mostrar. El equipo usa lo compartido, pero no lo cambia ni lo elimina.",
+    "pl.year": "/año",
+    "pl.or": "o",
+    "pl.same": "equivale a",
+    "pl.free.e": "por el tiempo que quieras",
+    "pl.monthly": "Mensual",
+    "pl.annual": "Anual",
+    "pl.note": "La primera suscripción mensual de Plus empieza con 7 días gratis. Cancela cuando quieras en Google Play o en la App Store.",
+    "nav.computer": "En la computadora",
+    "nav.signin": "Entrar",
+    "foot.panel": "Entrar al panel",
+    "faq.10q": "¿Puedo usar KEYCON en la computadora?",
+    "faq.10a": "Sí. Entra desde el sitio con el mismo correo y la misma contraseña de la app. Arrastra archivos al Locker, agrega productos, accesos rápidos, citas y clientes, y encuentra todo en el teclado. Es parte de los planes de pago.",
+    "faq.11q": "¿Cómo funciona el plan anual?",
+    "faq.11a": "Pagas una vez al año y ahorras un 33% frente a doce mensualidades: $119.99 en Basic, $239.99 en Plus y $479.99 en Pro.",
+    "ag.title": "Tu agenda y la del equipo.",
+    "ag.lead": "Dos pestañas, una al lado de la otra. Lo privado se queda contigo y lo de la empresa aparece para todos.",
+    "ag.1t": "La hora exacta",
+    "ag.1d": "Gira la rueda hasta el minuto justo, con AM y PM.",
+    "ag.2t": "Tus propias etiquetas",
+    "ag.2d": "Toca el + y crea las que necesites, como Médico o Entrega.",
+    "ag.3t": "También en el teclado",
+    "ag.3d": "Agenda la cita en medio de la conversación y envía la confirmación.",
+    "s.agTeam": "Agenda del equipo con las citas de la empresa",
+    "s.agTime": "Rueda de hora con hora, minutos, AM y PM",
   },
 };
 // Textos em inglês que só aparecem quando os links forem preenchidos
@@ -823,6 +911,122 @@ var EN_EXTRA = {
     exPause.addEventListener('click', function () { exSetAuto(!exAuto); });
     exPause.hidden = still;
     whileSeen(track, function () { exSeen = true; play(); }, function () { exSeen = false; clearTimeout(exTimer); }, .3);
+  }
+
+  // ── Planos: por mês ou por ano ──
+  var period = document.querySelector('[data-periodo]');
+  if (period) {
+    var plans = document.getElementById('planos');
+    period.querySelectorAll('[data-ver]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        period.querySelectorAll('[data-ver]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        plans.querySelectorAll('[data-de]').forEach(function (p) { p.hidden = p.dataset.de !== b.dataset.ver; });
+      });
+    });
+  }
+
+  // ── Exemplos: as pessoas se mexem. O vídeo só é baixado e só toca no quadro que está na tela ──
+  var saveData = navigator.connection && navigator.connection.saveData;
+  if (!still && !saveData && 'IntersectionObserver' in window) {
+    document.querySelectorAll('video[data-video]').forEach(function (v) {
+      v.muted = true;
+      v.addEventListener('playing', function () { v.classList.add('pronto'); });
+      whileSeen(v, function () {
+        if (!v.src) v.src = ROOT + v.dataset.video + '?v=' + ASSET_VERSION;
+        var p = v.play(); if (p) p.catch(function () {});
+      }, function () { v.pause(); }, .25);
+    });
+  }
+
+  // ── Locker: a pasta abre com a rolagem ──
+  // Os quadros só são baixados perto da seção. Sem movimento, economia de dados ou sem suporte: fica a imagem final.
+  var film = document.querySelector('[data-filme]');
+  if (film && !still && !saveData && 'IntersectionObserver' in window) {
+    var FRAMES = 96, canvas = film.querySelector('canvas'), g = canvas.getContext('2d');
+    var small = Math.min(innerWidth, innerHeight) < 640, dir = small ? 'm' : 'g';
+    var pics = [], drawn = -1, eased = 0, filmRaf = 0;
+    var steps = Array.prototype.slice.call(film.querySelectorAll('.filme-p li'));
+    canvas.width = small ? 960 : 1600; canvas.height = small ? 540 : 900;
+    film.classList.add('viva');
+    var ready = function (i) { return pics[i] && pics[i].complete && pics[i].naturalWidth; };
+    // O quadro pedido ou o mais perto que já chegou
+    var near = function (i) {
+      for (var d = 0; d < FRAMES; d++) { if (ready(i - d)) return i - d; if (ready(i + d)) return i + d; }
+      return -1;
+    };
+    var draw = function () {
+      var r = film.querySelector('.filme-fixo').getBoundingClientRect(), box = film.getBoundingClientRect();
+      var room = film.offsetHeight - r.height;
+      var p = Math.max(0, Math.min(1, -box.top / Math.max(1, room)));
+      eased += (p - eased) * .16;
+      var i = near(Math.round(Math.min(1, eased / .82) * (FRAMES - 1)));
+      if (i >= 0 && i !== drawn) {
+        g.drawImage(pics[i], 0, 0, canvas.width, canvas.height); drawn = i;
+        if (canvas.hidden) { canvas.hidden = false; film.classList.add('rodando'); }
+      }
+      steps.forEach(function (s, n) { s.classList.toggle('vista', eased > .3 + n * .2); });
+      filmRaf = requestAnimationFrame(draw);
+    };
+    var load = function () {
+      // Primeiro um em cada oito, para o filme inteiro já existir; depois o resto
+      var order = [];
+      [8, 4, 2, 1].forEach(function (n) { for (var i = 0; i < FRAMES; i += n) if (order.indexOf(i) < 0) order.push(i); });
+      if (order.indexOf(FRAMES - 1) > 12) { order.splice(order.indexOf(FRAMES - 1), 1); order.splice(12, 0, FRAMES - 1); }
+      var next = function () {
+        var i = order.shift(); if (i == null) return;
+        var im = new Image(); im.onload = im.onerror = next;
+        im.src = ROOT + 'img/pasta/' + dir + '/' + ('0' + i).slice(-2) + '.webp?v=' + ASSET_VERSION; pics[i] = im;
+      };
+      for (var k = 0; k < 6; k++) next();
+    };
+    var loader = new IntersectionObserver(function (e) { if (e[e.length - 1].isIntersecting) { loader.disconnect(); load(); } }, { rootMargin: '150% 0px' });
+    loader.observe(film);
+    whileSeen(film, function () { filmRaf = requestAnimationFrame(draw); }, function () { cancelAnimationFrame(filmRaf); });
+  }
+
+  // ── No computador: a foto sai da pasta, vira produto no painel e chega ao teclado ──
+  // Passos: 0 pasta, 1 arrastando, 2 cadastro, 3 salvo, 4 no teclado. Sem movimento, fica no 4.
+  var pc = document.querySelector('[data-pc]');
+  if (pc) {
+    var cena = pc.querySelector('[data-pc-cena]'), pcTabs = [].slice.call(pc.querySelectorAll('[data-pc-aba]')), pcStop = pc.querySelector('[data-pc-pausa]');
+    var PASSOS = [1700, 1500, 2500, 1100, 4600], pcAt = 0, pcTimer = 0, pcSeen = false, pcPaused = false;
+    var pcStep = function () {
+      cena.dataset.passo = pcAt;
+      pcTimer = setTimeout(function () { pcAt = (pcAt + 1) % PASSOS.length; pcStep(); }, PASSOS[pcAt]);
+    };
+    var pcRun = function () {
+      clearTimeout(pcTimer);
+      if (pcSeen && !pcPaused && !still && cena.dataset.aba === 'produtos') pcStep();
+    };
+    var pcOpen = function (tab) {
+      pcTabs.forEach(function (b) { var on = b === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+      cena.dataset.aba = tab.dataset.pcAba;
+      pc.querySelector('.pc-tela').setAttribute('aria-labelledby', tab.id);
+      if (!still) { pcStop.style.visibility = cena.dataset.aba === 'produtos' ? '' : 'hidden'; pcAt = 0; }
+      pcRun();
+    };
+    pcTabs.forEach(function (b, i) {
+      b.addEventListener('click', function () { pcOpen(b); });
+      b.addEventListener('keydown', function (e) {
+        var to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1;
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        var next = pcTabs[(to + pcTabs.length) % pcTabs.length];
+        next.focus(); pcOpen(next);
+      });
+    });
+    if (!still) {
+      pcStop.hidden = false;
+      pcStop.addEventListener('click', function () {
+        pcPaused = !pcPaused;
+        pcStop.setAttribute('aria-pressed', pcPaused);
+        var label = pcStop.querySelector('span');
+        label.dataset.i18n = pcPaused ? 'demo.play' : 'demo.pause';
+        label.textContent = tr(label.dataset.i18n);
+        pcRun();
+      });
+      whileSeen(cena, function () { pcSeen = true; pcRun(); }, function () { pcSeen = false; pcRun(); }, .4);
+    }
   }
 
   // ── Demonstração: as abas trocam o teclado; "Usar" manda para a conversa ──

@@ -201,10 +201,10 @@ export function ProductsManagerScreen({
   const handleDeleteFolder = (f: ProductFolder) => {
     const count = f.products.length;
     confirmDelete(
-      'Excluir pasta',
+      t('Excluir pasta'),
       count > 0
-        ? `A pasta "${f.name}" e ${count === 1 ? `o ${item}` : `os ${count} ${items}`} dentro dela serão excluídos. Deseja continuar?`
-        : `Deseja excluir a pasta "${f.name}"?`,
+        ? t('A pasta "{name}" e tudo o que está nela serão excluídos ({n} {items}). Deseja continuar?', { name: f.name, n: count, items: count === 1 ? item : items })
+        : t('Deseja excluir "{title}"?', { title: f.name }),
       () => {
         deleteFolder(f);
         refreshFolders();
@@ -259,7 +259,7 @@ export function ProductsManagerScreen({
   const handleDeleteProduct = (p: Product) => {
     if (!selectedFolderId) return;
     const folderId = selectedFolderId;
-    confirmDelete(`Excluir ${item}`, `Deseja excluir "${p.title}"?`, () => {
+    confirmDelete(t('Excluir {item}', { item }), t('Deseja excluir "{title}"?', { title: p.title }), () => {
       deleteProduct(folderId, p);
       refreshFolders();
       openProduct(null);

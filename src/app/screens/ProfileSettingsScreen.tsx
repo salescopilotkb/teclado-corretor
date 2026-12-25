@@ -96,7 +96,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
       <DataSection
         seller={seller}
         onBack={back}
-        onSave={s => saveProfile(s, 'Seus dados foram salvos na conta e no teclado.')}
+        onSave={s => saveProfile(s, t('Seus dados foram salvos na conta e no teclado.'))}
         onPhoto={s => {
           setSeller(s);
           onProfileChange?.(s);
@@ -113,7 +113,7 @@ export function ProfileSettingsScreen({ onLogout, onThemeChange, onProfileChange
         onSave={segment =>
           saveProfile(
             { ...seller, segment },
-            `Agora o app está no ramo ${getSegment(segment).label}. O que você cadastrou continua igual.`,
+            t('Agora o app está no ramo {label}. O que você cadastrou continua igual.', { label: getSegment(segment).label }),
           )
         }
       />

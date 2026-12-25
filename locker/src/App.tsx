@@ -1,5 +1,5 @@
 /**
- * Locker web: confere a sessão (a mesma conta do app) e abre o Locker ou a entrada.
+ * Painel do computador: confere a sessão (a mesma conta do app) e abre o painel ou a entrada.
  * Quem chega pelo botão "Abrir" do app já vem com a sessão no endereço.
  * Quem chega pelo link de "Esqueci a senha" cria a senha nova antes de entrar.
  */
@@ -10,7 +10,7 @@ import { fetchPlan, supabase } from './data';
 import { PlanGate } from './PlanGate';
 import { OPEN } from '../../src/plans/planInfo';
 import type { PlanInfo } from '../../src/plans/planInfo';
-import { Drive } from './Drive';
+import { Painel } from './painel/Painel';
 import { Login } from './Login';
 import { DEMO_USER, PREVIEW } from './demo';
 import { useLanguage } from '../../src/i18n/useLanguage';
@@ -39,7 +39,7 @@ export function App() {
   const [resetting, setResetting] = useState(cameToReset);
   /** Trocando o código de entrada do app pela sessão. */
   const [entering, setEntering] = useState(!!handoff);
-  /** O plano da conta: o que pode usar aqui (grátis e dependente bloqueado não usam o Locker web). */
+  /** O plano da conta: o que pode usar aqui (o dependente bloqueado não entra). */
   const [plan, setPlan] = useState<PlanInfo | null>(null);
   // Troca de idioma: a página toda redesenha
   useLanguage();
@@ -91,14 +91,14 @@ export function App() {
     const which = query.get('preview');
     if (which === 'entrar') return <Login />;
     if (which === 'senha') return <Login initialMode="reset" />;
-    if (which === 'gratis') return <PlanGate kind="free" company="" userId={DEMO_USER.id} />;
     const demoSession = { user: { id: DEMO_USER.id, email: DEMO_USER.email } } as Session;
-    if (which === 'empresa') return <Drive session={demoSession} plan={{ ...OPEN, role: 'dependent', companyName: 'Loja Central' }} />;
+    if (which === 'empresa') return <Painel session={demoSession} plan={{ ...OPEN, role: 'dependent', companyName: 'Loja Central' }} />;
     if (which === 'limite') {
       const since = new Date(Date.now() - 12 * 86400000).toISOString();
-      return <Drive session={demoSession} plan={{ ...OPEN, status: 'expired', overLimit: true, overLimitSince: since }} />;
+      return <Painel session={demoSession} plan={{ ...OPEN, status: 'expired', overLimit: true, overLimitSince: since }} />;
     }
-    return <Drive session={demoSession} plan={OPEN} />;
+    if (which === 'gratis') return <Painel session={demoSession} plan={{ ...OPEN, plan: 'free', status: 'free', limits: { ...OPEN.limits, locker: false, agenda: false, crm: false } }} />;
+    return <Painel session={demoSession} plan={OPEN} />;
   }
   if (session === undefined || entering || (session && !resetting && !plan)) {
     return (
@@ -123,9 +123,6 @@ export function App() {
   }
   if (!session) return <Login initialMode={linkExpired ? 'forgot' : 'signin'} expired={linkExpired} />;
   if (plan!.status === 'blocked') return <PlanGate kind="blocked" company={plan!.companyName} userId={session.user.id} />;
-  // Plano grátis: os 3 arquivos ficam no app e no teclado
-  if (plan!.role === 'owner' && plan!.status !== 'open' && !plan!.limits.locker) {
-    return <PlanGate kind="free" company="" userId={session.user.id} />;
-  }
-  return <Drive session={session} plan={plan!} />;
+  // Plano grátis: entra no painel com os limites dele (sem Locker, Agenda e CRM no computador)
+  return <Painel session={session} plan={plan!} />;
 }

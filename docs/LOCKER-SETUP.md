@@ -301,3 +301,13 @@ supabase functions deploy company
 - No R2, `storagePath` é `r2:<id do usuário>/<nome>` e `url` é um link de download que vale
   7 dias, renovado quando faltam menos de 2 dias.
 - Os arquivos do catálogo de produtos e dos atalhos de áudio continuam no bucket "media".
+
+## Painel no computador
+
+O endereço `locker.keyconapp.com` agora abre o painel completo: Início, Locker, Produtos, Atalhos, Agenda, CRM e Ajustes. O login é o mesmo e-mail e senha do app.
+
+- Código: `locker/src/painel/`. Locker, Início e Produtos são telas próprias; Atalhos, Agenda, CRM e Ajustes são as telas do app (`src/app/screens`) rodando em react-native-web.
+- Os dados vão e voltam pela função `backup`, a mesma que o app usa. Não há tabela nem função nova só para o painel.
+- Publicar: `npm run locker:build` e subir a pasta `dist-locker/` no subdomínio, como já era com o Locker. Os endereços `/f/...` e `/d/...` continuam iguais.
+- Plano grátis: entra no painel com Produtos e Atalhos nos limites do plano; Locker, Agenda e CRM pedem um plano pago. A assinatura é feita no celular.
+- Conferir sem conta, em desenvolvimento: `npm run locker:dev` e abrir `/?preview`, `/?preview=gratis` ou `/?preview=entrar`.

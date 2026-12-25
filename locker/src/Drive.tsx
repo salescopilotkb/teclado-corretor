@@ -64,10 +64,13 @@ function readPlace(): Place {
   return section ? { section, folderId: null } : { section: 'drive', folderId: q.get('pasta') };
 }
 
+/** O endereço é de outra parte do painel (Produtos, Agenda...)? */
+const isPanelUrl = () => ![null, 'locker'].includes(new URLSearchParams(location.search).get('app'));
+
 function placeUrl(p: Place): string {
   if (p.section === 'shared' && p.folderId) return `/?ver=${SECTION_PARAM.shared}&pasta=${encodeURIComponent(p.folderId)}`;
   if (p.section !== 'drive') return `/?ver=${SECTION_PARAM[p.section]}`;
-  return p.folderId ? `/?pasta=${encodeURIComponent(p.folderId)}` : '/';
+  return p.folderId ? `/?pasta=${encodeURIComponent(p.folderId)}` : '/?app=locker';
 }
 
 /** Menu lateral em grupos (como o Drive), com uma linha entre eles. */
@@ -119,7 +122,18 @@ function dateFrom(f: DateFilter): number {
 /** Para a busca: sem acento e sem diferença de maiúsculas ("cafe" acha "Café"). */
 const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
 
-export function Drive({ session, plan }: { session: Session; plan: PlanInfo }) {
+export function Drive({
+  session,
+  plan,
+  active = true,
+  onSignOut,
+}: {
+  session: Session;
+  plan: PlanInfo;
+  /** No painel, o Locker fica montado (os envios continuam) enquanto outra parte está aberta. */
+  active?: boolean;
+  onSignOut?: () => void;
+}) {
   const userId = session.user.id;
   // Dependente da conta empresa: o Locker da empresa, só para ver e baixar
   const company = plan.role === 'dependent';
@@ -287,6 +301,8 @@ export function Drive({ session, plan }: { session: Session; plan: PlanInfo }) {
     const onPop = () => {
       // O voltar do celular fecha a prévia (ela entra no histórico) sem sair da pasta
       setPreview(null);
+      // Outra parte do painel (?app=...): a pasta aberta aqui continua a mesma
+      if (isPanelUrl()) return;
       const next = readPlace();
       const now = placeRef.current;
       if (next.section === now.section && next.folderId === now.folderId) return;
@@ -768,7 +784,7 @@ export function Drive({ session, plan }: { session: Session; plan: PlanInfo }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (busy || el.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (!active || busy || el.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === '/') {
         e.preventDefault();
         searchInput.current?.focus();
@@ -840,7 +856,7 @@ export function Drive({ session, plan }: { session: Session; plan: PlanInfo }) {
                 <div className="account-lang">
                   <LanguagePicker compact />
                 </div>
-                <button role="menuitem" className="menu-item" onClick={() => (DEMO ? leaveDemo() : clearOffline(userId).finally(() => supabase.auth.signOut()))}>
+                <button role="menuitem" className="menu-item" onClick={() => (onSignOut ? onSignOut() : DEMO ? leaveDemo() : clearOffline(userId).finally(() => supabase.auth.signOut()))}>
                   <Icon name="logout" size={18} />
                   {t('Sair')}
                 </button>

@@ -8,6 +8,7 @@ import { Icon } from '../../keyboard/components/Icon';
 import type { IconName } from '../../keyboard/components/Icon';
 import { glassBorder, makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
 import { glassField, iconCoral } from './GlassBits';
+import { DESKTOP_PANEL } from '../../config/panel';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { PickError } from '../../native/MediaPicker';
 import { UploadError, uploadMedia } from '../../services/mediaUpload';
@@ -25,10 +26,11 @@ export interface SourceOption {
 }
 
 /** Fileira de botões de origem ("Galeria", "Câmera", "Link"...). */
-export function SourceButtons({ options, disabled }: { options: SourceOption[]; disabled?: boolean }) {
+export function SourceButtons({ options: all, disabled }: { options: SourceOption[]; disabled?: boolean }) {
   const colors = useColors();
   const styles = useStyles();
-  return (
+  const options = DESKTOP_PANEL ? forComputer(all) : all;
+  const buttons = (
     <View style={styles.sources}>
       {options.map(o => (
         <Pressable
@@ -44,6 +46,22 @@ export function SourceButtons({ options, disabled }: { options: SourceOption[]; 
       ))}
     </View>
   );
+  if (!DESKTOP_PANEL) return buttons;
+  return (
+    <View style={styles.drop}>
+      {buttons}
+      <Text style={styles.dropText}>{t('Ou arraste o arquivo para cá.')}</Text>
+    </View>
+  );
+}
+
+/** No computador, galeria, câmera e arquivos são a mesma janela: fica um botão só (e o de gravar). */
+function forComputer(options: SourceOption[]): SourceOption[] {
+  const isFiles = (o: SourceOption) => /files?$/.test(o.key);
+  if (!options.some(isFiles)) return options;
+  return options
+    .filter(o => !/gallery$|camera$/.test(o.key))
+    .map(o => (isFiles(o) ? { ...o, label: t('Escolher do computador') } : o));
 }
 
 interface UploadState {
@@ -223,6 +241,16 @@ export function UploadStatus({ uploading, error, onCancel }: { uploading: Upload
 const useStyles = makeStyles(colors => ({
   flex: { flex: 1, gap: 6 },
   sources: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  drop: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(36, 40, 51, 0.22)',
+  },
+  dropText: { fontSize: 13, color: colors.textSecondary },
   source: {
     flexDirection: 'row',
     alignItems: 'center',

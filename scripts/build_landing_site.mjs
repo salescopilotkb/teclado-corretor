@@ -100,8 +100,8 @@ function seoBlock(lang) {
         url: PAGE_URL[lang],
         image: `${SITE}/img/icone-keycon.png`,
         installUrl: 'https://play.google.com/store/apps/details?id=com.keycon.app',
-        // Os mesmos planos do app (src/plans/billing.ts), por mês, em dólar
-        offers: [['Free', '0'], ['Basic', '24.99'], ['Plus', '49.99'], ['Pro', '99.99']].map(([name, price]) => ({ '@type': 'Offer', name, price, priceCurrency: 'USD' })),
+        // Os mesmos planos do app (src/plans/billing.ts), em dólar: por mês e por ano (33% de desconto)
+        offers: [['Free', '0'], ['Basic', '14.99'], ['Plus', '29.99'], ['Pro', '59.99'], ['Basic (annual)', '119.99'], ['Plus (annual)', '239.99'], ['Pro (annual)', '479.99']].map(([name, price]) => ({ '@type': 'Offer', name, price, priceCurrency: 'USD' })),
         inLanguage: ['en', 'pt-BR', 'es'],
         publisher: { '@id': `${SITE}/#organization` },
       },
@@ -174,7 +174,7 @@ for (const lang of ['pt', 'es']) {
     // Telas do teclado no idioma da página
     .replace(/img\/en\//g, `img/${lang}/`)
     // Caminhos relativos: a página fica uma pasta abaixo
-    .replace(/(\s(?:src|href)=")(?!https?:|#|\/|mailto:|tel:|data:|\.\.\/|blog\/)([^"]+")/g, '$1../$2');
+    .replace(/(\s(?:src|srcset|href)=")(?!https?:|#|\/|mailto:|tel:|data:|\.\.\/|blog\/)([^"]+")/g, '$1../$2');
     // "blog/" fica relativo: em /pt/ leva ao blog em português (/pt/blog/)
   const pressed = html.match(/data-set-lang="/g)?.length ?? 0;
   if (pressed !== 3) throw new Error('seletor de idioma inesperado');

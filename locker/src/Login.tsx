@@ -99,22 +99,22 @@ export function Login({ initialMode = 'signin', onReset, expired }: { initialMod
       <section className="login-brand" aria-hidden="true">
         <div className="login-brand-top">
           <img src="/k-mark.png" alt="" width={40} height={40} />
-          <span>Locker</span>
+          <span>KEYCON</span>
         </div>
         <div className="login-brand-copy">
-          <h2>{t('Seus arquivos de venda, em qualquer lugar.')}</h2>
+          <h2>{t('Seu teclado de vendas, pelo computador.')}</h2>
           <ul>
             <li>
               <Icon name="keyboard" size={20} />
-              {t('No app, no teclado e no navegador, sempre iguais.')}
+              {t('Cadastre aqui e use no teclado do celular.')}
             </li>
             <li>
               <Icon name="image" size={20} />
-              {t('Fotos e vídeos direto na conversa com o cliente.')}
+              {t('Arraste fotos, vídeos e PDFs do seu computador.')}
             </li>
             <li>
               <Icon name="team" size={20} />
-              {t('Compartilhe pastas com a sua equipe.')}
+              {t('Produtos, atalhos, agenda e clientes no mesmo lugar.')}
             </li>
           </ul>
         </div>
@@ -128,7 +128,7 @@ export function Login({ initialMode = 'signin', onReset, expired }: { initialMod
             <img src="/k-mark.png" alt="KEYCON" width={36} height={36} className="login-mark" />
             <h1>
               {mode === 'signin'
-                ? t('Entrar no Locker')
+                ? t('Entrar no KEYCON')
                 : mode === 'forgot'
                   ? t('Esqueci a senha')
                   : mode === 'sent'

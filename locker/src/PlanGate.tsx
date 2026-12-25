@@ -25,11 +25,28 @@ export function PlanGate({ kind, company, userId }: { kind: 'free' | 'blocked'; 
                   : t('A assinatura da sua empresa venceu. Seu acesso volta assim que a empresa renovar. Nada foi apagado.')}
             </p>
           </div>
-          <button className="btn primary big" onClick={() => clearOffline(userId).finally(() => supabase.auth.signOut())}>
+          <button className="btn primary big" onClick={() => clearOffline(userId).finally(() => supabase.auth.signOut({ scope: 'local' }))}>
             {t('Sair')}
           </button>
         </div>
       </section>
     </main>
+  );
+}
+
+/** Plano grátis: o Locker fica no celular; o resto do painel funciona com os limites do plano. */
+export function FreeLocker() {
+  return (
+    <section className="login-side free-locker">
+      <div className="login-card">
+        <div className="login-head">
+          <img src="/k-mark.png" alt="" width={36} height={36} className="login-mark" />
+          <h1>{t('O Locker no computador está nos planos pagos')}</h1>
+          <p className="muted">
+            {t('No plano grátis, seus 3 arquivos ficam no app e no teclado. Para usar o Locker no computador, assine no app KEYCON: Conta › Plano e assinatura.')}
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }

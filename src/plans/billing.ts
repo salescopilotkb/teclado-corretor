@@ -14,6 +14,7 @@ import { AppState, Linking, Platform } from 'react-native';
 import Purchases from 'react-native-purchases';
 import type { CustomerInfo, PurchasesPackage } from 'react-native-purchases';
 import { getLanguage, t } from '../i18n';
+import { DESKTOP_PANEL } from '../config/panel';
 import { REVENUECAT_KEYS } from '../config/revenuecat';
 import { supabase } from '../services/supabase';
 import { getPlan, openPlans, refreshPlan } from './plan';
@@ -69,7 +70,12 @@ const apiKey = (): string => (Platform.OS === 'ios' ? REVENUECAT_KEYS.ios : Plat
 /** A cobrança está ligada neste aparelho (há a chave da loja dele). */
 export const billingEnabled = (): boolean => !!apiKey();
 
-const closed = () => new BillingError(t('As assinaturas ainda não estão abertas. Tente de novo em breve.'));
+const closed = () =>
+  new BillingError(
+    DESKTOP_PANEL
+      ? t('A assinatura é feita no celular. Abra o app KEYCON e toque em Ajustes › Plano e assinatura.')
+      : t('As assinaturas ainda não estão abertas. Tente de novo em breve.'),
+  );
 
 // ── Ligar a conta KEYCON ao RevenueCat ──────────────────────────────────────
 
