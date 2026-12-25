@@ -596,6 +596,14 @@ final class KeyconKeysView: UIView {
 
     // MARK: - Balão e tecla apertada
 
+    /// Quanto cabe acima da tecla: o iPhone corta tudo que passa do alto do teclado. Com o
+    /// menu recolhido, em cima da primeira fileira só há a linha das sugestões.
+    private func spaceAbove(_ key: CGRect) -> CGFloat {
+        guard let window = window else { return key.minY }
+        let top = KeyboardViewController.shared?.view.convert(CGPoint.zero, to: window).y ?? 0
+        return max(0, convert(CGPoint(x: 0, y: key.minY), to: window).y - top - 1)
+    }
+
     private func showPressed(_ a: ActiveTouch) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -624,8 +632,10 @@ final class KeyconKeysView: UIView {
         // Balão com a letra em cima da tecla (só nas de caractere)
         guard key.kind == .char else { return }
         let bubble = bubblePool.popLast() ?? BubbleView()
-        bubble.show(text: display(key), over: a.rect, in: bounds.width, radius: style.keyRadius,
-                    color: style.popup, textColor: style.text, font: font(.regular, round(34 * scale)))
+        let above = spaceAbove(a.rect)
+        bubble.show(text: display(key), over: a.rect, in: bounds.width, above: above, radius: style.keyRadius,
+                    color: style.popup, textColor: style.text,
+                    font: font(.regular, round(min(34 * scale, BubbleView.labelHeight(a.rect.height, above: above) * 0.66))))
         bubble.isHidden = false
         insertSubview(bubble, belowSubview: accentPopup)
         a.bubble = bubble
@@ -814,12 +824,13 @@ final class KeyconKeysView: UIView {
         let optionWidth = max(a.rect.width, 30)
         let total = optionWidth * CGFloat(all.count)
         var x0 = a.rect.minX
-        if x0 + total > bounds.width - 2 { x0 = max(2, bounds.width - 2 - total) }
+        // 6 = a borda do balão (4) e uma folga: na ponta direita o canto dele ficava cortado
+        x0 = max(6, min(x0, bounds.width - 6 - total))
         let session = AccentSession(options: all, x0: x0, optionWidth: optionWidth)
         a.accent = session
         accentPopup.show(
             options: all,
-            frame: CGRect(x: x0, y: a.rect.minY - a.rect.height - 10, width: optionWidth, height: a.rect.height + 4),
+            frame: accentFrame(a.rect, x: x0, width: optionWidth),
             style: AccentPopupView.Look(
                 background: style.popup, text: style.text, activeBackground: style.primary, activeText: style.onPrimary,
                 radius: style.popupRadius, optionRadius: style.optionRadius,
@@ -827,6 +838,16 @@ final class KeyconKeysView: UIView {
             )
         )
         bringSubviewToFront(accentPopup)
+    }
+
+    /// Onde ficam os acentos: acima da tecla; faltando espaço, mais baixos e encostando nela,
+    /// sempre inteiros dentro do teclado (4 pontos de borda em cima e embaixo).
+    private func accentFrame(_ key: CGRect, x: CGFloat, width: CGFloat) -> CGRect {
+        let wanted = CGRect(x: x, y: key.minY - key.height - 10, width: width, height: key.height + 4)
+        let top = key.minY - spaceAbove(key) + 4
+        guard wanted.minY < top else { return wanted }
+        let bottom = max(wanted.maxY, top + 34)
+        return CGRect(x: x, y: top, width: width, height: bottom - top)
     }
 
     private func touchMoved(_ t: UITouch) {
@@ -1335,11 +1356,30 @@ private final class BubbleView: UIView {
         fatalError("init(coder:) não é usado")
     }
 
+    private static let neck: CGFloat = 12
+
+    /// A parte de cima do balão, onde fica a letra: menor quando falta espaço acima da tecla.
+    static func headHeight(_ key: CGFloat, above: CGFloat) -> CGFloat {
+        min(key + 8, max(26, above - neckHeight(key, above: above)))
+    }
+
+    private static func neckHeight(_ key: CGFloat, above: CGFloat) -> CGFloat {
+        above >= key + 8 + neck ? neck : 5
+    }
+
+    /// Onde a letra é centrada: no balão baixo ela desce um pouco sobre a tecla (que o balão
+    /// cobre), para continuar grande.
+    static func labelHeight(_ key: CGFloat, above: CGFloat) -> CGFloat {
+        let head = headHeight(key, above: above)
+        return head < key + 8 ? min(head + 14, key + 8) : head
+    }
+
     /// `key`: a tecla (o balão cobre ela inteira). Nas pontas do teclado, ele abre só para dentro.
-    func show(text: String, over key: CGRect, in width: CGFloat, radius: CGFloat, color: UIColor, textColor: UIColor, font: UIFont) {
+    /// `above`: o espaço que existe acima dela.
+    func show(text: String, over key: CGRect, in width: CGFloat, above: CGFloat, radius: CGFloat, color: UIColor, textColor: UIColor, font: UIFont) {
         let flare: CGFloat = 12
-        let headH = key.height + 8
-        let neck: CGFloat = 12
+        let headH = Self.headHeight(key.height, above: above)
+        let neck = Self.neckHeight(key.height, above: above)
         let left = min(flare, max(0, key.minX - 1))
         let right = min(flare, max(0, width - 1 - key.maxX))
         frame = CGRect(x: key.minX - left, y: key.minY - neck - headH, width: key.width + left + right, height: headH + neck + key.height)
@@ -1371,7 +1411,7 @@ private final class BubbleView: UIView {
         label.text = text
         label.font = font
         label.textColor = textColor
-        label.frame = CGRect(x: 0, y: 0, width: w, height: headH)
+        label.frame = CGRect(x: 0, y: 0, width: w, height: Self.labelHeight(key.height, above: above))
     }
 }
 

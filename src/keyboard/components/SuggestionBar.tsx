@@ -195,9 +195,12 @@ export const SuggestionBar = memo(
   }),
 );
 
+/** Mais baixa no iPhone: o teclado fica com a altura do teclado da Apple (menuTopAdjust). */
+const IPHONE = Platform.OS === 'ios' && !Platform.isPad;
+
 const useStyles = makeStyles(colors => ({
   bar: {
-    height: 40,
+    height: IPHONE ? 36 : 40,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 4,
@@ -206,7 +209,7 @@ const useStyles = makeStyles(colors => ({
   toggle: { paddingLeft: 6, paddingRight: 4, justifyContent: 'center' },
   cell: {
     flex: 1,
-    height: 36,
+    height: IPHONE ? 32 : 36,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',

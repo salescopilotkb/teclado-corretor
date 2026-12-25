@@ -58,11 +58,16 @@ const CARD_HEIGHT_COMPACT = 34;
  * encolhe a diferença (as letras continuam do mesmo tamanho).
  */
 const BASE_MENU_HEIGHT = 83;
+/**
+ * iPhone: pontos a menos para o teclado recolhido ter a altura do teclado da Apple (medida no
+ * WhatsApp): 4 na linha das sugestões (SuggestionBar) e 2 em cada fileira de teclas.
+ */
+const IPHONE_TRIM = Platform.OS === 'ios' && !Platform.isPad ? 12 : 0;
 
 /** Ajuste da altura do teclado (KeyboardBridge.setTopAdjust) para o menu atual. */
 export function menuTopAdjust(hidden: boolean, compact: boolean): number {
   if (compact) return 0;
-  return (hidden ? MENU_HEIGHT_HIDDEN : MENU_HEIGHT) - BASE_MENU_HEIGHT;
+  return (hidden ? MENU_HEIGHT_HIDDEN : MENU_HEIGHT) - BASE_MENU_HEIGHT - IPHONE_TRIM;
 }
 
 interface Props {

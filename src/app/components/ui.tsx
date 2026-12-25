@@ -17,6 +17,7 @@ import { useAppBack } from '../../navigation/back';
 import { BackCircle, glassField, iconCoral, IconTile } from './GlassBits';
 import { GlowCard } from './GlowCard';
 import { CoralTile } from './HomeArt';
+import { ProfilePhoto } from './ProfilePhoto';
 import { TAB_BAR_SPACE } from './LiquidTabBar';
 
 /** Raio dos cards. */
@@ -84,7 +85,18 @@ export function ScreenTitle({ icon, overline, title, subtitle, onBack }: { icon?
 }
 
 /** Cabeçalho de submenu: voltar + título. O "voltar" do celular faz o mesmo. */
-export function SubHeader({ title, subtitle, onBack }: { title: string; subtitle?: string; onBack: () => void }) {
+export function SubHeader({
+  title,
+  subtitle,
+  person,
+  onBack,
+}: {
+  title: string;
+  subtitle?: string;
+  /** Tela de uma pessoa: a foto dela (ou as iniciais) ao lado do nome. */
+  person?: { photo?: string | null; name: string };
+  onBack: () => void;
+}) {
   const styles = useStyles();
   useAppBack(onBack);
   return (
@@ -95,6 +107,7 @@ export function SubHeader({ title, subtitle, onBack }: { title: string; subtitle
       onPress={onBack}
       hitSlop={8}>
       <BackCircle />
+      {person ? <ProfilePhoto uri={person.photo ?? undefined} name={person.name} size={52} /> : null}
       <View style={styles.subHeaderInfo}>
         <Text style={styles.subHeaderTitle} numberOfLines={1}>
           {title}
@@ -128,6 +141,8 @@ export function CardText({ children }: { children: ReactNode }) {
 
 interface MenuRowProps {
   icon: IconName;
+  /** Pessoa: a foto dela (ou as iniciais) no lugar do ícone. */
+  person?: { photo?: string | null; name: string };
   title: string;
   subtitle?: string;
   /** Valor à direita (ex.: "Escuro", "3 de 6"). */
@@ -138,7 +153,7 @@ interface MenuRowProps {
 }
 
 /** Linha de menu: ícone, título, apoio e seta. Use várias dentro de um MenuGroup. */
-export function MenuRow({ icon, title, subtitle, value, onPress, testID, iconColor: customIconColor }: MenuRowProps) {
+export function MenuRow({ icon, person, title, subtitle, value, onPress, testID, iconColor: customIconColor }: MenuRowProps) {
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -151,7 +166,7 @@ export function MenuRow({ icon, title, subtitle, value, onPress, testID, iconCol
         const iconFg = pressed ? colors.primary : (customIconColor ?? iconCoral(colors));
         return (
           <>
-            <IconTile name={icon} size={40} color={iconFg} />
+            {person ? <ProfilePhoto uri={person.photo ?? undefined} name={person.name} size={44} /> : <IconTile name={icon} size={40} color={iconFg} />}
             <View style={styles.menuInfo}>
               <Text style={styles.menuTitle} numberOfLines={1}>
                 {title}

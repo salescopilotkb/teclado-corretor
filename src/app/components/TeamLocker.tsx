@@ -6,7 +6,7 @@
  *  - MemberLockerScreen: o Locker de um funcionário (o que ele pôs), visto pela empresa.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { getLanguage, t } from '../../i18n';
@@ -19,30 +19,29 @@ import { companyMembers, decideDeleteRequest, memberLocker, pendingDeleteRequest
 import type { CompanyMember, DeleteRequest } from '../../files/locker';
 import { filesIn, folderSummary, subfolders } from '../../files/files';
 import type { FileFolder, FilesData, SavedFile } from '../../types';
+import { ProfilePhoto } from './ProfilePhoto';
 import { Button, Card, CardText, CardTitle, EmptyState, MenuGroup, MenuRow, Page, SubHeader } from './ui';
 
 /** Quantas bolinhas cabem na largura (as outras ficam para o lado). */
 const VISIBLE = 5;
 
-const initials = (m: CompanyMember) =>
-  (m.name || m.email)
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(w => w[0]?.toUpperCase() ?? '')
-    .join('') || '?';
-
 const firstName = (m: CompanyMember) => (m.name || m.email.split('@')[0]).split(/\s+/)[0];
 
-/** Os funcionários da empresa (carrega uma vez; vazio = sem equipe ou sem internet). */
+/**
+ * Os funcionários da empresa (vazio = sem equipe ou sem internet). Voltar para o app lê de
+ * novo: a foto que alguém da equipe acabou de pôr aparece sem precisar fechar o KEYCON.
+ */
 export function useCompanyMembers(enabled: boolean): CompanyMember[] | null {
   const [members, setMembers] = useState<CompanyMember[] | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    companyMembers().then(list => alive && setMembers(list));
+    const load = () => companyMembers().then(list => alive && setMembers(prev => (list.length || !prev ? list : prev)));
+    load();
+    const sub = AppState.addEventListener('change', s => s === 'active' && load());
     return () => {
       alive = false;
+      sub.remove();
     };
   }, [enabled]);
   return enabled ? members : null;
@@ -77,11 +76,7 @@ export function TeamMembersStrip({ members, onOpen }: { members: CompanyMember[]
               onPress={() => onOpen(m)}
               style={({ pressed }) => [styles.member, { width: item }, pressed && styles.pressed]}>
               <View style={styles.avatar}>
-                {m.avatarUrl ? (
-                  <Image source={{ uri: m.avatarUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                ) : (
-                  <Text style={styles.initials}>{initials(m)}</Text>
-                )}
+                <ProfilePhoto uri={m.avatarUrl ?? undefined} name={m.name || m.email} size={52} />
               </View>
               <Text style={styles.memberName} numberOfLines={1}>
                 {firstName(m)}
@@ -304,7 +299,7 @@ export function MemberLockerScreen({ member, members, onBack }: { member: Compan
 
   return (
     <Page>
-      <SubHeader title={folder ? folder.name : member.name || member.email} subtitle={folder ? undefined : t('Locker de {name}', { name: firstName(member) })} onBack={back} />
+      <SubHeader title={folder ? folder.name : member.name || member.email} subtitle={folder ? undefined : t('Locker de {name}', { name: firstName(member) })} person={folder ? undefined : { photo: member.avatarUrl, name: member.name || member.email }} onBack={back} />
       {!folder ? (
         <DeleteRequestsCard
           requests={mine}
@@ -372,9 +367,9 @@ const useStyles = makeStyles(colors => ({
   stripTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.4, color: colors.textSecondary },
   member: { alignItems: 'center', gap: 6, paddingVertical: 2 },
   avatar: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -382,7 +377,6 @@ const useStyles = makeStyles(colors => ({
     borderWidth: 2,
     borderColor: colors.primary,
   },
-  initials: { fontSize: 18, fontWeight: '800', color: colors.primaryText },
   memberName: { fontSize: 12, color: colors.text, maxWidth: '92%' },
   request: { gap: spacing.sm, paddingTop: spacing.sm },
   requestText: { fontSize: 14, lineHeight: 20, color: colors.text },

@@ -15,6 +15,8 @@ export interface CompanyMember {
   email: string;
   teamId: string | null;
   createdAt: string;
+  /** A foto que a pessoa pôs no perfil dela (null = sem foto). */
+  avatarUrl: string | null;
 }
 
 export interface CompanyTeam {
@@ -29,13 +31,20 @@ export async function listMembers(): Promise<CompanyMember[]> {
   const { data: auth } = await supabase.auth.getSession();
   const companyId = auth.session?.user.id;
   if (!companyId) return [];
-  const { data, error } = await supabase
-    .from('company_members')
-    .select('member_id, name, email, team_id, created_at')
-    .eq('company_id', companyId)
-    .order('name');
+  const [{ data, error }, photos] = await Promise.all([
+    supabase.from('company_members').select('member_id, name, email, team_id, created_at').eq('company_id', companyId).order('name'),
+    memberPhotos(),
+  ]);
   if (error) throw new CompanyError(t('Não foi possível carregar a equipe. Verifique a internet e tente de novo.'));
-  return (data ?? []).map(r => ({ id: r.member_id, name: r.name, email: r.email, teamId: r.team_id, createdAt: r.created_at }));
+  return (data ?? []).map(r => ({ id: r.member_id, name: r.name, email: r.email, teamId: r.team_id, createdAt: r.created_at, avatarUrl: photos[r.member_id] ?? null }));
+}
+
+/** A foto de perfil de cada pessoa (supabase/locker-members.sql). Sem ela, a lista aparece com as iniciais. */
+async function memberPhotos(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('company_member_profiles');
+  if (error || !Array.isArray(data)) return {};
+  const rows = data as { member_id: string; avatar_url: string | null }[];
+  return Object.fromEntries(rows.filter(r => r.avatar_url).map(r => [r.member_id, r.avatar_url as string]));
 }
 
 export async function listTeams(): Promise<CompanyTeam[]> {

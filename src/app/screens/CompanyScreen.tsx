@@ -183,6 +183,7 @@ export function CompanyScreen({ onBack }: { onBack: () => void }) {
                   key={m.id}
                   testID={`company-member-${m.id}`}
                   icon="clientes"
+                  person={{ photo: m.avatarUrl, name: m.name || m.email }}
                   title={m.name}
                   subtitle={m.email}
                   value={teamName(m.teamId)}
@@ -458,7 +459,7 @@ function MemberDetail({
 
   return (
     <Page>
-      <SubHeader title={member.name} subtitle={member.email} onBack={onBack} />
+      <SubHeader title={member.name} subtitle={member.email} person={{ photo: member.avatarUrl, name: member.name || member.email }} onBack={onBack} />
       {teams.length ? (
         <Card>
           <TeamPicker teams={teams} value={member.teamId} onChange={id => run(() => setMemberTeam(member.id, id))} />

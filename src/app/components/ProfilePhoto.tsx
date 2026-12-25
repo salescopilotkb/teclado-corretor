@@ -2,7 +2,7 @@
  * Foto de perfil redonda (topo do app, Ajustes, criação da conta). Sem foto: as
  * iniciais do nome no círculo coral, como antes.
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { makeStyles } from '../../keyboard/theme';
 
@@ -17,8 +17,13 @@ export function initialsOf(name: string): string {
 
 export function ProfilePhoto({ uri, name, size = 40 }: { uri?: string; name: string; size?: number }) {
   const styles = useStyles();
+  // A foto não abriu (sem internet, ou a pessoa trocou): as iniciais, em vez de um círculo vazio
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [uri]);
   const box = { width: size, height: size, borderRadius: size / 2 };
-  if (uri) return <Image resizeMethod="resize" source={{ uri }} style={[styles.photo, box]} accessibilityIgnoresInvertColors />;
+  if (uri && !failed) {
+    return <Image resizeMethod="resize" source={{ uri }} onError={() => setFailed(true)} style={[styles.photo, box]} accessibilityIgnoresInvertColors />;
+  }
   return (
     <View style={[styles.initials, box]}>
       <Text style={[styles.initialsText, { fontSize: Math.round(size * 0.36) }]}>{initialsOf(name)}</Text>
