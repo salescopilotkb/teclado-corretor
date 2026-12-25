@@ -55,6 +55,8 @@ const KEYS = {
   crm: 'user.crm',
   /** Etiquetas criadas sem estar em nenhum cliente ainda (botão "Etiqueta" em Clientes). */
   crmTags: 'user.crmTags',
+  /** Etiquetas da Agenda criadas pela pessoa ("Médico"), além de Reunião e Tarefa. */
+  agendaTags: 'user.agendaTags',
   /** Mensagem de retorno escolhida pela pessoa (vazio = a padrão do ramo). */
   followUp: 'user.followUp',
   /** Ícones da barra de baixo do app, escolhidos pela pessoa (Início › Personalizar a barra). */
@@ -128,6 +130,7 @@ const USER_DATA_KEYS = [
   KEYS.agenda,
   KEYS.crm,
   KEYS.crmTags,
+  KEYS.agendaTags,
   KEYS.followUp,
   KEYS.dock,
   KEYS.files,
@@ -142,7 +145,7 @@ const USER_DATA_KEYS = [
 ];
 
 /** Dados que têm cópia na nuvem (src/sync/cloudBackup.ts): mudou um deles, a cópia sobe. */
-export const BACKED_UP_KEYS: readonly string[] = [KEYS.folders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.crmTags, KEYS.followUp, KEYS.dock, KEYS.teamDefaults];
+export const BACKED_UP_KEYS: readonly string[] = [KEYS.folders, KEYS.shortcuts, KEYS.agenda, KEYS.crm, KEYS.crmTags, KEYS.agendaTags, KEYS.followUp, KEYS.dock, KEYS.teamDefaults];
 
 const DEFAULT_THEME: ThemePreference = 'dark';
 const EMPTY_SELLER: SellerProfile = { name: '', business: '', phone: '', segment: 'general', language: 'en', market: 'US_EN' };
@@ -343,6 +346,23 @@ export const Repo = {
     this.setCRM(
       this.getCRM().map(l => (l.tags?.some(x => x.toLowerCase() === key) ? { ...l, tags: l.tags.filter(x => x.toLowerCase() !== key) } : l)),
     );
+  },
+
+  getAgendaTags: (): string[] => {
+    const list = getJSON<string[]>(KEYS.agendaTags, []);
+    return Array.isArray(list) ? list.filter(x => typeof x === 'string' && x.trim()) : [];
+  },
+  setAgendaTags: (tags: string[]) => setJSON(KEYS.agendaTags, tags),
+  /** Cria a etiqueta da Agenda; já existe (sem ligar para maiúscula): devolve a que existe. */
+  addAgendaTag(tag: string): string {
+    const list = this.getAgendaTags();
+    const same = list.find(x => x.toLowerCase() === tag.toLowerCase());
+    if (!same) this.setAgendaTags([...list, tag]);
+    return same ?? tag;
+  },
+  /** Tira a etiqueta da lista de escolha (os compromissos que já a usam continuam com ela). */
+  deleteAgendaTag(tag: string): void {
+    this.setAgendaTags(this.getAgendaTags().filter(x => x.toLowerCase() !== tag.toLowerCase()));
   },
 
   /** Mensagem de retorno do CRM ("" = usar a padrão do ramo). */

@@ -18,7 +18,7 @@ import {
 import type { NativeReminder } from '../native/Reminders';
 import { Repo, storage } from '../storage/storage';
 import type { ReminderOption, ScheduleItem } from '../types';
-import { addDays, formatDayMedium } from './agenda';
+import { addDays, formatDayMedium, kindLabel } from './agenda';
 
 /** Aviso de um compromisso novo: 30 min antes (dá tempo de se preparar ou se deslocar). */
 export const DEFAULT_REMINDER: ReminderOption = '30m';
@@ -89,7 +89,7 @@ export function reminderTime(item: ScheduleItem): number | null {
 function reminderBody(item: ScheduleItem): string {
   const day = formatDayMedium(item.date);
   const when = item.time ? t('{day} às {time}', { day, time: item.time }) : t('{day}, dia todo', { day });
-  return [item.kind === 'task' ? t('Tarefa') : t('Reunião'), when, item.clientName].filter(Boolean).join(' · ');
+  return [kindLabel(item), when, item.clientName].filter(Boolean).join(' · ');
 }
 
 /** Avisos que ainda vão tocar, do mais próximo ao mais distante. */

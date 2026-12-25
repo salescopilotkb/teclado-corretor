@@ -7,7 +7,8 @@
  */
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { formatDayShort, todayISO } from '../../agenda/agenda';
+import { AGENDA_GROUPS, GROUP_LABEL, formatDayShort, groupOf, todayISO } from '../../agenda/agenda';
+import type { AgendaGroup } from '../../agenda/agenda';
 import { lastContactLabel, sortLeads } from '../../crm/crm';
 import { filesIn, folderPath, folderSummary, keyboardView, LOCKER_NAME, subfolders, withPositions } from '../../files/files';
 import { lockerSaveFile, lockerSaveFolder } from '../../files/locker';
@@ -21,7 +22,7 @@ import { usePlan } from '../../plans/usePlan';
 import { getSegment } from '../../segments/segments';
 import { orderAgenda } from '../../storage/order';
 import { Repo } from '../../storage/storage';
-import type { AgendaKind, MenuTab, ShortcutsData } from '../../types';
+import type { MenuTab, ShortcutsData } from '../../types';
 import { formatPrice } from '../../utils/formatters';
 import { FitImage } from '../../keyboard/components/FitImage';
 
@@ -72,7 +73,7 @@ export function KeyboardTabPanel({
   /** Pasta aberta (Locker e produtos). */
   const [level, setLevel] = useState<string | null>(null);
   const [shortcut, setShortcut] = useState<keyof ShortcutsData>('texts');
-  const [kind, setKind] = useState<AgendaKind>('meeting');
+  const [kind, setKind] = useState<AgendaGroup>('meeting');
 
   const segment = getSegment(Repo.getSegment());
   let title = '';
@@ -160,15 +161,15 @@ export function KeyboardTabPanel({
     // Do mês atual em diante (os meses passados continuam como estão)
     const from = `${todayISO().slice(0, 8)}01`;
     const items = orderAgenda(Repo.getAgenda()).filter(i => i.date >= from);
-    const shown = items.filter(i => i.kind === kind);
+    const shown = items.filter(i => groupOf(i) === kind);
     title = t('Agenda');
     choices = {
-      options: [
-        { key: 'meeting', label: `${t('Reuniões')} (${items.filter(i => i.kind === 'meeting').length})` },
-        { key: 'task', label: `${t('Tarefas')} (${items.filter(i => i.kind === 'task').length})` },
-      ],
+      options: AGENDA_GROUPS.filter(g => g !== 'other' || kind === 'other' || items.some(i => i.tag)).map(g => ({
+        key: g,
+        label: `${t(GROUP_LABEL[g])} (${items.filter(i => groupOf(i) === g).length})`,
+      })),
       value: kind,
-      onChange: v => setKind(v as AgendaKind),
+      onChange: v => setKind(v as AgendaGroup),
     };
     sections = [
       {
@@ -177,7 +178,7 @@ export function KeyboardTabPanel({
           id: i.id,
           title: i.title,
           subtitle: `${formatDayShort(i.date)} · ${i.time || t('Dia todo')}${i.clientName ? ` · ${i.clientName}` : ''}`,
-          icon: i.kind === 'task' ? 'check' : 'calendario',
+          icon: i.tag ? 'etiquetas' : i.kind === 'task' ? 'check' : 'calendario',
         })),
         onReorder: rows => Repo.reorderAgenda(pick(shown, rows)),
       },

@@ -1,27 +1,32 @@
 import { t } from '../../i18n';
 /**
- * Agenda no teclado expandido: calendário do mês e, embaixo, as abas Mês, Reuniões e
- * Tarefas. "Mês" mostra tudo do mês; Reuniões e Tarefas mostram as do dia tocado (ou
+ * Agenda no teclado expandido: calendário do mês e, embaixo, as abas Mês, Reuniões,
+ * Tarefas e Outros (o que tem etiqueta da pessoa). "Mês" mostra tudo do mês; as outras, o do dia tocado (ou
  * do mês, sem dia escolhido). Cadastro de reunião ou tarefa: cliente no topo (com
  * "Novo", que abre o cadastro do CRM e volta com o cliente escolhido), título,
  * WhatsApp (só com cliente), assunto, a mensagem para o cliente, dia, horário e o
  * aviso (notificação). Com equipe, duas abas no alto: a agenda privada e a da equipe
  * (src/agenda/scope.ts). Grava no mesmo lugar que a Agenda do app.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import {
-  TIME_SLOTS,
+  AGENDA_GROUPS,
+  GROUP_LABEL,
   addDays,
   busyDays,
   confirmationMessage,
   formatDayLong,
   formatDayShort,
+  groupOf,
   itemsOn,
+  kindLabel,
   monthName,
   newAgendaId,
+  suggestedTime,
   todayISO,
 } from '../../agenda/agenda';
+import type { AgendaGroup } from '../../agenda/agenda';
 import { AGENDA_SCOPES, SCOPE_LABEL, scopeOf, useAgendaRole } from '../../agenda/scope';
 import type { AgendaScope } from '../../agenda/scope';
 import { DEFAULT_REMINDER, syncReminders } from '../../agenda/reminders';
@@ -29,17 +34,20 @@ import { whatsappLink } from '../../crm/crm';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import { orderAgenda } from '../../storage/order';
 import { Repo } from '../../storage/storage';
-import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../types';
+import type { CRMLead, ReminderOption, ScheduleItem } from '../../types';
 import { glassBorder, makeStyles, radius, spacing, touchTarget, useColors } from '../theme';
 import { Icon } from './Icon';
 import { Header } from './KeyboardCRM';
-import { ChoiceRow, KeyboardFormField, KeyboardFormKeys, useKeyboardForm } from './KeyboardForm';
+import { KeyboardFormField, KeyboardFormKeys, useKeyboardForm } from './KeyboardForm';
 import type { FormFieldSpec } from './KeyboardForm';
+import { KindPicker, createKind } from './KindPicker';
+import type { KindChoice } from './KindPicker';
 import { MonthCalendar, monthOf } from './MonthCalendar';
 import type { CalendarMonth } from './MonthCalendar';
 import { ReminderPicker } from './ReminderPicker';
 import { ReorderFlatList } from './Reorder';
 import { ResizeHandle } from './ResizeHandle';
+import { TimeField } from './TimeWheel';
 
 interface Props {
   agenda: ScheduleItem[];
@@ -61,7 +69,7 @@ interface Props {
  */
 interface AgendaDraft {
   item: ScheduleItem | null;
-  kind: AgendaKind;
+  choice: KindChoice;
   date: string;
   time: string;
   clientId: string;
@@ -164,7 +172,7 @@ export function KeyboardAgenda({ agenda: all = [], leads = [], onInsert, onClose
   );
 }
 
-type ListTab = 'month' | AgendaKind;
+type ListTab = 'month' | AgendaGroup;
 
 function AgendaCalendar({
   agenda = [],
@@ -217,17 +225,16 @@ function AgendaCalendar({
   const monthPrefix = `${view.year}-${String(view.month + 1).padStart(2, '0')}-`;
   const monthItems = ordered.filter(i => i.date.startsWith(monthPrefix));
   const listed = day ? itemsOn(ordered, day) : monthItems;
-  const count: Record<ListTab, number> = {
-    month: monthItems.length,
-    meeting: listed.filter(i => i.kind === 'meeting').length,
-    task: listed.filter(i => i.kind === 'task').length,
-  };
-  const shown = tab === 'month' ? monthItems : listed.filter(i => i.kind === tab);
+  const countOf = (group: AgendaGroup) => listed.filter(i => groupOf(i) === group).length;
+  const count: Record<ListTab, number> = { month: monthItems.length, meeting: countOf('meeting'), task: countOf('task'), other: countOf('other') };
+  const shown = tab === 'month' ? monthItems : listed.filter(i => groupOf(i) === tab);
   const empty = !canAdd
     ? t('Nada por aqui. Quem marca na agenda da equipe é a conta principal.')
     : tab === 'month'
       ? t('Nada neste mês. Toque em "Novo" para agendar.')
-      : day
+      : tab === 'other'
+        ? t('Nada com etiqueta própria aqui.')
+        : day
         ? tab === 'task'
           ? t('Nenhuma tarefa neste dia. Toque em "Novo" para agendar.')
           : t('Nenhuma reunião neste dia. Toque em "Novo" para agendar.')
@@ -248,8 +255,8 @@ function AgendaCalendar({
 
   const TABS: Array<{ key: ListTab; label: string }> = [
     { key: 'month', label: t('Mês') },
-    { key: 'meeting', label: t('Reuniões') },
-    { key: 'task', label: t('Tarefas') },
+    // "Outros" só para quem usa etiquetas próprias
+    ...AGENDA_GROUPS.filter(g => g !== 'other' || tab === 'other' || safeAgenda.some(i => i.tag)).map(g => ({ key: g, label: t(GROUP_LABEL[g]) })),
   ];
 
   return (
@@ -269,8 +276,8 @@ function AgendaCalendar({
               selected={day ?? ''}
               onSelect={iso => {
                 onSelectDay(iso);
-                // Tocou num dia estando em "Mês": mostra as reuniões daquele dia
-                if (tab === 'month') setTab('meeting');
+                // Tocou num dia estando em "Mês": abre a lista que tem algo naquele dia
+                if (tab === 'month') setTab(AGENDA_GROUPS.find(g => itemsOn(safeAgenda, iso).some(i => groupOf(i) === g)) ?? 'meeting');
               }}
               busy={busy}
               compact
@@ -280,7 +287,7 @@ function AgendaCalendar({
                 {day && tab !== 'month' ? formatDayLong(day) : `${monthName(view.month)} ${view.year}`}
               </Text>
             </View>
-            {/* Abas: Mês, Reuniões e Tarefas (com quantas há) */}
+            {/* Abas: Mês, Reuniões, Tarefas e Outros (com quantos há) */}
             <View style={styles.tabs}>
               {TABS.map(({ key, label }) => {
                 const on = tab === key;
@@ -296,7 +303,7 @@ function AgendaCalendar({
                       // "Mês": o mês inteiro (sai do dia escolhido)
                       if (key === 'month') onMonth();
                     }}>
-                    <Text style={[styles.tabText, on && styles.tabTextOn]} numberOfLines={1}>
+                    <Text style={[styles.tabText, TABS.length > 3 && styles.tabTextTight, on && styles.tabTextOn]} numberOfLines={1}>
                       {label} ({count[key]})
                     </Text>
                   </Pressable>
@@ -329,7 +336,7 @@ function AgendaCalendar({
                   {item.fromCompany ? `${t('Da empresa')} · ` : ''}
                   {day && tab !== 'month' ? '' : `${formatDayShort(item.date)} · `}
                   {item.time ? item.time : t('Dia todo')}
-                  {tab === 'month' ? ` · ${item.kind === 'task' ? t('Tarefa') : t('Reunião')}` : ''}
+                  {tab === 'month' || tab === 'other' ? ` · ${kindLabel(item)}` : ''}
                   {item.clientName ? ` · ${item.clientName}` : ''}
                   {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
                 </Text>
@@ -393,6 +400,7 @@ function ScopeTabs({ value, onChange, inForm }: { value: AgendaScope; onChange: 
   );
 }
 
+const NEW_TAG: FormFieldSpec = { key: 'newTag', label: 'Nova etiqueta', placeholder: 'Ex.: Médico, Aniversário, Viagem' };
 const TITLE: FormFieldSpec = { key: 'title', label: 'Título', placeholder: 'Ex.: Reunião de apresentação' };
 const PHONE: FormFieldSpec = { key: 'clientPhone', label: 'WhatsApp', placeholder: 'Ex.: +55 11 99999-9999', kind: 'phone' };
 const NOTES: FormFieldSpec = { key: 'notes', label: 'Assunto', placeholder: 'Opcional' };
@@ -430,7 +438,8 @@ function AgendaForm({
 }) {
   const colors = useColors();
   const styles = useStyles();
-  const [kind, setKind] = useState<AgendaKind>(draft?.kind ?? item?.kind ?? 'meeting');
+  const [choice, setChoice] = useState<KindChoice>(draft?.choice ?? { kind: item?.kind ?? 'meeting', tag: item?.tag });
+  const [addingTag, setAddingTag] = useState(false);
   const [date, setDate] = useState(initialDate);
   const [time, setTime] = useState<string>(draft?.time ?? item?.time ?? '');
   // Voltou do CRM com o cliente novo: ele já vem escolhido
@@ -443,14 +452,30 @@ function AgendaForm({
   const client = leads.find(l => l.id === clientId) ?? (presetClient && presetClient.id === clientId ? presetClient : undefined);
   // WhatsApp só com cliente escolhido (ou num compromisso antigo que já tinha número)
   const showPhone = !!client || !!item?.clientPhone || !!draft?.values.clientPhone;
-  const fields = useMemo(() => (showPhone ? [TITLE, PHONE, NOTES, MESSAGE] : [TITLE, NOTES, MESSAGE]), [showPhone]);
+  const fields = useMemo(() => [TITLE, ...(showPhone ? [PHONE] : []), NOTES, MESSAGE, ...(addingTag ? [NEW_TAG] : [])], [showPhone, addingTag]);
   const form = useKeyboardForm(fields, {
     // Sem título ainda e com cliente (do "Agendar" ou do "Novo"): "Reunião com Ana"
     title: draft?.values.title || item?.title || (presetClient ? t('Reunião com {clientName}', { clientName: presetClient.clientName }) : ''),
     clientPhone: (presetClient && presetClient.id === clientId ? presetClient.phone : undefined) ?? draft?.values.clientPhone ?? item?.clientPhone ?? '',
     notes: draft?.values.notes ?? item?.notes ?? '',
     message: draft?.values.message ?? item?.message ?? '',
+    newTag: '',
   });
+  // O campo da etiqueta entra na lista de campos só na próxima renderização
+  useEffect(() => {
+    if (addingTag) form.setActive('newTag');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addingTag]);
+  const closeTag = () => {
+    form.setValue('newTag', '');
+    setAddingTag(false);
+    form.setActive('title');
+  };
+  const confirmTag = () => {
+    const created = createKind(form.values.newTag ?? '');
+    if (created) setChoice(created);
+    closeTag();
+  };
   const title = form.values.title.trim();
   const chatLink = whatsappLink(form.values.clientPhone?.trim());
 
@@ -466,15 +491,18 @@ function AgendaForm({
 
   const newClient = () => {
     // Guarda o cadastro como está: volta do CRM com o cliente novo já escolhido
-    agendaDraft = { item, kind, date, time, clientId, reminder, reminderAt, team, values: { ...form.values } };
+    agendaDraft = { item, choice, date, time, clientId, reminder, reminderAt, team, values: { ...form.values } };
     onNewClient?.();
   };
 
   const save = () => {
     if (!title) return;
+    // Digitou a etiqueta e salvou direto, sem tocar em "Adicionar"
+    const { kind, tag } = createKind(form.values.newTag ?? '') ?? choice;
     onSaved({
       id: item?.id ?? newAgendaId(),
       kind,
+      tag,
       title,
       date,
       time: time || undefined,
@@ -503,24 +531,21 @@ function AgendaForm({
         {/* Em qual agenda fica (compacto: o título precisa aparecer sem rolar) */}
         {scope ? <ScopeTabs inForm value={team ? 'team' : 'mine'} onChange={s => setTeam(s === 'team')} /> : null}
 
-        {/* Reunião ou tarefa: em destaque, numa área à parte, no centro */}
-        <View style={styles.kindBox}>
-          {(['meeting', 'task'] as AgendaKind[]).map(k => {
-            const on = kind === k;
-            return (
-              <Pressable
-                key={k}
-                testID={`agenda-kind-${k}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                style={[styles.kind, on && styles.kindOn]}
-                onPress={() => setKind(k)}>
-                <Icon name={k === 'task' ? 'check' : 'calendario'} size={15} color={on ? colors.onPrimary : colors.textMuted} />
-                <Text style={[styles.kindText, on && styles.kindTextOn]}>{k === 'task' ? t('Tarefa') : t('Reunião')}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {/* Reunião, tarefa ou uma etiqueta da pessoa ("+" cria) */}
+        <KindPicker value={choice} onChange={setChoice} adding={addingTag} onAdd={() => (addingTag ? closeTag() : setAddingTag(true))} />
+        {addingTag ? (
+          <View style={styles.newTag}>
+            <View style={styles.flex}>{field(NEW_TAG)}</View>
+            <Pressable
+              testID="agenda-tag-confirm"
+              accessibilityRole="button"
+              disabled={!form.values.newTag?.trim()}
+              style={[styles.newClient, styles.confirmTag, !form.values.newTag?.trim() && styles.itemDone]}
+              onPress={confirmTag}>
+              <Text style={styles.newClientText}>{t('Adicionar')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {/* Cliente (opcional): "Novo" abre o cadastro do CRM; tocar no escolhido tira */}
         <Text style={styles.section}>{t('Cliente')}</Text>
@@ -582,9 +607,7 @@ function AgendaForm({
         </View>
 
         <Text style={styles.section}>{t('Horário')}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always">
-          <ChoiceRow options={[{ value: '', label: t('Dia todo') }, ...TIME_SLOTS.map(s => ({ value: s, label: s }))]} value={time} onChange={setTime} />
-        </ScrollView>
+        <TimeField value={time} onChange={setTime} start={() => suggestedTime(date)} />
 
         {/* Aviso (notificação) antes do compromisso */}
         <Text style={styles.section}>{t('Avisar')}</Text>
@@ -651,6 +674,7 @@ const useStyles = makeStyles(colors => ({
   tab: { flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   tabOn: { backgroundColor: colors.primary },
   tabText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  tabTextTight: { fontSize: 12 },
   tabTextOn: { color: colors.onPrimary },
   empty: { fontSize: 13, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.lg },
   item: {
@@ -695,25 +719,8 @@ const useStyles = makeStyles(colors => ({
   form: { paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.md, gap: spacing.sm },
   section: { fontSize: 12, fontWeight: '600', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: spacing.xs },
   // Reunião / Tarefa: um bloco à parte, centralizado e em destaque
-  kindBox: {
-    alignSelf: 'center',
-    flexDirection: 'row',
-    gap: 4,
-    padding: 4,
-    marginVertical: spacing.xs,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    ...glassBorder(colors),
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
-  },
-  kind: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.lg, minHeight: 36, borderRadius: radius.pill },
-  kindOn: { backgroundColor: colors.primary },
-  kindText: { fontSize: 14, fontWeight: '600', color: colors.textMuted },
-  kindTextOn: { color: colors.onPrimary },
+  newTag: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  confirmTag: { minHeight: 44, borderRadius: radius.md },
   clients: { gap: 6, alignItems: 'center', paddingRight: spacing.md },
   newClient: {
     flexDirection: 'row',

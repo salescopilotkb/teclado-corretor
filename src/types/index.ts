@@ -210,6 +210,8 @@ export interface ScheduleItem {
   /** Ordem escolhida arrastando (src/storage/order.ts); sem valor = nunca arrastado. */
   position?: number;
   kind: AgendaKind;
+  /** Etiqueta própria ("Médico"): aparece no lugar do tipo, que fica 'task' para as versões antigas do app. */
+  tag?: string;
   title: string;
   /** Dia no formato AAAA-MM-DD. */
   date: string;

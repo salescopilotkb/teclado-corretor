@@ -1,6 +1,6 @@
 /**
  * Campo "Avisar" do compromisso (app e teclado): sem aviso, na hora, 15/30 min,
- * 1 h, 1 dia antes ou "Personalizado" (dia com setas + horário, ex.: 9h do dia).
+ * 1 h, 1 dia antes ou "Personalizado" (dia com setas + horário nas rodinhas).
  */
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -11,10 +11,7 @@ import type { ReminderOption } from '../../types';
 import { glassBorder, makeStyles, radius, spacing, touchTarget, useColors } from '../theme';
 import { Icon } from './Icon';
 import { ChoiceRow } from './KeyboardForm';
-
-const pad = (n: number) => String(n).padStart(2, '0');
-/** Horários do aviso personalizado: 06:00 a 22:30, de meia em meia hora. */
-const SLOTS: string[] = Array.from({ length: 34 }, (_, i) => `${pad(6 + Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`);
+import { TimeWheel } from './TimeWheel';
 
 export function ReminderPicker({
   value,
@@ -36,7 +33,6 @@ export function ReminderPicker({
   const styles = useStyles();
   const custom = splitReminderAt(at) ?? splitReminderAt(defaultCustomReminder(date))!;
   const [day, time] = custom;
-  const slots = SLOTS.includes(time) ? SLOTS : [...SLOTS, time].sort();
 
   return (
     <View style={styles.box}>
@@ -59,9 +55,7 @@ export function ReminderPicker({
               <Icon name="avancar" size={18} color={colors.text} />
             </Pressable>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always">
-            <ChoiceRow onCard={onCard} options={slots.map(s => ({ value: s, label: s }))} value={time} onChange={s => onChange('custom', `${day} ${s}`)} />
-          </ScrollView>
+          <TimeWheel onCard={onCard} value={time} onChange={s => onChange('custom', `${day} ${s}`)} />
         </>
       ) : null}
     </View>

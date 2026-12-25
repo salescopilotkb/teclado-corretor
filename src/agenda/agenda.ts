@@ -2,10 +2,10 @@
  * Datas da agenda (app e teclado). Nomes de mês e dia escritos à mão, por
  * idioma: o Intl do Hermes no Android não garante os idiomas.
  */
-import { getLanguage, getSellingLanguage, tIn } from '../i18n';
+import { getLanguage, getSellingLanguage, t, tIn } from '../i18n';
 import type { Lang } from '../i18n';
 import { currentMarketInfo } from '../i18n/markets';
-import type { ScheduleItem } from '../types';
+import type { AgendaKind, ScheduleItem } from '../types';
 
 const MONTH_NAMES: Record<Lang, string[]> = {
   pt: ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'],
@@ -92,8 +92,20 @@ export function formatDayMedium(iso: string, lang: Lang = getLanguage()): string
   return `${WEEKDAY_NAMES[lang][parseISODate(iso).getDay()]}, ${formatDayShort(iso)}`;
 }
 
-/** Horários sugeridos: 07:00 a 21:30, de meia em meia hora. */
-export const TIME_SLOTS: string[] = Array.from({ length: 30 }, (_, i) => `${pad(7 + Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`);
+/** Onde o seletor de horário começa: a próxima hora cheia (hoje, no horário comum) ou 09:00. */
+export function suggestedTime(iso: string): string {
+  const next = new Date().getHours() + 1;
+  return iso === todayISO() && next >= 7 && next <= 21 ? `${pad(next)}:00` : '09:00';
+}
+
+/** Tipo do compromisso: a etiqueta que a pessoa criou ("Médico") ou Reunião/Tarefa. */
+export const kindLabel = (item: Pick<ScheduleItem, 'kind' | 'tag'>): string => item.tag || (item.kind === 'task' ? t('Tarefa') : t('Reunião'));
+
+/** Listas da Agenda: reuniões, tarefas e, em "Outros", o que tem etiqueta própria. */
+export type AgendaGroup = AgendaKind | 'other';
+export const AGENDA_GROUPS: readonly AgendaGroup[] = ['meeting', 'task', 'other'];
+export const GROUP_LABEL: Record<AgendaGroup, string> = { meeting: 'Reuniões', task: 'Tarefas', other: 'Outros' };
+export const groupOf = (item: Pick<ScheduleItem, 'kind' | 'tag'>): AgendaGroup => (item.tag ? 'other' : item.kind === 'task' ? 'task' : 'meeting');
 
 /** Dias que têm algum compromisso (para as bolinhas do calendário). */
 export function busyDays(items: ScheduleItem[]): Set<string> {

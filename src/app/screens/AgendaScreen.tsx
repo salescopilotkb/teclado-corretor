@@ -4,20 +4,23 @@
  * Com equipe: duas abas no alto, a agenda privada e a da equipe (src/agenda/scope.ts).
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { TIME_SLOTS, addDays, busyDays, confirmationMessage, formatDayLong, itemsOn, newAgendaId, todayISO } from '../../agenda/agenda';
+import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { AGENDA_GROUPS, addDays, busyDays, confirmationMessage, formatDayLong, groupOf, itemsOn, kindLabel, newAgendaId, suggestedTime, todayISO } from '../../agenda/agenda';
 import { AGENDA_SCOPES, SCOPE_HINT, SCOPE_LABEL, scopeOf, useAgendaRole } from '../../agenda/scope';
 import type { AgendaScope } from '../../agenda/scope';
 import { DEFAULT_REMINDER, ensureReminderPermission } from '../../agenda/reminders';
 import { phoneInputDigits, whatsappLink } from '../../crm/crm';
 import { orderAgenda } from '../../storage/order';
 import { Repo } from '../../storage/storage';
-import type { AgendaKind, CRMLead, ReminderOption, ScheduleItem } from '../../types';
+import type { CRMLead, ReminderOption, ScheduleItem } from '../../types';
 import { Icon } from '../../keyboard/components/Icon';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
+import { KindPicker, createKind } from '../../keyboard/components/KindPicker';
+import type { KindChoice } from '../../keyboard/components/KindPicker';
 import { MonthCalendar, monthOf } from '../../keyboard/components/MonthCalendar';
 import { glassField, glassSelected } from '../components/GlassBits';
 import { ReminderPicker } from '../../keyboard/components/ReminderPicker';
+import { TimeField } from '../../keyboard/components/TimeWheel';
 import { makeStyles, radius, spacing, touchTarget, typography, useColors } from '../../keyboard/theme';
 import { Button, Card, CardText, CardTitle, Page, ScreenTitle, SubHeader } from '../components/ui';
 import { CompanyBadge } from '../components/TeamShare';
@@ -75,9 +78,9 @@ export function AgendaScreen({ presetClientId }: Props) {
     );
   }
 
-  // Reuniões primeiro, depois as tarefas; em cada grupo, pela hora (dia todo antes)
+  // Reuniões primeiro, depois as tarefas e as outras etiquetas; em cada grupo, pela hora (dia todo antes)
   // (ou na ordem que a pessoa escolheu arrastando no teclado)
-  const dayItems = itemsOn(orderAgenda(agenda), selected).sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'meeting' ? -1 : 1));
+  const dayItems = itemsOn(orderAgenda(agenda), selected).sort((x, y) => AGENDA_GROUPS.indexOf(groupOf(x)) - AGENDA_GROUPS.indexOf(groupOf(y)));
   return (
     <Page>
       <ScreenTitle icon="calendario" title={t('Agenda')} subtitle={t('Reuniões e tarefas, também no teclado.')} />
@@ -211,7 +214,7 @@ function AgendaRow({
             {item.title}
           </Text>
           <Text style={styles.rowMeta} numberOfLines={2}>
-            {item.kind === 'meeting' ? t('Reunião') : t('Tarefa')}
+            {kindLabel(item)}
             {item.time ? ` · ${item.time}` : t(' · dia todo')}
             {item.clientName ? ` · ${item.clientName}` : ''}
             {item.clientPhone && !chat ? ` · ${item.clientPhone}` : ''}
@@ -275,7 +278,9 @@ function AgendaForm({
   const colors = useColors();
   const styles = useStyles();
   const preset = leads.find(l => l.id === presetClientId);
-  const [kind, setKind] = useState<AgendaKind>(item?.kind ?? 'meeting');
+  const [choice, setChoice] = useState<KindChoice>({ kind: item?.kind ?? 'meeting', tag: item?.tag });
+  /** Nome da etiqueta nova; null = campo fechado. */
+  const [newTag, setNewTag] = useState<string | null>(null);
   const [title, setTitle] = useState(item?.title ?? (preset ? `Reunião com ${preset.clientName}` : ''));
   const [clientPhone, setClientPhone] = useState(item?.clientPhone ?? preset?.phone ?? '');
   const [notes, setNotes] = useState(item?.notes ?? '');
@@ -290,15 +295,37 @@ function AgendaForm({
 
   const [team, setTeam] = useState(item ? !!item.team : scope === 'team');
 
+  const confirmTag = () => {
+    const created = createKind(newTag ?? '');
+    if (created) setChoice(created);
+    setNewTag(null);
+  };
+
+  const deleteTag = (tag: string) =>
+    Alert.alert(t('Excluir etiqueta'), t('Excluir "{tag}" da lista? Os compromissos que já usam continuam com ela.', { tag }), [
+      { text: t('Cancelar'), style: 'cancel' },
+      {
+        text: t('Excluir'),
+        style: 'destructive',
+        onPress: () => {
+          Repo.deleteAgendaTag(tag);
+          setChoice(item?.tag === tag ? { ...choice } : { kind: 'meeting' });
+        },
+      },
+    ]);
+
   const save = () => {
     if (!title.trim()) {
       Alert.alert(t('Atenção'), t('Dê um título ao compromisso.'));
       return;
     }
     const client = leads.find(l => l.id === clientId);
+    // Digitou a etiqueta e salvou direto, sem tocar em "Adicionar"
+    const { kind, tag } = createKind(newTag ?? '') ?? choice;
     onSave({
       id: item?.id ?? newAgendaId(),
       kind,
+      tag,
       title: title.trim(),
       date,
       time: time || undefined,
@@ -327,15 +354,30 @@ function AgendaForm({
         </Card>
       ) : null}
       <Card>
-        <ChoiceRow
-          onCard
-          options={[
-            { value: 'meeting' as AgendaKind, label: t('Reunião') },
-            { value: 'task' as AgendaKind, label: t('Tarefa') },
-          ]}
-          value={kind}
-          onChange={setKind}
-        />
+        <KindPicker onCard value={choice} onChange={setChoice} adding={newTag !== null} onAdd={() => setNewTag(v => (v === null ? '' : null))} />
+        {newTag !== null ? (
+          <View style={styles.newTag}>
+            <TextInput
+              testID="agenda-tag-name"
+              autoFocus
+              style={[styles.input, styles.flex]}
+              value={newTag}
+              onChangeText={setNewTag}
+              maxLength={24}
+              placeholder={t('Ex.: Médico, Aniversário, Viagem')}
+              placeholderTextColor={colors.textMuted}
+              returnKeyType="done"
+              onSubmitEditing={confirmTag}
+            />
+            <Pressable testID="agenda-tag-confirm" accessibilityRole="button" disabled={!newTag.trim()} style={[styles.newTagBtn, !newTag.trim() && styles.rowDone]} onPress={confirmTag}>
+              <Text style={styles.sendText}>{t('Adicionar')}</Text>
+            </Pressable>
+          </View>
+        ) : choice.tag && Repo.getAgendaTags().includes(choice.tag) ? (
+          <Pressable testID="agenda-tag-delete" accessibilityRole="button" hitSlop={8} onPress={() => deleteTag(choice.tag!)}>
+            <Text style={styles.deleteTag}>{t('Excluir a etiqueta "{tag}"', { tag: choice.tag })}</Text>
+          </Pressable>
+        ) : null}
         <TextInput style={styles.input} value={title} onChangeText={setTitle} placeholder={t('Título')} placeholderTextColor={colors.textMuted} />
         <TextInput
           style={styles.input}
@@ -392,9 +434,7 @@ function AgendaForm({
             <Icon name="avancar" size={20} color={colors.text} />
           </Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <ChoiceRow onCard options={[{ value: '', label: t('Dia todo') }, ...TIME_SLOTS.map(t => ({ value: t, label: t }))]} value={time} onChange={setTime} />
-        </ScrollView>
+        <TimeField onCard rows={5} value={time} onChange={setTime} start={() => suggestedTime(date)} />
       </Card>
 
       <Card>
@@ -449,6 +489,9 @@ function AgendaForm({
 
 const useStyles = makeStyles(colors => ({
   flex: { flex: 1 },
+  newTag: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  newTagBtn: { minHeight: touchTarget, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  deleteTag: { fontSize: 13, fontWeight: '600', color: colors.textMuted, textDecorationLine: 'underline' },
   scopes: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, ...glassField(colors) },
   scope: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', minHeight: 42, borderRadius: radius.sm },
   scopeOn: glassSelected(colors),

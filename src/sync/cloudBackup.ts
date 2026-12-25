@@ -69,6 +69,20 @@ const shortcutsList = (field: keyof ShortcutsData): Collection => ({
 
 /** Etiquetas: cada uma é um item (id = nome em minúsculas). */
 type TagItem = Item & { tag: string };
+const tagsList = (get: () => string[], set: (tags: string[]) => void): Collection => ({
+  read: () => {
+    const seen = new Set<string>();
+    const out: TagItem[] = [];
+    for (const tag of get()) {
+      const id = tag.toLowerCase();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, tag });
+    }
+    return out;
+  },
+  write: list => set((list as TagItem[]).map(x => x.tag).filter(x => typeof x === 'string' && x.trim())),
+});
 
 const COLLECTIONS = {
   folders: { read: () => Repo.getFolders(), write: list => Repo.setFolders(list as never) } as Collection,
@@ -106,20 +120,8 @@ const COLLECTIONS = {
       if (keyboard && keyboard.values && typeof keyboard.values === 'object') importKeyboardSettings(keyboard.values as Record<string, unknown>);
     },
   } as Collection,
-  tags: {
-    read: () => {
-      const seen = new Set<string>();
-      const out: TagItem[] = [];
-      for (const tag of Repo.getCrmTags()) {
-        const id = tag.toLowerCase();
-        if (seen.has(id)) continue;
-        seen.add(id);
-        out.push({ id, tag });
-      }
-      return out;
-    },
-    write: list => Repo.setCrmTags((list as TagItem[]).map(x => x.tag).filter(x => typeof x === 'string' && x.trim())),
-  } as Collection,
+  tags: tagsList(() => Repo.getCrmTags(), tags => Repo.setCrmTags(tags)),
+  agendaTags: tagsList(() => Repo.getAgendaTags(), tags => Repo.setAgendaTags(tags)),
   /** "Meu dicionário" do teclado: as palavras que a pessoa marcou como certas (da conta). */
   dictionary: {
     read: () => {
