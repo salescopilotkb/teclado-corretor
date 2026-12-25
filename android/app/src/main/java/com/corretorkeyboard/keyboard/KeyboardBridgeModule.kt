@@ -17,6 +17,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.UiThreadUtil
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.util.concurrent.Executors
 
 /**
@@ -41,6 +42,16 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
 
     /** Pré-download em segundo plano, separado: nunca atrasa um envio que a pessoa pediu. */
     private val prefetches = Executors.newSingleThreadExecutor()
+
+    /** A pessoa tocou em Cancelar no envio em andamento. */
+    @Volatile
+    private var cancelRequested = false
+
+    @Volatile
+    private var lastProgressAt = 0L
+
+    @Volatile
+    private var lastPhase = ""
 
     private inline fun withService(promise: Promise, crossinline block: (CustomKeyboardService) -> Any?) {
         UiThreadUtil.runOnUiThread {
@@ -515,7 +526,8 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
                 }
                 if (metered && MediaFiles.looksLikeVideo(url)) continue
                 try {
-                    MediaFiles.download(ctx, url)
+                    // Um arquivo enorme não baixa sozinho: só quando a pessoa for enviar
+                    MediaFiles.download(ctx, url, PREFETCH_MAX_BYTES)
                     ready++
                 } catch (_: Throwable) {
                     // Link quebrado ou sem internet: tenta de novo no próximo uso
@@ -555,21 +567,47 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
             promise.reject("E_EMPTY", "Nenhum arquivo para enviar.")
             return
         }
+        cancelRequested = false
         downloads.execute {
+            var optimized = false
+            val context = reactApplicationContext
+            val isCancelled = { cancelRequested }
+            val onProgress = { phase: String, value: Float ->
+                if (phase == "optimize" && !optimized) {
+                    optimized = true
+                    // Vídeo grande leva um tempo: a tela não apaga no meio
+                    keepScreenOn(true)
+                }
+                emitProgress(phase, value)
+            }
+            MediaFiles.startBatch()
             val files = try {
                 list.mapIndexed { i, url ->
-                    val file = MediaFiles.download(reactApplicationContext, url)
-                    // Áudio: como mensagem de voz, com a velocidade 1x/2x (no "Arquivo", vai o original)
-                    if (documentNames == null) MediaFiles.voiceNote(file)
-                    else MediaFiles.named(reactApplicationContext, file, documentNames.getOrNull(i) ?: "")
+                    // Na conversa: áudio como mensagem de voz e vídeo de até 26 MB. No "Arquivo", vai o original
+                    if (documentNames == null) MediaFiles.forChat(context, url, isCancelled, onProgress)
+                    else {
+                        val file = MediaFiles.download(context, url, isCancelled = isCancelled) { onProgress("download", it) }
+                        MediaFiles.hold(file)
+                        MediaFiles.named(context, file, documentNames.getOrNull(i) ?: "")
+                    }
                 }
+            } catch (_: VideoFit.CancelledException) {
+                promise.reject("E_CANCELLED", "Envio cancelado.")
+                return@execute
             } catch (t: Throwable) {
                 promise.reject("E_DOWNLOAD", t.message ?: "Não foi possível baixar o arquivo.", t)
                 return@execute
+            } finally {
+                if (optimized) keepScreenOn(false)
             }
             UiThreadUtil.runOnUiThread {
                 try {
                     val service = CustomKeyboardService.instance
+                    if (optimized && service?.isInputViewShown != true) {
+                        // O teclado foi fechado durante o preparo: o Android não deixa abrir a conversa daqui
+                        promise.reject("E_READY", "O vídeo ficou pronto. Toque nele de novo para enviar.")
+                        return@runOnUiThread
+                    }
                     val context = service ?: reactApplicationContext
                     promise.resolve(MediaFiles.share(context, files, service?.targetPackage, caption, documentNames != null))
                 } catch (t: Throwable) {
@@ -577,6 +615,34 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
                 }
             }
         }
+    }
+
+    /** Para o envio em andamento (baixar e preparar o vídeo); ele termina com o código E_CANCELLED. */
+    @ReactMethod
+    fun cancelMedia(promise: Promise) {
+        cancelRequested = true
+        promise.resolve(true)
+    }
+
+    /** Andamento do envio, de 0 a 1: phase = "download" ou "optimize" (preparando o vídeo). */
+    private fun emitProgress(phase: String, value: Float) {
+        val now = System.currentTimeMillis()
+        if (phase == lastPhase && now - lastProgressAt < PROGRESS_EVERY_MS) return
+        lastPhase = phase
+        lastProgressAt = now
+        val params = Arguments.createMap().apply {
+            putString("phase", phase)
+            putDouble("progress", value.coerceIn(0f, 1f).toDouble())
+        }
+        runCatching {
+            reactApplicationContext
+                .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                .emit("onMediaProgress", params)
+        }
+    }
+
+    private fun keepScreenOn(on: Boolean) = UiThreadUtil.runOnUiThread {
+        CustomKeyboardService.instance?.window?.window?.decorView?.keepScreenOn = on
     }
 
     /**
@@ -667,6 +733,9 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
         private const val WHATSAPP_BUSINESS = "com.whatsapp.w4b"
         /** Arquivos pré-baixados por vez (o cache guarda até 150 MB). */
         private const val MAX_PREFETCH = 40
+        private const val PREFETCH_MAX_BYTES = 60L * 1024 * 1024
+        /** O andamento chega à tela no máximo 5 vezes por segundo. */
+        private const val PROGRESS_EVERY_MS = 200L
         /** Espera o teclado religar ao campo da conversa: até 4 x 300 ms. */
         private const val COMMIT_RETRIES = 4
         private const val COMMIT_RETRY_MS = 300L

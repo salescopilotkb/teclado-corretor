@@ -10,6 +10,7 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import java.lang.ref.WeakReference
 
 class MainActivity : ReactActivity() {
 
@@ -41,7 +42,34 @@ class MainActivity : ReactActivity() {
     }
   }
 
+  override fun onResume() {
+    front = WeakReference(this)
+    super.onResume()
+  }
+
+  override fun onPause() {
+    super.onPause()
+    front = null
+  }
+
+  /**
+   * O teclado divide o React Native com o app e, com outra tela na frente (a lista de apps
+   * do envio), o deixa "ativo" sem tela nenhuma. Na volta, o onResume não corrige isso (para
+   * o React Native ele já estava ativo) e os menus do app não abrem. Voltou o foco, vale esta.
+   */
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (!hasFocus || front?.get() !== this) return
+    val context = reactInstanceManager?.currentReactContext ?: return
+    if (context.currentActivity !== this) context.onHostResume(this)
+  }
+
   companion object {
+    /** A tela do app que está na frente (null = o app não está aberto na tela). */
+    @Volatile
+    var front: WeakReference<MainActivity>? = null
+      private set
+
     /**
      * Link que abriu o app (null = aberto pelo ícone). O JS lê daqui, e não de
      * Linking.getInitialURL: com o teclado já ativo no processo, o React Native o chama

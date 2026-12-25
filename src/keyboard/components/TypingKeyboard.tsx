@@ -8,7 +8,7 @@ import { isKnownWord, lexiconSnapshot, predictNext, prepareLexicon, suggest, war
 import type { Suggestions } from '../typing/lexicon';
 import { acceptWord, flushUserWords, isElongated, learnWord, reloadUserWords } from '../typing/userWords';
 import { autocorrectOn, suggestionsOn, syncUserWordsOwner } from '../typing/userWordsStore';
-import { autoCapsOn, clipPreviewOn, doubleSpaceOn, keyFontScale, keyTapFeedback, nativeKeysOn, signature, tapFeedbackConfig } from '../keyboardSettings';
+import { autoCapsOn, clipPreviewOn, doubleSpaceOn, keyFontScale, keyTapFeedback, nativeKeysOn, tapFeedbackConfig } from '../keyboardSettings';
 import type { TapSound } from '../keyboardSettings';
 import { storage } from '../../storage/storage';
 import { resolveLetter } from '../typing/keyResolver';
@@ -617,12 +617,10 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
       // Logo depois do espaço (ou no começo): as próximas palavras prováveis
       const last = context.lastChar();
       const atGap = last === '' || /\s/.test(last);
-      const sign = signature();
-      const offerSign = !!sign && (last === '' || last === '\n' || sentenceStart);
-      const next = atGap && prev ? predictNext(prev, offerSign ? 2 : 3, contextWords, recent) : [];
+      const next = atGap && prev ? predictNext(prev, 3, contextWords, recent) : [];
       const cased = (w: string) => (sentenceStart && autoCapsOn() ? w.charAt(0).toUpperCase() + w.slice(1) : w);
       const items: SuggestionItem[] = next.map(text => ({ text: cased(text), literal: false }));
-      suggestionBar.current?.show(offerSign ? [{ text: sign, literal: false, signature: true }, ...items] : items);
+      suggestionBar.current?.show(items);
       sendPlan();
       return;
     }
@@ -1061,14 +1059,6 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         context.replace(typed.length, item.text);
         rememberEmailsIn(item.text, true);
         if (shiftRef.current === 'once') setShift('off');
-        refresh.current();
-        return;
-      }
-      if (item.signature) {
-        // Assinatura: entra como está (não é palavra para aprender nem corrigir)
-        autoSpace.current = null;
-        out.current.insertText(item.text);
-        context.insert(item.text);
         refresh.current();
         return;
       }

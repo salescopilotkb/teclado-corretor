@@ -71,6 +71,9 @@ dependencies {
     implementation("com.google.mlkit:language-id:17.0.6")
     // Sugestões do preenchimento automático (e-mails, endereços) na faixa do teclado, como no Gboard (Android 11+)
     implementation("androidx.autofill:autofill:1.1.0")
+    // Vídeo grande do Locker: versão de até 26 MB para a conversa (VideoFit.kt), no codificador do celular
+    implementation("androidx.media3:media3-transformer:1.6.1")
+    implementation("androidx.media3:media3-effect:1.6.1")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

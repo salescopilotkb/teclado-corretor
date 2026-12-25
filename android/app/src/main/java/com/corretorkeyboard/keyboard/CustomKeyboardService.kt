@@ -522,7 +522,8 @@ class CustomKeyboardService : InputMethodService() {
 
         try {
             if (reactInstanceManager.lifecycleState != com.facebook.react.common.LifecycleState.RESUMED) {
-                reactInstanceManager.onHostResume(null)
+                // Com o app aberto por trás, a tela dele continua sendo a atual (os menus dependem dela)
+                reactInstanceManager.onHostResume(com.corretorkeyboard.MainActivity.front?.get())
             }
         } catch (t: Throwable) {
             Log.w(TAG, "onHostResume ignorado: ${t.message}")

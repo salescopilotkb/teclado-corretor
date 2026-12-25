@@ -501,14 +501,14 @@ export const KeyboardBridge = {
     }
     return null;
   },
-  /** iPhone: para o envio em andamento (baixar e preparar o vídeo); ele termina com o código E_CANCELLED. */
-  cancelMedia: (): Promise<boolean> => (isIosKeyboard && Native?.cancelMedia ? Native.cancelMedia() : Promise.resolve(false)),
+  /** Para o envio em andamento (baixar e preparar o vídeo); ele termina com o código E_CANCELLED. */
+  cancelMedia: (): Promise<boolean> => (Native?.cancelMedia ? Native.cancelMedia() : Promise.resolve(false)),
   /** iPhone: o teclado foi fechado no meio de um envio, há pouco? (responde uma vez só) */
   takeUnfinishedVideo: (): Promise<UnfinishedVideo> =>
     isIosKeyboard && Native?.takeUnfinishedVideo ? Native.takeUnfinishedVideo() : Promise.resolve(null),
-  /** iPhone: andamento do envio (baixar e preparar o vídeo), de 0 a 1. */
+  /** Andamento do envio (baixar e preparar o vídeo), de 0 a 1. */
   onMediaProgress(cb: (e: { phase: 'download' | 'optimize'; progress: number }) => void) {
-    const sub = isIosKeyboard ? emitter?.addListener('onMediaProgress', cb) : undefined;
+    const sub = emitter?.addListener('onMediaProgress', cb);
     return () => sub?.remove();
   },
   onClipboard(cb: (clip: ClipInfo) => void) {

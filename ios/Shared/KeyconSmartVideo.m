@@ -137,10 +137,8 @@ RCT_EXPORT_MODULE(KeyconSmartVideo)
   return (long long)mb * kMB;
 }
 
-+ (NSString *)copyMode {
-  NSString *mode = [[self defaults] stringForKey:kModeKey];
-  return [mode isEqualToString:@"data"] || [mode isEqualToString:@"file"] ? mode : @"auto";
-}
+/// A escolha saiu dos Ajustes: vale sempre o automático, também para quem tinha escolhido outro
++ (NSString *)copyMode { return @"auto"; }
 
 #pragma mark - Pastas
 
@@ -1244,7 +1242,7 @@ RCT_EXPORT_METHOD(setConfig:(double)limitMB
   // O padrão não fica gravado: se uma versão nova mudar o padrão, vale o novo
   if ((NSInteger)limitMB == kDefaultLimitMB) [defaults removeObjectForKey:kLimitKey];
   else [defaults setInteger:(NSInteger)limitMB forKey:kLimitKey];
-  [defaults setObject:copyMode forKey:kModeKey];
+  [defaults removeObjectForKey:kModeKey];
   // Outro limite: a forma que falhou pode dar certo agora
   if ([KeyconSmartVideo pasteLimitBytes] != before) {
     for (NSURL *file in [KeyconSmartVideo oldestFirst:[KeyconSmartVideo cacheDir]]) {

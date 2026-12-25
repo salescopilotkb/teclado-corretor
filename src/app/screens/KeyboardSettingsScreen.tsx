@@ -9,7 +9,7 @@
  *  - Vibração e som ao tocar (desligados por padrão).
  *  - Idiomas que o botão de idioma do teclado alterna.
  *  - Vídeos na conversa (iPhone): tamanho máximo do vídeo que o teclado cola.
- *  - Prévia do que foi copiado (Android), assinatura e tom de pele dos emojis.
+ *  - Prévia do que foi copiado (Android) e tom de pele dos emojis.
  *  - Meu dicionário: as palavras que a pessoa marcou como certas (ou que o teclado
  *    aprendeu de tanto ela usar) e que não estão no dicionário do idioma. Dá para
  *    tirar uma palavra marcada sem querer, acrescentar uma nova ou apagar tudo.
@@ -156,7 +156,6 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
   const [langs, setLangs] = useSetting(KS.typingLanguages, KS.setTypingLanguages);
   const [menuOrder, setMenuOrder] = useSetting(Repo.getMenuOrder, Repo.setMenuOrder);
   const [clipPreview, setClipPreview] = useSetting(KS.clipPreviewOn, KS.setClipPreview);
-  const [sign, setSign] = useSetting(KS.signature, KS.setSignature);
   const [tone, setTone] = useSetting(KS.skinTone, KS.setSkinTone);
 
   const [emails, setEmails] = useState(savedEmails);
@@ -384,23 +383,6 @@ export function KeyboardSettingsScreen({ onBack }: { onBack: () => void }) {
       ) : null}
 
       <Card>
-        <CardTitle>{t('Assinatura')}</CardTitle>
-        <CardText>
-          {t('Aparece na barra de sugestões no começo de uma mensagem, de uma linha ou de uma frase. Um toque e ela entra no texto.')}
-        </CardText>
-        <TextInput
-          testID="kbset-signature"
-          style={[styles.input, styles.signatureInput]}
-          value={sign}
-          onChangeText={setSign}
-          placeholder={t('Ex.: Rafael, KEYCON Imóveis')}
-          placeholderTextColor={colors.textMuted}
-          multiline
-          maxLength={200}
-        />
-      </Card>
-
-      <Card>
         <CardTitle>{t('Tom de pele dos emojis')}</CardTitle>
         <View style={styles.tones}>
           {KS.SKIN_TONES.map(v => (
@@ -524,7 +506,6 @@ const useStyles = makeStyles(colors => ({
     minHeight: touchTarget,
     fontSize: 15,
   },
-  signatureInput: { marginTop: spacing.md, paddingVertical: spacing.sm, minHeight: 72, textAlignVertical: 'top' },
   preview: { flexDirection: 'row', gap: 6, marginTop: spacing.md },
   previewKey: {
     flex: 1,

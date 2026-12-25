@@ -31,10 +31,23 @@ import java.security.MessageDigest
 object MediaFiles {
     private const val DIR = "keyboard_media"
     private const val DOCS_DIR = "keyboard_docs"
+    /** Vídeos já reduzidos, à parte: o pré-download de fotos não os tira do cache. */
+    private const val VIDEOS_DIR = "keyboard_videos"
     /** Teto técnico do Locker (sem limite por arquivo, só os 5 GB do armazenamento: ver src/files/limits.ts). */
     private const val MAX_BYTES = 5L * 1024 * 1024 * 1024
     private const val MAX_CACHE_BYTES = 150L * 1024 * 1024
+    private const val MAX_VIDEOS_BYTES = 300L * 1024 * 1024
     private const val MAX_REDIRECTS = 5
+    private val SIGNED = Regex("\\?.*(X-Amz-|token=)")
+
+    /** Os arquivos do envio em andamento: a limpeza do cache não toca neles. */
+    private val inUse = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Um envio novo começou: os arquivos do anterior já podem sair do cache. */
+    fun startBatch() = inUse.clear()
+
+    /** Fica no cache até o próximo envio (o WhatsApp ainda vai ler). */
+    fun hold(media: Downloaded) = media.also { inUse += it.file.path }
     private val OGG_TYPES = setOf("audio/ogg", "audio/opus")
 
     data class Downloaded(val file: File, val mimeType: String)
@@ -94,13 +107,57 @@ object MediaFiles {
     }
 
     /**
+     * O arquivo pronto para a conversa: áudio como mensagem de voz e vídeo de até 26 MB
+     * (o maior ganha uma versão menor, que fica no cache; o original do Locker não muda).
+     * Demora com vídeo grande: chamar FORA da main thread.
+     */
+    fun forChat(
+        context: Context,
+        url: String,
+        isCancelled: () -> Boolean,
+        onProgress: (phase: String, value: Float) -> Unit,
+    ): Downloaded {
+        val fitted = fittedFile(context, url)
+        if (fitted.length() > 0) {
+            fitted.setLastModified(System.currentTimeMillis())
+            return hold(Downloaded(fitted, "video/mp4"))
+        }
+        val media = hold(download(context, url, isCancelled = isCancelled) { onProgress("download", it) })
+        if (!media.mimeType.startsWith("video/") || media.file.length() <= VideoFit.LIMIT_BYTES) return hold(voiceNote(media))
+        onProgress("optimize", 0f)
+        // O celular não converte este vídeo: vai o original, e o app da conversa resolve
+        if (!VideoFit.fit(context, media.file, fitted, isCancelled) { onProgress("optimize", it) }) return media
+        // O original grande não faz mais falta aqui (continua no Locker)
+        inUse -= media.file.path
+        media.file.delete()
+        val ready = hold(Downloaded(fitted, "video/mp4"))
+        fitted.parentFile?.let { trimCache(it, fitted, MAX_VIDEOS_BYTES) }
+        return ready
+    }
+
+    private fun fittedFile(context: Context, url: String) =
+        File(File(context.cacheDir, VIDEOS_DIR).apply { mkdirs() }, "video-${keyOf(url)}.mp4")
+
+    /**
+     * O endereço sem a assinatura, que muda quando o link é renovado: o mesmo arquivo não
+     * baixa (nem é convertido) de novo. A mesma regra do iPhone.
+     */
+    private fun keyOf(url: String) = sha1(if (SIGNED.containsMatchIn(url)) url.substringBefore('?') else url)
+
+    /**
      * Baixa (ou reaproveita do cache) o arquivo do link.
      * Faz rede: chamar FORA da main thread.
      */
     @Throws(IOException::class)
-    fun download(context: Context, url: String): Downloaded {
+    fun download(
+        context: Context,
+        url: String,
+        maxBytes: Long = MAX_BYTES,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Float) -> Unit = {},
+    ): Downloaded {
         val dir = File(context.cacheDir, DIR).apply { mkdirs() }
-        val key = sha1(url)
+        val key = keyOf(url)
 
         dir.listFiles { f -> f.name.startsWith("$key.") && !f.name.endsWith(".tmp") }
             ?.firstOrNull()
@@ -134,12 +191,26 @@ object MediaFiles {
                         "O link não aponta direto para uma foto, vídeo ou áudio " +
                             "(recebido: ${conn.contentType ?: "desconhecido"})."
                     )
-                if (conn.contentLengthLong > MAX_BYTES) throw MediaException("Arquivo maior que 5 GB.")
+                val total = conn.contentLengthLong
+                if (total > maxBytes) throw MediaException("Arquivo maior que 5 GB.")
 
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
                 // Temporário exclusivo: o pré-download e um envio podem baixar o mesmo link juntos
                 val tmp = File(dir, "$key.${Thread.currentThread().id}-${System.nanoTime()}.tmp")
-                conn.inputStream.use { input -> tmp.outputStream().use { out -> copyLimited(input, out) } }
+                try {
+                    conn.inputStream.use { input ->
+                        tmp.outputStream().use { out ->
+                            copyLimited(input, out) { done ->
+                                if (isCancelled()) throw VideoFit.CancelledException()
+                                if (total > 0) onProgress(done.toFloat() / total)
+                            }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    // Parou no meio: um vídeo grande pela metade não fica ocupando o celular
+                    tmp.delete()
+                    throw t
+                }
                 val target = File(dir, "$key.$ext")
                 if (!tmp.renameTo(target)) {
                     tmp.delete()
@@ -147,7 +218,7 @@ object MediaFiles {
                     if (!target.exists()) throw IOException("Não foi possível salvar o arquivo.")
                 }
 
-                trimCache(dir)
+                trimCache(dir, target)
                 return Downloaded(target, mime)
             } finally {
                 conn.disconnect()
@@ -218,8 +289,9 @@ object MediaFiles {
     /** Já está no cache (o envio vai ser instantâneo)? */
     fun isCached(context: Context, url: String): Boolean {
         val dir = File(context.cacheDir, DIR)
-        val key = sha1(url)
-        return dir.listFiles { f -> f.name.startsWith("$key.") && !f.name.endsWith(".tmp") }?.isNotEmpty() == true
+        val key = keyOf(url)
+        return fittedFile(context, url).exists() ||
+            dir.listFiles { f -> f.name.startsWith("$key.") && !f.name.endsWith(".tmp") }?.isNotEmpty() == true
     }
 
     /** O link parece de vídeo (pela extensão)? Vídeos não são pré-baixados no 4G. */
@@ -252,7 +324,7 @@ object MediaFiles {
         return if (top.size == 1) "${top[0]}/*" else "*/*"
     }
 
-    private fun copyLimited(input: InputStream, out: OutputStream) {
+    private fun copyLimited(input: InputStream, out: OutputStream, onBytes: (Long) -> Unit) {
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
@@ -261,15 +333,21 @@ object MediaFiles {
             total += n
             if (total > MAX_BYTES) throw MediaException("Arquivo maior que 5 GB.")
             out.write(buffer, 0, n)
+            onBytes(total)
         }
     }
 
-    /** Apaga os arquivos usados há mais tempo quando o cache passa do limite. */
-    private fun trimCache(dir: File) {
+    /**
+     * Apaga os arquivos usados há mais tempo quando o cache passa do limite. O que acabou de
+     * baixar e os do envio em andamento ficam: um vídeo maior que o limite era apagado logo depois de baixar, e o
+     * WhatsApp recebia um arquivo que não existia mais.
+     */
+    private fun trimCache(dir: File, newest: File, limit: Long = MAX_CACHE_BYTES) {
         val files = dir.listFiles()?.sortedBy { it.lastModified() } ?: return
         var total = files.sumOf { it.length() }
         for (f in files) {
-            if (total <= MAX_CACHE_BYTES) break
+            if (total <= limit) break
+            if (f == newest || f.path in inUse) continue
             total -= f.length()
             f.delete()
         }

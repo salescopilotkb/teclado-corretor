@@ -1,6 +1,6 @@
 /**
  * Menu do Locker no app (o botão ⋯ da página do Locker): o mesmo que o menu do
- * Locker web. Ver (Meu Locker, Recentes, Com estrela, Lixeira), criar (pasta,
+ * Locker web. Ver (Meu Locker, Recentes, Lixeira), criar (pasta,
  * arquivo), organizar (ordem, grade ou lista, o teclado) e o Locker no computador.
  */
 import React from 'react';
@@ -11,7 +11,7 @@ import type { IconName } from '../../keyboard/components/Icon';
 import { makeStyles, radius, spacing, useColors } from '../../keyboard/theme';
 import { glassField, glassSelected, iconCoral } from './GlassBits';
 
-export type LockerView = 'drive' | 'recent' | 'starred' | 'trash';
+export type LockerView = 'drive' | 'recent' | 'trash';
 export type LockerSort = 'manual' | 'name' | 'newest' | 'size';
 export type LockerLayout = 'grid' | 'list';
 
@@ -52,7 +52,6 @@ export function LockerMenu(p: Props) {
   const views: Array<{ v: LockerView; icon: IconName; label: string }> = [
     { v: 'drive', icon: 'pasta', label: t('Meu Locker') },
     { v: 'recent', icon: 'calendario', label: t('Recentes') },
-    { v: 'starred', icon: 'favoritos', label: t('Com estrela') },
     ...(p.readOnly || p.hideTrash ? [] : [{ v: 'trash' as const, icon: 'lixeira' as const, label: t('Lixeira') }]),
   ];
   return (

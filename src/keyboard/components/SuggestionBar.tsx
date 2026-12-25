@@ -26,8 +26,6 @@ export interface SuggestionItem {
   correct?: boolean;
   /** A que fica em destaque (a que entra com o espaço). */
   best?: boolean;
-  /** A assinatura da pessoa (Configurações do teclado): entra como está, com um toque. */
-  signature?: boolean;
   /** Um e-mail que a pessoa já digitou: completa o que ela começou a escrever. */
   email?: boolean;
   /**
@@ -62,7 +60,7 @@ function sameItems(a: SuggestionItem[], b: SuggestionItem[]): boolean {
     const y = b[i];
     if (
       x.text !== y.text || x.literal !== y.literal || !!x.correct !== !!y.correct || !!x.best !== !!y.best ||
-      !!x.signature !== !!y.signature || !!x.email !== !!y.email || !!x.revert !== !!y.revert
+      !!x.email !== !!y.email || !!x.revert !== !!y.revert
     ) {
       return false;
     }
@@ -111,7 +109,7 @@ export const SuggestionBar = memo(
 
     // Em destaque: a marcada (a que entra com o espaço) ou a primeira sugestão de verdade
     const marked = items.findIndex(i => i.best);
-    const highlighted = marked >= 0 ? marked : items.findIndex(i => !i.literal && !i.signature && !i.email);
+    const highlighted = marked >= 0 ? marked : items.findIndex(i => !i.literal && !i.email);
 
     if (clip) {
       const label = clip.sensitive ? '••••••' : clip.kind === 'image' ? t('Imagem copiada') : (clip.text ?? '').replace(/\s+/g, ' ');
@@ -156,33 +154,26 @@ export const SuggestionBar = memo(
             {i > 0 && <View style={styles.divider} />}
             <Pressable
               {...WEB_NO_PRESS_DELAY}
-              testID={item.signature ? 'suggestion-signature' : `suggestion-${i}`}
+              testID={`suggestion-${i}`}
               accessibilityRole="button"
-              accessibilityLabel={
-                item.signature
-                  ? t('Inserir assinatura: {text}', { text: item.text })
-                  : item.email
-                    ? t('Inserir e-mail: {text}', { text: item.text })
-                    : undefined
-              }
+              accessibilityLabel={item.email ? t('Inserir e-mail: {text}', { text: item.text }) : undefined}
               onPress={() => onPick(item)}
               android_ripple={{ color: colors.surfaceActive }}
               style={({ pressed }) => [
                 styles.cell,
                 compact && styles.cellCompact,
-                (item.signature || item.email) && styles.signature,
+                item.email && styles.email,
                 pressed && styles.cellPressed,
               ]}>
-              {item.signature ? <Icon name="editar" size={14} color={colors.primaryText} /> : null}
               <Text
                 numberOfLines={1}
                 style={[
                   styles.text,
                   i === highlighted && styles.textBest,
                   item.literal && !item.correct && styles.textLiteral,
-                  (item.signature || item.email) && styles.signatureText,
+                  item.email && styles.emailText,
                 ]}>
-                {item.literal && !item.correct ? `“${item.text}”` : item.signature ? item.text.replace(/\s+/g, ' ') : item.text}
+                {item.literal && !item.correct ? `“${item.text}”` : item.text}
               </Text>
             </Pressable>
           </React.Fragment>
@@ -221,14 +212,14 @@ const useStyles = makeStyles(colors => ({
   /** Celular deitado: faixa mais baixa (sobra altura para as teclas). */
   barCompact: { height: 34 },
   cellCompact: { height: 30 },
-  signature: {
+  email: {
     flexDirection: 'row',
     gap: 6,
     marginRight: 4,
     backgroundColor: colors.primarySoft,
     borderRadius: 18,
   },
-  signatureText: {
+  emailText: {
     flexShrink: 1,
     fontSize: 14,
     color: colors.primaryText,

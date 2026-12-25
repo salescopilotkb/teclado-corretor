@@ -657,7 +657,7 @@ function CorretorKeyboardContent({ data, loggedIn, onThemeChange, onDataChanged 
   );
 
   /**
-   * iPhone: mostra a porcentagem e o Cancelar enquanto o teclado baixa o arquivo e prepara o
+   * Mostra a porcentagem e o Cancelar enquanto o teclado baixa o arquivo e prepara o
    * vídeo. Para de ouvir antes do resultado: um andamento atrasado não cobre o cartão de colar.
    */
   const withProgress = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {

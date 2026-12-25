@@ -22,7 +22,6 @@ import {
 } from '../../files/files';
 import {
   lockerFileLink,
-  lockerStar,
   lockerTrashFile,
   lockerTrashFolder,
   myMemberId,
@@ -306,27 +305,23 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
   const path = folderPath(data, folderId);
   const searching = !!query.trim();
   const q = plain(query.trim());
-  // O que aparece: a pasta aberta, a busca (no Locker todo), Recentes ou Com estrela
+  // O que aparece: a pasta aberta, a busca (no Locker todo) ou Recentes
   const folders = sorted(
     searching
       ? data.folders.filter(f => plain(f.name).includes(q))
-      : view === 'starred'
-        ? data.folders.filter(f => f.starred)
-        : view === 'recent' || view === 'trash'
-          ? []
-          : subfolders(data, folderId),
+      : view === 'recent' || view === 'trash'
+        ? []
+        : subfolders(data, folderId),
     sort,
   );
   const items = searching
     ? sorted(data.files.filter(f => plain(f.title).includes(q)), sort)
     : view === 'recent'
       ? sorted(data.files, 'newest').slice(0, 60)
-      : view === 'starred'
-        ? sorted(data.files.filter(f => f.starred), sort)
-        : view === 'trash'
-          ? []
-          : sorted(filesIn(data, folderId), sort);
-  const viewTitle = view === 'recent' ? t('Recentes') : view === 'starred' ? t('Com estrela') : view === 'trash' ? t('Lixeira') : null;
+      : view === 'trash'
+        ? []
+        : sorted(filesIn(data, folderId), sort);
+  const viewTitle = view === 'recent' ? t('Recentes') : view === 'trash' ? t('Lixeira') : null;
   const atRoot = !folder && !mode && view === 'drive' && !searching;
   const parentLabel = path.length > 1 ? path[path.length - 2].name : LOCKER_NAME;
 
@@ -538,14 +533,6 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
               {!folder.parentId && !mine ? <SmallAction icon="galeria" label={t('Capa')} onPress={() => startName('rename-folder')} /> : null}
               <SmallAction icon="editar" label={t('Renomear')} onPress={() => startName('rename-folder')} />
               <SmallAction icon="mover" label={t('Mover')} onPress={() => setMode('move-folder')} />
-              <SmallAction
-                icon="favoritos"
-                label={folder.starred ? t('Sem estrela') : t('Estrela')}
-                onPress={() => {
-                  lockerStar({ kind: 'folder', folder }, !folder.starred);
-                  reload();
-                }}
-              />
               <SmallAction icon="lixeira" label={mine ? t('Pedir exclusão') : t('Excluir')} danger onPress={deleteFolder} />
             </View>
           )}
@@ -627,16 +614,14 @@ export function FilesManagerScreen({ onBack }: { onBack?: () => void } = {}) {
           </View>
         ))}
 
-      {folders.length === 0 && items.length === 0 && mode === null && (searching || view === 'recent' || view === 'starred') ? (
+      {folders.length === 0 && items.length === 0 && mode === null && (searching || view === 'recent') ? (
         <EmptyState
-          icon={searching ? 'busca' : view === 'starred' ? 'favoritos' : 'calendario'}
-          title={searching ? t('Nada encontrado') : view === 'starred' ? t('Nada com estrela') : t('Nada recente')}
+          icon={searching ? 'busca' : 'calendario'}
+          title={searching ? t('Nada encontrado') : t('Nada recente')}
           text={
             searching
               ? t('Nenhuma pasta ou arquivo com esse nome.')
-              : view === 'starred'
-                ? t('Marque pastas e arquivos com estrela para achar rápido aqui.')
-                : t('Os arquivos que você adicionar aparecem aqui.')
+              : t('Os arquivos que você adicionar aparecem aqui.')
           }
         />
       ) : null}
@@ -817,7 +802,7 @@ function NameInput({ value, onChange, onSubmit, placeholder }: { value: string; 
   );
 }
 
-function SmallAction({ icon, label, onPress, danger }: { icon: 'editar' | 'mover' | 'lixeira' | 'galeria' | 'favoritos'; label: string; onPress: () => void; danger?: boolean }) {
+function SmallAction({ icon, label, onPress, danger }: { icon: 'editar' | 'mover' | 'lixeira' | 'galeria'; label: string; onPress: () => void; danger?: boolean }) {
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -1021,14 +1006,6 @@ function FileDetail({
             <View style={styles.actionsRow}>
               <SmallAction icon="mover" label={t('Mover')} onPress={() => setMoving(true)} />
               <SmallAction icon="galeria" label={t('Trocar arquivo')} onPress={replace} />
-              <SmallAction
-                icon="favoritos"
-                label={file.starred ? t('Sem estrela') : t('Estrela')}
-                onPress={() => {
-                  lockerStar({ kind: 'file', file }, !file.starred);
-                  onChanged();
-                }}
-              />
               <SmallAction icon="lixeira" label={askToDelete ? t('Pedir exclusão') : t('Excluir')} danger onPress={remove} />
             </View>
           )}

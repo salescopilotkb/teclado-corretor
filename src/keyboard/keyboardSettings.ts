@@ -26,7 +26,6 @@ const K = {
   /** Idioma em que o teclado digita, escolhido pela pessoa (botão de idioma do teclado). */
   typingLang: 'keyboard.typingLang',
   clipPreview: 'keyboard.clipPreview',
-  signature: 'keyboard.signature',
   skinTone: 'keyboard.skinTone',
   /** E-mails digitados (typing/emailMemory): da conta, como os ajustes. */
   emails: 'keyboard.emails',
@@ -189,15 +188,6 @@ export function chooseTypingLanguage(lang: Lang) {
 export function forgetTypingLanguage() {
   storage.delete(K.typingLang);
 }
-
-// ── Assinatura (entra com um toque na barra de sugestões) ─────────────────
-
-export const signature = () => storage.getString(K.signature) ?? '';
-export const setSignature = (text: string) => {
-  const v = text.trim();
-  if (v) storage.set(K.signature, v);
-  else storage.delete(K.signature);
-};
 
 // ── Tom de pele dos emojis ───────────────────────────────────────────────
 

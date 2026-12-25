@@ -1,6 +1,6 @@
 /**
  * Configurações do teclado › Vídeos na conversa (só iPhone): o tamanho máximo do vídeo que
- * o teclado cola e como ele é copiado. Vídeos maiores ganham uma versão otimizada
+ * o teclado cola. A forma de copiar é sempre a automática. Vídeos maiores ganham uma versão otimizada
  * (src/native/SmartVideo.ts). Serve também para achar, num iPhone de verdade, o maior
  * tamanho que o WhatsApp cola sem falhar: o relatório leva os números dos últimos envios.
  */
@@ -11,7 +11,7 @@ import { getLanguage, t } from '../../i18n';
 import { ChoiceRow } from '../../keyboard/components/KeyboardForm';
 import { makeStyles, spacing, typography } from '../../keyboard/theme';
 import { SmartVideo } from '../../native/SmartVideo';
-import type { SmartVideoConfig, VideoCopyMode, VideoReport } from '../../native/SmartVideo';
+import type { SmartVideoConfig, VideoReport } from '../../native/SmartVideo';
 import { Repo } from '../../storage/storage';
 import { Button, Card, CardText, CardTitle } from './ui';
 import { videoReportText } from './videoReport';
@@ -40,9 +40,9 @@ export function SmartVideoCard() {
   if (!SmartVideo || !config) return null;
   const native = SmartVideo;
 
-  const save = (limitMB: number, copyMode: VideoCopyMode) => {
-    setConfig({ ...config, limitMB, copyMode });
-    native.setConfig(limitMB, copyMode).then(refresh).catch(refresh);
+  const save = (limitMB: number) => {
+    setConfig({ ...config, limitMB, copyMode: 'auto' });
+    native.setConfig(limitMB, 'auto').then(refresh).catch(refresh);
   };
   const limits = [...new Set([...LIMITS_MB, config.defaultLimitMB])].sort((a, b) => a - b);
 
@@ -56,18 +56,7 @@ export function SmartVideoCard() {
         onCard
         options={limits.map(mb => ({ value: String(mb), label: mb === config.defaultLimitMB ? t('{mb} MB (padrão)', { mb }) : `${mb} MB` }))}
         value={String(config.limitMB)}
-        onChange={v => save(Number(v), config.copyMode)}
-      />
-      <Text style={styles.label}>{t('Modo de cópia')}</Text>
-      <ChoiceRow<VideoCopyMode>
-        onCard
-        options={[
-          { value: 'auto', label: t('Automático') },
-          { value: 'data', label: t('Na memória') },
-          { value: 'file', label: t('Por arquivo') },
-        ]}
-        value={config.copyMode}
-        onChange={v => save(config.limitMB, v)}
+        onChange={v => save(Number(v))}
       />
       <Text style={styles.label}>
         {t('Vídeos prontos neste iPhone: {n} ({size})', { n: cache.files, size: formatBytes(cache.bytes, getLanguage()) })}

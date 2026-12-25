@@ -18,6 +18,12 @@ DirectoryIndex index.html
   RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
   RewriteRule \.(bak|old|orig|swp|sql|log|ini|env)$ - [F,L,NC]
 
+  # Prévia do link da pasta (WhatsApp, iMessage, Instagram...): só os robôs que montam o
+  # cartão vão para o previa.php; quem toca no link abre a página de sempre
+  RewriteCond %{HTTP_USER_AGENT} (WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot|SkypeUriPreview|Pinterest|Viber) [NC]
+  RewriteRule ^d/([a-f0-9]{32})/?$ previa.php?d=$1 [L]
+  RewriteRule ^capa/([a-f0-9]{32})\.jpg$ previa.php?capa=$1 [L]
+
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]

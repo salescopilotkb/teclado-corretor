@@ -621,12 +621,6 @@ export function lockerTrashFile(id: string) {
   enqueue({ kind: 'trashFile', id, at: new Date().toISOString() });
 }
 
-/** Com estrela (ou sem): fica no aparelho na hora e sobe para a nuvem. */
-export function lockerStar(item: { kind: 'folder'; folder: FileFolder } | { kind: 'file'; file: SavedFile }, starred: boolean) {
-  if (item.kind === 'folder') lockerSaveFolder({ ...item.folder, starred });
-  else lockerSaveFile({ ...item.file, starred });
-}
-
 // ── Lixeira (só com internet, como no Locker web) ─────────────────────────
 
 export interface LockerTrash {
