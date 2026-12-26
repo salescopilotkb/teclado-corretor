@@ -23,7 +23,8 @@ import { AppState, Linking } from 'react-native';
 import { DEMO_MODE } from '../config/demo';
 import { getLanguage, t } from '../i18n';
 import { supabase } from '../services/supabase';
-import { deleteUploadedMedia, UploadError, uploadMedia } from '../services/mediaUpload';
+import { renewSession } from '../services/session';
+import { deleteUploadedMedia, sessionLostError, UploadError, uploadMedia } from '../services/mediaUpload';
 import { isLockerPlan, LOCKER_PLANS, lockerSizeError } from './limits';
 import { unsendableReason } from './sendable';
 import { getPlan, limitMessage } from '../plans/plan';
@@ -47,8 +48,19 @@ const R2_PREFIX = 'r2:';
 
 type LockerReply<T> = { ok: true; data: T } | { ok: false; status: number; error: string; max?: number };
 
-/** Chama a função "locker" e devolve o erro já lido (sem lançar). */
+/**
+ * Chama a função "locker" e devolve o erro já lido (sem lançar). Login recusado (401):
+ * renova e tenta mais uma vez; sem internet para renovar, responde como falta de conexão.
+ */
 async function callLocker<T>(body: Record<string, unknown>): Promise<LockerReply<T>> {
+  const first = await callLockerOnce<T>(body);
+  if (first.ok || first.status !== 401) return first;
+  const renewed = await renewSession().catch(() => 'offline' as const);
+  if (renewed === 'ok') return callLockerOnce<T>(body);
+  return renewed === 'offline' ? { ok: false, status: 0, error: 'offline' } : first;
+}
+
+async function callLockerOnce<T>(body: Record<string, unknown>): Promise<LockerReply<T>> {
   try {
     const { data, error } = await supabase.functions.invoke<T>(FUNCTION, { body });
     if (!error) return { ok: true, data: data as T };
@@ -135,7 +147,7 @@ function refusalOf(reply: { status: number; error: string; max?: number }, mime:
   if (reply.error === 'unsupported_format') return new UploadError(unsendableReason(mime) ?? t('Este formato não pode ser enviado pelo teclado (não dá para colar na conversa). Use foto (JPG, PNG), vídeo (MP4, MOV), áudio (M4A, MP3) ou PDF.'));
   // Plano grátis: até 3 arquivos (supabase/plans.sql)
   if (reply.error === 'plan_limit') return new UploadError(limitMessage('files', reply.max ?? 3));
-  if (reply.status === 401) return new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+  if (reply.status === 401) return sessionLostError();
   return new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
 }
 

@@ -83,6 +83,8 @@ export const EN: Record<string, string> = {
   "Sessão expirada. Entre novamente.": "Session expired. Please sign in again.",
   "Sessão expirada. Abra o app e faça login novamente.": "Session expired. Open the app and log in again.",
   "Sessão expirada. Entre na conta de novo para enviar arquivos.": "Session expired. Sign in again to send files.",
+  "Entre na conta de novo": "Sign in again",
+  "Seu login neste celular venceu. O que você já salvou continua aqui e volta a sincronizar assim que você entrar.": "Your login on this phone has expired. Everything you saved is still here and will sync again as soon as you sign in.",
   "Entre no app para usar o teclado": "Open the app to use the keyboard",
   "Seus produtos e atalhos aparecem aqui depois do login no app KEYCON. Enquanto isso, o botão ABC continua disponível para digitar.": "Your products and shortcuts will appear here after signing in to KEYCON. In the meantime, the ABC button is available for typing.",
   "Abrir o app e entrar": "Open app and sign in",

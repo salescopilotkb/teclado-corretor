@@ -856,7 +856,7 @@ export function Drive({
                 <div className="account-lang">
                   <LanguagePicker compact />
                 </div>
-                <button role="menuitem" className="menu-item" onClick={() => (onSignOut ? onSignOut() : DEMO ? leaveDemo() : clearOffline(userId).finally(() => supabase.auth.signOut()))}>
+                <button role="menuitem" className="menu-item" onClick={() => (onSignOut ? onSignOut() : DEMO ? leaveDemo() : clearOffline(userId).finally(() => supabase.auth.signOut({ scope: 'local' })))}>
                   <Icon name="logout" size={18} />
                   {t('Sair')}
                 </button>

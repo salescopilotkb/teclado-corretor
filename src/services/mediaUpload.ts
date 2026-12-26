@@ -11,6 +11,7 @@ import { t } from '../i18n';
  */
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config/supabase';
 import { supabase } from './supabase';
+import { readSession, renewSession, reportSessionLost } from './session';
 import { DEMO_MODE } from '../config/demo';
 import { deleteDemoMedia, DEMO_MEDIA_PREFIX, saveDemoMedia } from './demoMedia';
 
@@ -52,6 +53,20 @@ export interface UploadedMedia {
 }
 
 export class UploadError extends Error {}
+
+/** Login recusado pelo servidor: avisa o app (que oferece entrar de novo) e devolve a mensagem. */
+export function sessionLostError(): UploadError {
+  reportSessionLost();
+  return new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+}
+
+/** Confere o login antes de enviar. Sem internet para renovar não é "sessão expirada". */
+async function requireSession() {
+  const current = await readSession();
+  if (current.state === 'ok') return current.session;
+  if (current.state === 'offline') throw new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
+  throw sessionLostError();
+}
 
 const EXTENSION_BY_TYPE: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -111,9 +126,7 @@ export async function uploadMedia(media: LocalMedia, onProgress?: (fraction: num
   if (!media.mimeType?.startsWith('image/') && media.size && media.size > MAX_UPLOAD_BYTES) {
     throw new UploadError(t('O arquivo passa de 50 MB. Escolha um menor ou mande o link.'));
   }
-  const { data } = await supabase.auth.getSession();
-  const session = data.session;
-  if (!session) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+  const session = await requireSession();
 
   const storagePath = `${session.user.id}/${randomName()}.${extensionFor(media)}`;
   const body = new FormData();
@@ -197,16 +210,25 @@ const R2_MEDIA_PREFIX = 'r2m:';
  * vai para o Storage do Supabase, como antes). Erros chegam como UploadError.
  */
 async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number) => void): Promise<UploadedMedia | null> {
-  const { data: auth } = await supabase.auth.getSession();
-  if (!auth.session) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+  await requireSession();
   const blob = media.file ?? (await (await fetch(media.uri)).blob());
   const size = media.size || blob.size;
   const mime = media.mimeType || blob.type || 'application/octet-stream';
-  const { data, error } = await supabase.functions.invoke<{ key: string; uploadUrl: string; url: string }>('media', {
-    body: { action: 'upload', name: media.name, mime, size },
-  });
+  const askUpload = () =>
+    supabase.functions.invoke<{ key: string; uploadUrl: string; url: string }>('media', {
+      body: { action: 'upload', name: media.name, mime, size },
+    });
+  const statusOf = (e: unknown) => (e as { context?: { status?: number } } | null)?.context?.status;
+  let { data, error } = await askUpload();
+  // Login recusado: renova e tenta mais uma vez, sem a pessoa perceber
+  if (statusOf(error) === 401) {
+    const renewed = await renewSession();
+    if (renewed === 'offline') throw new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
+    if (renewed === 'lost') throw sessionLostError();
+    ({ data, error } = await askUpload());
+  }
   if (error || !data?.uploadUrl) {
-    const status = (error as { context?: { status?: number } } | null)?.context?.status;
+    const status = statusOf(error);
     // Função ainda não publicada ou R2 sem as chaves: segue pelo Supabase
     if (status === 404 || status === 503) return null;
     if (status === 413) {
@@ -216,12 +238,13 @@ async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number
       }
       throw new UploadError(t('O arquivo passa de 5 GB.'));
     }
-    if (status === 401) throw new UploadError(t('Sessão expirada. Entre na conta de novo para enviar arquivos.'));
+    if (status === 401) throw sessionLostError();
     throw new UploadError(t('Sem conexão com a internet. Verifique e tente de novo.'));
   }
+  const { key, uploadUrl, url } = data;
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', data.uploadUrl);
+    xhr.open('PUT', uploadUrl);
     xhr.setRequestHeader('Content-Type', mime);
     xhr.upload.onprogress = e => {
       if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
@@ -238,8 +261,8 @@ async function uploadImageToR2(media: LocalMedia, onProgress?: (fraction: number
     xhr.send(blob);
   });
   // Grava o tamanho real (conta no espaço do plano). Sem internet agora: a foto vale igual
-  await supabase.functions.invoke('media', { body: { action: 'confirm', key: data.key } }).catch(() => {});
-  return { url: data.url, storagePath: R2_MEDIA_PREFIX + data.key, mime, size };
+  await supabase.functions.invoke('media', { body: { action: 'confirm', key } }).catch(() => {});
+  return { url, storagePath: R2_MEDIA_PREFIX + key, mime, size };
 }
 
 /** "1:05" a partir de milissegundos. */

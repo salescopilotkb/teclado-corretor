@@ -22,6 +22,7 @@
 import { AppState } from 'react-native';
 import { DEMO_MODE } from '../config/demo';
 import { supabase } from '../services/supabase';
+import { renewSession } from '../services/session';
 import { BACKED_UP_KEYS, Repo, storage } from '../storage/storage';
 import type { Lang } from '../i18n';
 import { exportLearned, importLearned } from '../keyboard/typing/userWords';
@@ -306,7 +307,17 @@ const emptyCollection = (c: CloudCollection) => c.items.length === 0 && Object.k
 
 type Reply<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
 
+/**
+ * Login recusado (401): renova e tenta mais uma vez. Se o servidor não aceita mais o login,
+ * o app avisa já ao abrir (services/session.ts), em vez de parar de sincronizar calado.
+ */
 async function callBackup<T>(body: Record<string, unknown>): Promise<Reply<T>> {
+  const first = await callBackupOnce<T>(body);
+  if (first.ok || first.status !== 401) return first;
+  return (await renewSession().catch(() => 'offline')) === 'ok' ? callBackupOnce<T>(body) : first;
+}
+
+async function callBackupOnce<T>(body: Record<string, unknown>): Promise<Reply<T>> {
   try {
     const { data, error } = await supabase.functions.invoke<T>(FUNCTION, { body });
     if (!error) return { ok: true, data: data as T };

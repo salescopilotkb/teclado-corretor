@@ -14,6 +14,7 @@ import { isMarketId } from '../i18n/markets';
 import { Repo } from '../storage/storage';
 import type { SellerProfile, ThemePreference } from '../types';
 import { supabase } from './supabase';
+import { readSession, reportSessionLost } from './session';
 import { DEMO_MODE } from '../config/demo';
 import { LOCKER_WEB_URL } from '../files/files';
 import { clearVideoCache } from '../native/SmartVideo';
@@ -122,7 +123,11 @@ export function handleAuthUrl(url: string): void {
 /** Mantém o marcador de login (lido pelo teclado) igual à sessão do Supabase. */
 export function startAuthSync(): () => void {
   if (DEMO_MODE) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => applySession(session));
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    applySession(session);
+    // Caiu sem a pessoa pedir: o app avisa na hora, em vez de só falhar no próximo envio
+    if (event === 'SIGNED_OUT' && !leaving) reportSessionLost();
+  });
   const sub = Linking.addEventListener('url', ({ url }) => handleAuthUrl(url));
   getLaunchUrl().then(url => {
     if (url) handleAuthUrl(url);
@@ -145,6 +150,12 @@ export async function restoreSession(): Promise<boolean> {
   if (error) return Repo.isLoggedIn();
   applySession(data.session);
   return !!data.session;
+}
+
+/** Voltou para o app: se o servidor já não aceita o login, avisa (sem internet, não mexe). */
+export async function checkSession(): Promise<void> {
+  if (DEMO_MODE) return;
+  if ((await readSession()).state === 'lost') reportSessionLost();
 }
 
 /**
@@ -197,6 +208,8 @@ export async function signUp(input: SignUpInput): Promise<'signed_in' | 'confirm
   return 'signed_in';
 }
 
+let leaving = false;
+
 export async function signOut(): Promise<void> {
   // Demonstração: sair recomeça a página com o usuário de exemplo
   if (DEMO_MODE) {
@@ -205,9 +218,11 @@ export async function signOut(): Promise<void> {
   }
   // Só este aparelho: o padrão do Supabase encerra a conta em todos, e o outro celular segue
   // parecendo logado, mas a nuvem recusa o que ele manda. Mesmo sem internet o login local é desfeito
+  leaving = true;
   try {
     await supabase.auth.signOut({ scope: 'local' });
   } finally {
+    leaving = false;
     Repo.clearAuth();
   }
 }

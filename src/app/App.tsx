@@ -21,13 +21,14 @@ import {
   View,
   Linking,
 } from 'react-native';
-import { pullProfile, pullTheme, pushTheme, restoreSession, signOut, startAuthSync } from '../services/auth';
+import { checkSession, pullProfile, pullTheme, pushTheme, restoreSession, signOut, startAuthSync } from '../services/auth';
 import { startLockerSync } from '../files/locker';
 import { onCompanyProductsChange, startCompanySync } from '../company/companySync';
 import { startAudioFiles } from '../native/AudioFiles';
 import { startVideoWarmup } from '../native/videoWarmup';
 import { onCloudBackupChange, startCloudBackup } from '../sync/cloudBackup';
 import { supabase } from '../services/supabase';
+import { onSessionLost } from '../services/session';
 import { getSegment } from '../segments/segments';
 import { Repo } from '../storage/storage';
 import type { SellerProfile, ThemePreference } from '../types';
@@ -190,6 +191,21 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
       .catch(() => {});
   }, [isAuthenticated]);
 
+  // O servidor não aceita mais o login: avisa e oferece entrar de novo. Quem está no meio de
+  // um cadastro pode escolher "Agora não" e terminar; o que já foi salvo fica no aparelho
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let open = false;
+    return onSessionLost(() => {
+      if (open) return;
+      open = true;
+      Alert.alert(t('Entre na conta de novo'), t('Seu login neste celular venceu. O que você já salvou continua aqui e volta a sincronizar assim que você entrar.'), [
+        { text: t('Agora não'), style: 'cancel', onPress: () => (open = false) },
+        { text: t('Entrar'), onPress: () => setIsAuthenticated(false) },
+      ], { onDismiss: () => (open = false) });
+    });
+  }, [isAuthenticated]);
+
   // Links keycon://locker (o botão da nuvem no teclado): o app abre direto na aba Locker
   useEffect(() => startAppLinks(), []);
   // Avisos da agenda: refeitos ao abrir, ao voltar para o app e quando a agenda muda
@@ -337,8 +353,10 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
     // Renova o token só com o app em primeiro plano (recomendação do Supabase p/ RN)
     supabase.auth.startAutoRefresh();
     const appState = AppState.addEventListener('change', state => {
-      if (state === 'active') supabase.auth.startAutoRefresh();
-      else supabase.auth.stopAutoRefresh();
+      if (state === 'active') {
+        supabase.auth.startAutoRefresh();
+        if (Repo.getUserId()) checkSession().catch(() => {});
+      } else supabase.auth.stopAutoRefresh();
     });
     return () => {
       stopSync();
