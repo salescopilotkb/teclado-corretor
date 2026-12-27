@@ -2029,7 +2029,7 @@ export const EN: Record<string, string> = {
   "Conectar com o Muse": "Connect to Muse",
   "No Muse, é só colar, enviar e tocar no botão que ele mostrar. A frase já vai copiada.": "In Muse, just paste, send and tap the button it shows. The message is already copied.",
   "Permitir e abrir o Muse": "Allow and open Muse",
-  "Só vê os nomes do que você tem, para achar o certo": "It only sees the names of what you have, to find the right one",
+  "Só olha o que você tem para achar e responder": "It only looks at what you have to find things and answer you",
   "Crie um conector novo chamado KEYCON com este endereço: {address} . É um servidor MCP com login (OAuth) e não usa chave. Leia o endereço e me mostre o botão Conectar.": "Create a new connector named KEYCON with this address: {address} . It is an MCP server with sign-in (OAuth) and does not use a key. Read the address and show me the Connect button.",
   "Desconectar o Muse?": "Disconnect Muse?",
   "Ele para de ver e salvar no seu KEYCON agora. O que ele já salvou continua aqui.": "It stops seeing and saving to your KEYCON right away. What it already saved stays here.",

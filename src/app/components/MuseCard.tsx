@@ -111,7 +111,7 @@ function Connect({ onClose }: { onClose: () => void }) {
       text: clients ? t('Nome, telefone, etapa e observações') : create ? t('Só cadastra os novos que você pedir') : t('O seu CRM fica fechado para ele'),
       choice: { testID: 'muse-clients', label: t('Ver e atualizar os meus clientes'), value: clients, onChange: setClients },
     },
-    { title: t('Ele não apaga nada'), text: t('Só vê os nomes do que você tem, para achar o certo') },
+    { title: t('Ele não apaga nada'), text: t('Só olha o que você tem para achar e responder') },
   ];
   return (
     <>
