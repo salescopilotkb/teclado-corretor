@@ -125,14 +125,28 @@ export async function allowAndOpenMuse(create: boolean, clients: boolean): Promi
 export const openMuse = () => Linking.openURL(MUSE_CONNECT_LINK ?? MUSE_CHAT);
 
 /**
- * Abre o WhatsApp da pessoa. Não existe link público para a conversa com o Muse: ela toca nele
- * na lista. Nunca usar wa.me/muse (é de outra empresa) nem pedir o link pessoal do Muse (dá
- * controle total dele).
+ * A conversa com o Muse no WhatsApp: ele é o mesmo contato (sem telefone) para todo mundo, e este
+ * é o link que o próprio WhatsApp usa para abrir a conversa de um robô da Meta. Nunca usar
+ * wa.me/muse (é de outra empresa) nem pedir o link pessoal do Muse (dá controle total dele).
  */
-export function openWhatsApp(): Promise<unknown> {
-  // Android: com os dois WhatsApps no celular, abre o normal (o Business não tem o Muse)
-  const native = NativeModules.KeyboardBridge as { openWhatsApp?: () => Promise<unknown> } | undefined;
-  return native?.openWhatsApp ? native.openWhatsApp() : Linking.openURL('whatsapp://');
+const MUSE_CHAT_PATH = 'send/?fbid=1807055946647697';
+export type WhatsApp = 'normal' | 'business';
+/** iPhone: whatsapp:// abre qualquer um dos dois; estes endereços abrem um deles de propósito. */
+const IOS_SCHEME: Record<WhatsApp, string> = { normal: 'whatsapp-consumer', business: 'whatsapp-smb' };
+const bridge = NativeModules.KeyboardBridge as { whatsApps?: () => Promise<WhatsApp[]>; openWhatsApp?: (which: WhatsApp, url: string) => Promise<unknown> } | undefined;
+
+/** Os WhatsApps que a pessoa tem neste celular. */
+export async function installedWhatsApps(): Promise<WhatsApp[]> {
+  if (bridge?.whatsApps) return bridge.whatsApps();
+  const all: WhatsApp[] = ['normal', 'business'];
+  const has = await Promise.all(all.map(which => Linking.canOpenURL(`${IOS_SCHEME[which]}://`).catch(() => false)));
+  return all.filter((_, i) => has[i]);
+}
+
+/** Abre a conversa com o Muse no WhatsApp escolhido. */
+export function openMuseChat(which: WhatsApp): Promise<unknown> {
+  if (bridge?.openWhatsApp) return bridge.openWhatsApp(which, `whatsapp://${MUSE_CHAT_PATH}`);
+  return Linking.openURL(`${IOS_SCHEME[which]}://${MUSE_CHAT_PATH}`);
 }
 
 /** Uma ação com "ocupado", para os botões. */

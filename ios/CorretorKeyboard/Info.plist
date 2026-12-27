@@ -49,6 +49,8 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>whatsapp</string>
+		<string>whatsapp-consumer</string>
+		<string>whatsapp-smb</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>

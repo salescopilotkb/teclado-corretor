@@ -3,18 +3,28 @@
  * Muse com a frase copiada). Com ligação: o mesmo cartão leva à conversa no WhatsApp; tocar no cartão mostra o que o
  * Muse pode fazer e o Desconectar. Sem o servidor do Muse, ou na conta de quem é da equipe, some.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { t } from '../../i18n';
 import { brand, makeStyles, onCoralText, spacing, useColors } from '../../keyboard/theme';
-import { allowAndOpenMuse, disconnectMuse, MUSE_CONNECT_LINK, MuseError, openMuse, openWhatsApp, useBusy, useMuse } from '../../muse/muse';
+import { allowAndOpenMuse, disconnectMuse, installedWhatsApps, MUSE_CONNECT_LINK, MuseError, openMuse, openMuseChat, useBusy, useMuse } from '../../muse/muse';
+import type { WhatsApp } from '../../muse/muse';
 import { usePlan } from '../../plans/usePlan';
 import { GlowCard } from './GlowCard';
 import { MuseBuddy } from './MuseBuddy';
 import { Button } from './ui';
 
-const toWhatsApp = () => {
-  openWhatsApp().catch(() => Alert.alert(t('Atenção'), t('Não foi possível abrir o WhatsApp neste celular.')));
+/** Abre a conversa com o Muse. Quem tem os dois WhatsApps escolhe em qual. */
+const toWhatsApp = async () => {
+  const failed = () => Alert.alert(t('Atenção'), t('Não foi possível abrir o WhatsApp neste celular.'));
+  const go = (which: WhatsApp) => openMuseChat(which).catch(failed);
+  const installed = await installedWhatsApps().catch(() => []);
+  if (installed.length < 2) return installed[0] ? go(installed[0]) : failed();
+  Alert.alert(t('Em qual WhatsApp?'), t('Escolha aquele em que você usa o Muse.'), [
+    { text: 'WhatsApp', onPress: () => go('normal') },
+    { text: 'WhatsApp Business', onPress: () => go('business') },
+    { text: t('Cancelar'), style: 'cancel' },
+  ]);
 };
 const toMuse = () => {
   openMuse().catch(() => Alert.alert(t('Atenção'), t('Não foi possível abrir o Muse neste celular.')));
@@ -27,9 +37,17 @@ export function MuseCard() {
   const plan = usePlan();
   const narrow = useWindowDimensions().width < 380;
   const [open, setOpen] = useState(false);
+  // Foi ao Muse conectar e voltou conectado: a folha abre sozinha, com o botão da conversa
+  const connecting = useRef(false);
+  const connected = !!status?.conectado;
+  useEffect(() => {
+    if (!connected || !connecting.current) return;
+    connecting.current = false;
+    setOpen(true);
+  }, [connected]);
   if (!status || plan.role === 'dependent') return null;
 
-  const on = status.conectado;
+  const on = connected;
   const title = on ? t('Muse conectado') : t('Fale e o KEYCON salva');
   const text = t('Por áudio, texto ou foto');
   // Aprovado pela Meta: o botão vai direto ao Muse, sem a folha da frase
@@ -72,7 +90,16 @@ export function MuseCard() {
           <View style={[styles.sheet, { backgroundColor: colors.canvas }]}>
             <ScrollView contentContainerStyle={styles.sheetContent} bounces={false}>
               <MuseBuddy size={72} />
-              {on ? <Connected status={status.conexoes} onClose={() => setOpen(false)} /> : <Connect onClose={() => setOpen(false)} />}
+              {on ? (
+                <Connected status={status.conexoes} onClose={() => setOpen(false)} />
+              ) : (
+                <Connect
+                  onClose={() => {
+                    connecting.current = true;
+                    setOpen(false);
+                  }}
+                />
+              )}
             </ScrollView>
           </View>
         </View>
@@ -170,7 +197,7 @@ function Connected({ status, onClose }: { status: Array<{ cria_itens: boolean; v
         {creates ? t('Ele salva no KEYCON o que você pedir e responde sobre o que já está lá.') : t('Ele responde sobre o que está no KEYCON, mas não salva nada.')}{' '}
         {clients ? t('Ele vê os seus clientes.') : t('Ele não vê os seus clientes.')}
       </Text>
-      <Text style={styles.sheetText}>{t('No WhatsApp, toque na conversa do Muse. Se ela não aparecer, ligue o WhatsApp dentro do app do Muse, uma vez só.')}</Text>
+      <Text style={styles.sheetText}>{t('Se a conversa com o Muse não abrir, ligue o WhatsApp dentro do app do Muse, uma vez só.')}</Text>
       <View style={styles.wide}>
         <Button testID="muse-whatsapp" label={t('Conversar no WhatsApp')} onPress={toWhatsApp} />
         <Button testID="muse-disconnect" label={t('Desconectar')} variant="danger" loading={busy} onPress={confirm} />

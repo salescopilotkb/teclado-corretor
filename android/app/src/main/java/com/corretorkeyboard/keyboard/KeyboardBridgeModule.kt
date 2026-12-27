@@ -316,18 +316,31 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
         }
     }
 
-    /** Abre o WhatsApp na lista de conversas (cartão do Muse). Com os dois instalados, o normal. */
+    /** Quais WhatsApps estão neste celular (cartão do Muse): "normal" e "business". */
     @ReactMethod
-    fun openWhatsApp(promise: Promise) {
+    fun whatsApps(promise: Promise) {
+        val pm = reactApplicationContext.packageManager
+        promise.resolve(Arguments.createArray().apply {
+            if (pm.getLaunchIntentForPackage(WHATSAPP) != null) pushString("normal")
+            if (pm.getLaunchIntentForPackage(WHATSAPP_BUSINESS) != null) pushString("business")
+        })
+    }
+
+    /** Abre a conversa do link no WhatsApp escolhido; se ele não aceitar o link, só abre o WhatsApp. */
+    @ReactMethod
+    fun openWhatsApp(which: String, url: String, promise: Promise) {
         val ctx = reactApplicationContext
-        val intent = listOf(WHATSAPP, WHATSAPP_BUSINESS).firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
-            ?: return promise.reject("E_NO_WHATSAPP", "WhatsApp não encontrado.")
-        try {
-            ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            promise.resolve(true)
-        } catch (t: Throwable) {
-            promise.reject("E_NO_WHATSAPP", t.message, t)
+        val pkg = if (which == "business") WHATSAPP_BUSINESS else WHATSAPP
+        val chat = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg)
+        for (intent in listOfNotNull(chat, ctx.packageManager.getLaunchIntentForPackage(pkg))) {
+            try {
+                ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return promise.resolve(true)
+            } catch (_: Throwable) {
+                // tenta o próximo
+            }
         }
+        promise.reject("E_NO_WHATSAPP", "WhatsApp não encontrado.")
     }
 
     /** Abre o app KEYCON (usado pelo teclado quando não há login). */
