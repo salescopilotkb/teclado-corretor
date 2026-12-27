@@ -1,13 +1,14 @@
 /**
  * O cartão do Muse no Início. Sem ligação: "Conectar" (a folha onde a pessoa permite e vai ao
  * Muse com a frase copiada). Com ligação: o mesmo cartão leva à conversa no WhatsApp; tocar no cartão mostra o que o
- * Muse pode fazer e o Desconectar. Sem o servidor do Muse, ou na conta de quem é da equipe, some.
+ * Muse pode fazer e o Desconectar. É de toda conta (principal, afiliado e grátis): o que o plano não tem, o
+ * servidor recusa e o Muse explica. Sem o servidor do Muse, some.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { t } from '../../i18n';
 import { brand, makeStyles, onCoralText, spacing, useColors } from '../../keyboard/theme';
-import { allowAndOpenMuse, disconnectMuse, installedWhatsApps, MUSE_CONNECT_LINK, MuseError, openMuse, openMuseChat, useBusy, useMuse } from '../../muse/muse';
+import { allowAndOpenMuse, disconnectMuse, installedWhatsApps, MUSE_CONNECT_LINK, openMuse, openMuseChat, useBusy, useMuse } from '../../muse/muse';
 import type { WhatsApp } from '../../muse/muse';
 import { usePlan } from '../../plans/usePlan';
 import { GlowCard } from './GlowCard';
@@ -34,7 +35,6 @@ export function MuseCard() {
   const colors = useColors();
   const styles = useStyles();
   const status = useMuse();
-  const plan = usePlan();
   const narrow = useWindowDimensions().width < 380;
   const [open, setOpen] = useState(false);
   // Foi ao Muse conectar e voltou conectado: a folha abre sozinha, com o botão da conversa
@@ -45,7 +45,7 @@ export function MuseCard() {
     connecting.current = false;
     setOpen(true);
   }, [connected]);
-  if (!status || plan.role === 'dependent') return null;
+  if (!status) return null;
 
   const on = connected;
   const title = on ? t('Muse conectado') : t('Fale e o KEYCON salva');
@@ -116,28 +116,27 @@ function Connect({ onClose }: { onClose: () => void }) {
   const [create, setCreate] = useState(true);
   const [clients, setClients] = useState(false);
   const [busy, run] = useBusy();
+  const { agenda, crm } = usePlan().limits;
   const allow = () =>
     run(() =>
-      allowAndOpenMuse(create, clients)
+      allowAndOpenMuse(create, crm && clients)
         .then(onClose)
-        .catch(e =>
-          e instanceof MuseError && e.code === 'dependent'
-            ? Alert.alert(t('Use a conta principal'), t('Por enquanto, o Muse funciona só com a conta principal da empresa, não com a de funcionário.'))
-            : Alert.alert(t('Não funcionou agora'), t('Verifique a internet e tente de novo.')),
-        ),
+        .catch(() => Alert.alert(t('Não funcionou agora'), t('Verifique a internet e tente de novo.'))),
     );
   // Cada linha diz sempre o que está marcado; as duas que a pessoa escolhe têm a chave ao lado
   const items: Item[] = [
     {
       title: create ? t('Ele cria itens novos') : t('Ele só consulta'),
-      text: create ? t('Locker, produtos, atalhos, agenda e CRM') : t('Não cria nem muda nada'),
+      text: create ? (agenda && crm ? t('Locker, produtos, atalhos, agenda e CRM') : t('Locker, produtos e atalhos, até o limite do seu plano')) : t('Não cria nem muda nada'),
       choice: { testID: 'muse-create', label: t('Criar itens novos'), value: create, onChange: setCreate },
     },
-    {
-      title: clients ? t('Ele vê e atualiza seus clientes') : t('Ele não vê seus clientes'),
-      text: clients ? t('Nome, telefone, etapa e observações') : create ? t('Só cadastra os novos que você pedir') : t('O seu CRM fica fechado para ele'),
-      choice: { testID: 'muse-clients', label: t('Ver e atualizar os meus clientes'), value: clients, onChange: setClients },
-    },
+    crm
+      ? {
+          title: clients ? t('Ele vê e atualiza seus clientes') : t('Ele não vê seus clientes'),
+          text: clients ? t('Nome, telefone, etapa e observações') : create ? t('Só cadastra os novos que você pedir') : t('O seu CRM fica fechado para ele'),
+          choice: { testID: 'muse-clients', label: t('Ver e atualizar os meus clientes'), value: clients, onChange: setClients },
+        }
+      : { title: t('Agenda e CRM são dos planos pagos'), text: t('Assinou um plano, o Muse já passa a usar') },
     { title: t('Ele não apaga nada'), text: t('Só olha o que você tem para achar e responder') },
   ];
   return (
