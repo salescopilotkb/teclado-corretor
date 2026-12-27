@@ -24,7 +24,7 @@ import { canRecord, cancelRecording, RecorderError, startRecording, stopRecordin
 import { pickAudioFile } from '../../native/MediaPicker';
 import { AudioPlayButton } from '../../keyboard/components/AudioPlayButton';
 import { AudioTimeline } from '../../keyboard/components/AudioTimeline';
-import { deleteUploadedMedia, formatDuration } from '../../services/mediaUpload';
+import { deleteUploadedMedia, formatDuration, isCloudUrl } from '../../services/mediaUpload';
 import type { LocalMedia } from '../../services/mediaUpload';
 import { t } from '../../i18n';
 import { CompanyBadge, TeamChip, TeamSectionCard, TeamSwitch } from '../components/TeamShare';
@@ -709,7 +709,8 @@ export function ShortcutsManagerScreen({ initialTab = 'text', toRecord = false, 
               <AudioTimeline uri={item.audioUrl} duration={item.duration} testID={`audio-timeline-${item.id}`} />
               {item.transcript ? <Text style={styles.transcriptText}>"{item.transcript}"</Text> : null}
               <Text style={styles.urlText} numberOfLines={1}>
-                {item.storagePath ? t('Áudio salvo na nuvem') : item.audioUrl}
+                {/* O áudio da empresa vem sem o caminho do arquivo: vale o endereço */}
+                {item.storagePath || isCloudUrl(item.audioUrl) ? t('Áudio salvo na nuvem') : item.audioUrl}
               </Text>
               {renderItemActions(
                 item,

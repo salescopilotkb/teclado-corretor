@@ -41,6 +41,8 @@ interface Props {
   onOpenApp: (id: HomeAppId) => void;
   /** Abre direto num submenu (ex.: "Atalhos" tocado na barra). "keyboard" = instalar ou testar. */
   initialSection?: HomeSection;
+  /** Entrou num submenu ou voltou: a barra de baixo acompanha. */
+  onSection?: (section: HomeSection) => void;
   /** Apps que não valem para esta conta (ex.: Planos para quem usa a conta da empresa). */
   hidden: HomeAppId[];
   /** O Início está à vista (sem os planos por cima)? Escondido, as peças param. */
@@ -53,13 +55,17 @@ export function usePendingSteps(segmentId: string | undefined): number {
   return buildSteps(getSegment(segmentId ?? Repo.getSegment()), keyboard.enabled).filter(s => !s.done).length;
 }
 
-export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root', visible = true }: Props) {
+export function HomeScreen({ onNavigate, onOpenApp, initialSection = 'root', onSection, visible = true }: Props) {
   const styles = useStyles();
-  const [section, setSection] = useState<OpenSection>(() =>
+  const [section, showSection] = useState<OpenSection>(() =>
     initialSection === 'keyboard' ? (isKeyboardReadyNow() ? 'test' : 'install') : initialSection,
   );
   const keyboard = useKeyboardStatus();
   const segment = getSegment(Repo.getSegment());
+  const setSection = (next: OpenSection) => {
+    showSection(next);
+    onSection?.(next);
+  };
   const back = () => setSection('root');
 
   const go = (target: StepTarget) => {

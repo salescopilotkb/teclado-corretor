@@ -418,10 +418,12 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   /** Ícone da barra está aberto agora? */
   const isOpen = (id: HomeAppId | 'home') => {
     if (planScreen) return id === 'plans' && planScreen === 'plans';
-    if (id === 'home') return currentTab === 'home' && homeSection === 'root';
-    const tab = APP_TABS[id];
-    if (tab) return currentTab === tab;
-    return currentTab === 'home' && homeSection === HOME_SECTIONS[id];
+    // Os áudios (e gravar um) ficam dentro dos Atalhos; os outros submenus do Início não têm
+    // ícone na barra: o marcado é o próprio Início
+    const inShortcuts = currentTab === 'home' && (homeSection === 'shortcuts' || homeSection === 'audios' || homeSection === 'record');
+    if (id === 'home') return currentTab === 'home' && !inShortcuts;
+    if (id === 'shortcuts') return inShortcuts;
+    return APP_TABS[id] === currentTab;
   };
   // Quem usa a conta da empresa não vê os planos (a assinatura é da empresa)
   const hiddenApps: HomeAppId[] = plan.role === 'dependent' ? ['plans'] : [];
@@ -570,6 +572,7 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
           <HomeScreen
             key={tabVisit}
             initialSection={homeSection}
+            onSection={setHomeSection}
             onNavigate={navigateFromHome}
             onOpenApp={openApp}
             hidden={hiddenApps}

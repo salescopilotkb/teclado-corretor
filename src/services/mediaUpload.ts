@@ -103,6 +103,11 @@ function randomName(): string {
   return `${Date.now().toString(36)}-${rand}`;
 }
 
+/** O arquivo foi enviado pelo app (está na nossa nuvem), e não um link que a pessoa colou? */
+export function isCloudUrl(url: string): boolean {
+  return url.startsWith(`${SUPABASE_URL}/`);
+}
+
 export function publicUrl(storagePath: string): string {
   return `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${storagePath}`;
 }
