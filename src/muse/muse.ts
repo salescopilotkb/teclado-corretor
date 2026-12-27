@@ -109,7 +109,7 @@ export async function disconnectMuse(): Promise<void> {
 }
 
 /** A frase que a pessoa cola no Muse enquanto o KEYCON não está na lista dele. */
-export const museSentence = () => t('Conecte o meu KEYCON por este endereço: {address}', { address: MUSE_ADDRESS });
+export const museSentence = () => t('Crie um conector novo chamado KEYCON com este endereço: {address} . É um servidor MCP com login (OAuth) e não usa chave. Leia o endereço e me mostre o botão Conectar.', { address: MUSE_ADDRESS });
 
 /** Abre o Muse deste celular, já na tela de conectar ou com a frase copiada. */
 export async function openMuseToConnect(): Promise<void> {

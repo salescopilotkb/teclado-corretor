@@ -2027,7 +2027,7 @@ export const ES: Record<string, string> = {
   "Fale e o KEYCON salva": "Habla y KEYCON lo guarda",
   "Por áudio, texto ou foto": "Por audio, texto o foto",
   "Conectar com o Muse": "Conectar con Muse",
-  "Conecte o meu KEYCON por este endereço: {address}": "Conecta mi KEYCON con esta dirección: {address}",
+  "Crie um conector novo chamado KEYCON com este endereço: {address} . É um servidor MCP com login (OAuth) e não usa chave. Leia o endereço e me mostre o botão Conectar.": "Crea un conector nuevo llamado KEYCON con esta dirección: {address} . Es un servidor MCP con inicio de sesión (OAuth) y no usa clave. Lee la dirección y muéstrame el botón Conectar.",
   "Cole a frase no Muse e envie": "Pega la frase en Muse y envíala",
   "Ela já vai copiada. Depois toque em Conectar no Muse e em Permitir no KEYCON.": "Ya va copiada. Después toca Conectar en Muse y Permitir en KEYCON.",
   "Copiar e abrir o Muse": "Copiar y abrir Muse",
