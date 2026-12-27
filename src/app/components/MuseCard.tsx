@@ -164,6 +164,12 @@ function Connect({ onClose }: { onClose: () => void }) {
         ))}
       </View>
       <Text style={styles.sheetText}>{t('No Muse, é só colar, enviar e tocar no botão que ele mostrar. A frase já vai copiada.')}</Text>
+      {/* O app do Muse para Android não se cadastra sozinho: pergunta este ID, igual para todo mundo */}
+      {Platform.OS === 'android' && (
+        <Text style={styles.sheetText}>
+          {t('Se ele pedir o ID do cliente, digite:')} <Text style={styles.itemTitle}>keycon</Text>
+        </Text>
+      )}
       <View style={styles.wide}>
         <Button testID="muse-allow" label={t('Permitir e abrir o Muse')} loading={busy} onPress={allow} />
       </View>

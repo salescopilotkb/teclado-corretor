@@ -4,7 +4,7 @@
  * o estado da ligação e os botões. Cada pessoa liga o próprio Muse à própria conta.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, NativeModules } from 'react-native';
+import { AppState, Linking, NativeModules, Platform } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { SUPABASE_URL } from '../config/supabase';
 import { t } from '../i18n';
@@ -116,9 +116,9 @@ export async function allowAndOpenMuse(create: boolean, clients: boolean): Promi
     fuso: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   if (!INVITE_ADDRESS.test(endereco)) throw new MuseError('bad_address', 0);
-  Clipboard.setString(
-    t('Crie um conector novo chamado KEYCON com este endereço: {address} . É um servidor MCP com login (OAuth) e não usa chave. Leia o endereço e me mostre o botão Conectar.', { address: endereco }),
-  );
+  const phrase = t('Crie um conector novo chamado KEYCON com este endereço: {address} . É um servidor MCP com login (OAuth) e não usa chave. Leia o endereço e me mostre o botão Conectar.', { address: endereco });
+  // No Android a tela do Muse pergunta o ID: ele fica à vista na conversa
+  Clipboard.setString(Platform.OS === 'android' ? `${phrase} ${t('Se a tela pedir o ID do cliente, é keycon.')}` : phrase);
   await openMuse();
 }
 

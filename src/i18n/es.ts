@@ -2027,6 +2027,8 @@ export const ES: Record<string, string> = {
   "Fale e o KEYCON salva": "Habla y KEYCON lo guarda",
   "Por áudio, texto ou foto": "Por audio, texto o foto",
   "Conectar com o Muse": "Conectar con Muse",
+  "Se ele pedir o ID do cliente, digite:": "Si pide el ID de cliente, escribe:",
+  "Se a tela pedir o ID do cliente, é keycon.": "Si la pantalla pide el ID de cliente, es keycon.",
   "No Muse, é só colar, enviar e tocar no botão que ele mostrar. A frase já vai copiada.": "En Muse, solo pega, envía y toca el botón que aparezca. La frase ya va copiada.",
   "Permitir e abrir o Muse": "Permitir y abrir Muse",
   "Só olha o que você tem para achar e responder": "Solo mira lo que tienes para encontrarlo y responderte",
