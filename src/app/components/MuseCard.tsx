@@ -1,13 +1,13 @@
 /**
- * O cartão do Muse no Início. Sem ligação: "Conectar" (abre a folha com a frase e leva ao app do
- * Muse). Com ligação: o mesmo cartão leva à conversa no WhatsApp; tocar no cartão mostra o que o
+ * O cartão do Muse no Início. Sem ligação: "Conectar" (a folha onde a pessoa permite e vai ao
+ * Muse com a frase copiada). Com ligação: o mesmo cartão leva à conversa no WhatsApp; tocar no cartão mostra o que o
  * Muse pode fazer e o Desconectar. Sem o servidor do Muse, ou na conta de quem é da equipe, some.
  */
 import React, { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { t } from '../../i18n';
-import { brand, makeStyles, onCoralText, radius, spacing, useColors } from '../../keyboard/theme';
-import { disconnectMuse, MUSE_CONNECT_LINK, museSentence, openMuseToConnect, openWhatsApp, useBusy, useMuse } from '../../muse/muse';
+import { brand, makeStyles, onCoralText, spacing, useColors } from '../../keyboard/theme';
+import { allowAndOpenMuse, disconnectMuse, MUSE_CONNECT_LINK, MuseError, openMuse, openWhatsApp, useBusy, useMuse } from '../../muse/muse';
 import { usePlan } from '../../plans/usePlan';
 import { GlowCard } from './GlowCard';
 import { MuseBuddy } from './MuseBuddy';
@@ -17,7 +17,7 @@ const toWhatsApp = () => {
   openWhatsApp().catch(() => Alert.alert(t('Atenção'), t('Não foi possível abrir o WhatsApp neste celular.')));
 };
 const toMuse = () => {
-  openMuseToConnect().catch(() => Alert.alert(t('Atenção'), t('Não foi possível abrir o Muse neste celular.')));
+  openMuse().catch(() => Alert.alert(t('Atenção'), t('Não foi possível abrir o Muse neste celular.')));
 };
 
 export function MuseCard() {
@@ -72,7 +72,7 @@ export function MuseCard() {
           <View style={[styles.sheet, { backgroundColor: colors.canvas }]}>
             <ScrollView contentContainerStyle={styles.sheetContent} bounces={false}>
               <MuseBuddy size={72} />
-              {on ? <Connected status={status.conexoes} onClose={() => setOpen(false)} /> : <Connect />}
+              {on ? <Connected status={status.conexoes} onClose={() => setOpen(false)} /> : <Connect onClose={() => setOpen(false)} />}
             </ScrollView>
           </View>
         </View>
@@ -81,16 +81,65 @@ export function MuseCard() {
   );
 }
 
-/** Enquanto o KEYCON não está na lista do Muse: a frase vai copiada, a pessoa cola e envia. */
-function Connect() {
+type Item = { title: string; text: string; choice?: { testID: string; label: string; value: boolean; onChange: (v: boolean) => void } };
+
+/** A pessoa escolhe o que o Muse pode fazer e, num toque só, permite e abre o Muse com a frase copiada. */
+function Connect({ onClose }: { onClose: () => void }) {
   const styles = useStyles();
+  const [create, setCreate] = useState(true);
+  const [clients, setClients] = useState(false);
+  const [busy, run] = useBusy();
+  const allow = () =>
+    run(() =>
+      allowAndOpenMuse(create, clients)
+        .then(onClose)
+        .catch(e =>
+          e instanceof MuseError && e.code === 'dependent'
+            ? Alert.alert(t('Use a conta principal'), t('Por enquanto, o Muse funciona só com a conta principal da empresa, não com a de funcionário.'))
+            : Alert.alert(t('Não funcionou agora'), t('Verifique a internet e tente de novo.')),
+        ),
+    );
+  // Cada linha diz sempre o que está marcado; as duas que a pessoa escolhe têm a chave ao lado
+  const items: Item[] = [
+    {
+      title: create ? t('Ele cria itens novos') : t('Ele só consulta'),
+      text: create ? t('Locker, produtos, atalhos, agenda e CRM') : t('Não cria nem muda nada'),
+      choice: { testID: 'muse-create', label: t('Criar itens novos'), value: create, onChange: setCreate },
+    },
+    {
+      title: clients ? t('Ele vê e atualiza seus clientes') : t('Ele não vê seus clientes'),
+      text: clients ? t('Nome, telefone, etapa e observações') : create ? t('Só cadastra os novos que você pedir') : t('O seu CRM fica fechado para ele'),
+      choice: { testID: 'muse-clients', label: t('Ver e atualizar os meus clientes'), value: clients, onChange: setClients },
+    },
+    { title: t('Ele não apaga nada'), text: t('Só vê os nomes do que você tem, para achar o certo') },
+  ];
   return (
     <>
-      <Text style={styles.sheetTitle}>{t('Cole a frase no Muse e envie')}</Text>
-      <Text style={styles.sheetText}>{t('Ela já vai copiada. Depois toque em Conectar no Muse e em Permitir no KEYCON.')}</Text>
-      <Text style={styles.sentence}>{museSentence()}</Text>
+      <Text style={styles.sheetTitle}>{t('Deixar o Muse salvar no seu KEYCON?')}</Text>
+      <View style={styles.items}>
+        {items.map(({ title, text, choice }, i) => (
+          <View key={i} style={[styles.item, i > 0 && styles.line]}>
+            <View style={styles.itemBody}>
+              <Text style={styles.itemTitle}>{title}</Text>
+              <Text style={styles.itemText}>{text}</Text>
+            </View>
+            {choice && (
+              <Switch
+                testID={choice.testID}
+                accessibilityLabel={choice.label}
+                value={choice.value}
+                onValueChange={choice.onChange}
+                style={styles.choice}
+                trackColor={{ true: brand.coral, false: '#6B6F78' }}
+                thumbColor="#FFFFFF"
+              />
+            )}
+          </View>
+        ))}
+      </View>
+      <Text style={styles.sheetText}>{t('No Muse, é só colar, enviar e tocar no botão que ele mostrar. A frase já vai copiada.')}</Text>
       <View style={styles.wide}>
-        <Button testID="muse-open" label={t('Copiar e abrir o Muse')} onPress={toMuse} />
+        <Button testID="muse-allow" label={t('Permitir e abrir o Muse')} loading={busy} onPress={allow} />
       </View>
     </>
   );
@@ -160,6 +209,13 @@ const useStyles = makeStyles(colors => ({
   sheetContent: { alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: 40 },
   sheetTitle: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3, textAlign: 'center', color: colors.text },
   sheetText: { fontSize: 15, lineHeight: 21, textAlign: 'center', color: colors.textSecondary },
-  sentence: { width: '100%', padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.primary, fontSize: 14, lineHeight: 20, color: colors.text },
+  items: { width: '100%', gap: spacing.sm },
+  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 4 },
+  itemBody: { flex: 1, gap: 2 },
+  line: { borderTopWidth: 1, borderTopColor: colors.scheme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(36, 40, 51, 0.08)', paddingTop: 12 },
+  itemTitle: { fontSize: 15.5, lineHeight: 20, fontWeight: '600', color: colors.text },
+  itemText: { fontSize: 13.5, lineHeight: 18, color: colors.textSecondary },
+  // O iOS 26 desenha a chave mais larga do que o espaço que ela reserva
+  choice: { marginRight: Platform.OS === 'ios' ? 12 : 0 },
   wide: { width: '100%', gap: spacing.sm, marginTop: spacing.xs },
 }));

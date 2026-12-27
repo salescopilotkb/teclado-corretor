@@ -11,8 +11,8 @@ import { t } from '../i18n';
 import { supabase } from '../services/supabase';
 import { Repo, storage } from '../storage/storage';
 
-/** O endereço do KEYCON que o Muse usa. */
-export const MUSE_ADDRESS = `${SUPABASE_URL}/functions/v1/muse/mcp`;
+/** O endereço com convite que a pessoa cola no Muse: só aceita o do nosso servidor. */
+const INVITE_ADDRESS = new RegExp(`^${SUPABASE_URL.replace(/[.]/g, '\\.')}/functions/v1/muse/c/[\\w-]{22}/mcp$`);
 /**
  * Depois que a Meta aprovar o KEYCON: o link que abre o Muse já na tela Conectar
  * (https://muse.ai/connectors/connect/...). Enquanto null, a pessoa cola uma frase.
@@ -31,10 +31,7 @@ export interface MuseStatus {
   conectado: boolean;
   conexoes: MuseConnection[];
 }
-/** O pedido que o Muse abriu (keycon://muse?client_id=...), como veio no link. */
-export type MuseRequest = Record<string, string>;
 
-const REQUEST_FIELDS = ['client_id', 'redirect_uri', 'response_type', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'];
 const cacheKey = (userId: string) => `muse.status.${userId}`;
 
 export class MuseError extends Error {
@@ -108,14 +105,24 @@ export async function disconnectMuse(): Promise<void> {
   publish(userId, { conectado: false, conexoes: [] });
 }
 
-/** A frase que a pessoa cola no Muse enquanto o KEYCON não está na lista dele. */
-export const museSentence = () => t('Crie um conector novo chamado KEYCON com este endereço: {address} . É um servidor MCP com login (OAuth) e não usa chave. Leia o endereço e me mostre o botão Conectar.', { address: MUSE_ADDRESS });
-
-/** Abre o Muse deste celular, já na tela de conectar ou com a frase copiada. */
-export async function openMuseToConnect(): Promise<void> {
-  if (!MUSE_CONNECT_LINK) Clipboard.setString(museSentence());
-  await Linking.openURL(MUSE_CONNECT_LINK ?? MUSE_CHAT);
+/**
+ * A pessoa permitiu: pega o convite (15 minutos, uma conexão), copia a frase e abre o Muse. O
+ * Muse conecta sem voltar aqui: no iPhone, sair do login dele no meio perderia a conexão.
+ */
+export async function allowAndOpenMuse(create: boolean, clients: boolean): Promise<void> {
+  const { endereco } = await call<{ endereco: string }>('convidar', {
+    gravar: create,
+    clientes: clients,
+    fuso: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  if (!INVITE_ADDRESS.test(endereco)) throw new MuseError('bad_address', 0);
+  Clipboard.setString(
+    t('Crie um conector novo chamado KEYCON com este endereço: {address} . É um servidor MCP com login (OAuth) e não usa chave. Leia o endereço e me mostre o botão Conectar.', { address: endereco }),
+  );
+  await openMuse();
 }
+
+export const openMuse = () => Linking.openURL(MUSE_CONNECT_LINK ?? MUSE_CHAT);
 
 /**
  * Abre o WhatsApp da pessoa. Não existe link público para a conversa com o Muse: ela toca nele
@@ -127,31 +134,6 @@ export function openWhatsApp(): Promise<unknown> {
   const native = NativeModules.KeyboardBridge as { openWhatsApp?: () => Promise<unknown> } | undefined;
   return native?.openWhatsApp ? native.openWhatsApp() : Linking.openURL('whatsapp://');
 }
-
-// ── Tela Permitir (o Muse abriu keycon://muse?...) ──
-export function parseMuseLink(url: string | null): MuseRequest | null {
-  const query = url?.match(/^keycon:\/\/muse\/?\?([^#]+)/i)?.[1];
-  if (!query) return null;
-  const params = new URLSearchParams(query);
-  const request: MuseRequest = {};
-  for (const field of REQUEST_FIELDS) {
-    const value = params.get(field);
-    if (value !== null) request[field] = value;
-  }
-  return request.client_id ? request : null;
-}
-
-/** Para onde voltar: só o endereço do Muse, mesmo que a resposta venha errada. */
-const MUSE_RETURN = /^https:\/\/(agent\.meta\.ai|muse\.ai)\/api\/hatch\/oauth\/callback\?/;
-async function answer(action: 'permitir' | 'recusar', pedido: MuseRequest, extra: Record<string, unknown> = {}) {
-  const { volta } = await call<{ volta: string }>(action, { pedido, ...extra });
-  if (!MUSE_RETURN.test(volta)) throw new MuseError('bad_return', 0);
-  return volta;
-}
-export const checkRequest = (pedido: MuseRequest) => call('conferir', { pedido });
-export const allowMuse = (pedido: MuseRequest, gravar: boolean, clientes: boolean) =>
-  answer('permitir', pedido, { gravar, clientes, fuso: Intl.DateTimeFormat().resolvedOptions().timeZone });
-export const refuseMuse = (pedido: MuseRequest) => answer('recusar', pedido);
 
 /** Uma ação com "ocupado", para os botões. */
 export function useBusy(): [boolean, (run: () => Promise<unknown>) => Promise<void>] {

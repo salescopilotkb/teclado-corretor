@@ -75,8 +75,6 @@ import { startBilling, stopBilling } from '../plans/billing';
 import { usePlan } from '../plans/usePlan';
 import { TrialOffer } from './components/TrialOffer';
 import { NewPasswordScreen } from './screens/NewPasswordScreen';
-import { MuseAllowScreen } from './screens/MuseAllowScreen';
-import type { MuseRequest } from '../muse/muse';
 import { onAppLink, requestAppTab, startAppLinks } from '../navigation/appLink';
 import { startReminderSync } from '../agenda/reminders';
 import { onReminderTap } from '../native/Reminders';
@@ -214,14 +212,11 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
   // (nuvem, teclado, sair da conta). Tocar num aviso abre a Agenda
   useEffect(() => startReminderSync(), []);
   useEffect(() => onReminderTap(() => requestAppTab('agenda')), []);
-  /** O Muse pediu para se conectar a esta conta (keycon://muse): a tela Permitir abre por cima. */
-  const [museRequest, setMuseRequest] = useState<MuseRequest | null>(null);
   /** O teclado pediu para enviar um arquivo: baixando, antes de o compartilhamento abrir. */
   const [fetchingShare, setFetchingShare] = useState(false);
   useEffect(() => {
     if (!isAuthenticated || showTutorial) return;
     return onAppLink(({ tab, action }) => {
-      if (action?.type === 'muse') return setMuseRequest(action.request);
       // iPhone: o áudio que não colou na conversa (foto e vídeo saem sempre pelo teclado): o
       // compartilhamento abre por cima do app, com o WhatsApp à mão
       if (action?.type === 'share') {
@@ -480,22 +475,6 @@ function AppShell({ onThemeChange }: { onThemeChange: (theme: ThemePreference) =
         <AppBackdrop />
         <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
         <KeyboardActivationScreen onFinish={() => setShowActivation(false)} />
-      </SafeAreaView>
-    );
-  }
-
-  if (museRequest) {
-    return (
-      <SafeAreaView key={language} style={styles.root}>
-        <AppBackdrop />
-        <StatusBar barStyle={barStyle} backgroundColor={colors.canvas} />
-        <MuseAllowScreen
-          request={museRequest}
-          onDone={() => {
-            setMuseRequest(null);
-            openTab('home');
-          }}
-        />
       </SafeAreaView>
     );
   }
