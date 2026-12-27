@@ -24,6 +24,7 @@ import { LockerScene, ProductsScene, TeamsScene } from '../components/HomeScenes
 import { useMotionAllowed } from '../hooks/useMotion';
 import { IconTile } from '../components/GlassBits';
 import { GlowCard } from '../components/GlowCard';
+import { MuseCard } from '../components/MuseCard';
 import { TAB_BAR_SPACE } from '../components/LiquidTabBar';
 import { TeamsInfoScreen } from './TeamsInfoScreen';
 import { isTeamsOwner, openCompany } from '../../plans/plan';
@@ -175,6 +176,9 @@ function HomeRoot({ visible, keyboardReady, onOpen, onOpenLocker, onOpenTeams }:
 
       {/* Passou do limite do plano: faltam X dias para escolher o que manter */}
       <OverLimitBanner />
+
+      {/* Muse: o convite para conectar ou, já conectado, a conversa no WhatsApp */}
+      <MuseCard />
 
       <GlowCard
         variant="hero"

@@ -13,6 +13,8 @@
 import { AppState, Linking } from 'react-native';
 import { getLaunchUrl } from '../native/launchUrl';
 import { storage } from '../storage/storage';
+import { parseMuseLink } from '../muse/muse';
+import type { MuseRequest } from '../muse/muse';
 
 /** Abas do app que o teclado pode abrir. 'shortcuts' = Atalhos (submenu do Início). */
 export type AppLinkTab = 'files' | 'products' | 'agenda' | 'clients' | 'shortcuts';
@@ -27,7 +29,9 @@ export type AppLinkAction =
    * iPhone: envia arquivos (e o texto junto) pelo compartilhamento, com o WhatsApp à mão.
    * original = os bytes como estão no Locker ("como arquivo"), não a versão feita para a conversa.
    */
-  | { type: 'share'; urls: string[]; caption?: string; original?: boolean };
+  | { type: 'share'; urls: string[]; caption?: string; original?: boolean }
+  /** O Muse pediu para se conectar (keycon://muse?...): abre a tela Permitir. */
+  | { type: 'muse'; request: MuseRequest };
 
 export interface AppLinkRequest {
   tab?: AppLinkTab;
@@ -49,6 +53,8 @@ export const LOCKER_APP_LINK = 'keycon://locker';
 const PENDING_KEY = 'app.pendingTab';
 /** Pedido antigo (ex.: o app não abriu) não vale mais: não muda de aba do nada depois. */
 const PENDING_TTL_MS = 2 * 60 * 1000;
+/** Conectar o Muse: dá tempo de criar a conta ou entrar antes de permitir. */
+const MUSE_TTL_MS = 20 * 60 * 1000;
 
 const listeners = new Set<(request: AppLinkRequest) => void>();
 
@@ -59,7 +65,7 @@ function takePending(): AppLinkRequest | null {
   storage.delete(PENDING_KEY);
   try {
     const { tab, action, at } = JSON.parse(raw) as AppLinkRequest & { at?: number };
-    if (typeof at !== 'number' || Date.now() - at >= PENDING_TTL_MS) return null;
+    if (typeof at !== 'number' || Date.now() - at >= (action?.type === 'muse' ? MUSE_TTL_MS : PENDING_TTL_MS)) return null;
     const okTab = tab && TABS.includes(tab) ? tab : undefined;
     if (!okTab && !action) return null;
     return { tab: okTab, action };
@@ -102,6 +108,11 @@ export function onAppTab(fn: (tab: AppLinkTab) => void): () => void {
 }
 
 function handleUrl(url: string | null) {
+  const muse = parseMuseLink(url);
+  if (muse) {
+    requestApp({ action: { type: 'muse', request: muse } });
+    return;
+  }
   // O pedido do teclado já está guardado (com a ação): entrega esse
   if (storage.getString(PENDING_KEY)) {
     deliver();

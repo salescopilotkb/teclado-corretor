@@ -316,6 +316,20 @@ class KeyboardBridgeModule(reactContext: ReactApplicationContext) :
         }
     }
 
+    /** Abre o WhatsApp na lista de conversas (cartão do Muse). Com os dois instalados, o normal. */
+    @ReactMethod
+    fun openWhatsApp(promise: Promise) {
+        val ctx = reactApplicationContext
+        val intent = listOf(WHATSAPP, WHATSAPP_BUSINESS).firstNotNullOfOrNull { ctx.packageManager.getLaunchIntentForPackage(it) }
+            ?: return promise.reject("E_NO_WHATSAPP", "WhatsApp não encontrado.")
+        try {
+            ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            promise.resolve(true)
+        } catch (t: Throwable) {
+            promise.reject("E_NO_WHATSAPP", t.message, t)
+        }
+    }
+
     /** Abre o app KEYCON (usado pelo teclado quando não há login). */
     @ReactMethod
     fun openApp(promise: Promise) {
