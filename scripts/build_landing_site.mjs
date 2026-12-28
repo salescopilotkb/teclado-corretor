@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LANDING = path.join(ROOT, 'landing');
 const SITE = 'https://keyconapp.com';
 // Data da última mudança das páginas fixas (para o sitemap)
-const SITE_UPDATED = '2026-12-25';
+const SITE_UPDATED = '2026-12-28';
 
 const read = (p) => fs.readFileSync(p, 'utf8');
 const write = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
