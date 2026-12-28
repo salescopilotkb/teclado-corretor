@@ -24,6 +24,15 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const hour12 = (h: number) => String(h % 12 || 12);
 const period = (p: number) => (p ? 'PM' : 'AM');
 
+/** No navegador, a roda do mouse, o dedo e o teclado giram sem avisar o começo (onScrollBeginDrag). */
+const webMoves = (byPerson: { current: boolean }): object => {
+  if (Platform.OS !== 'web') return {};
+  const mark = () => {
+    byPerson.current = true;
+  };
+  return { onWheel: mark, onTouchStart: mark, onKeyDown: mark };
+};
+
 function WheelColumn({
   count,
   loops,
@@ -56,15 +65,46 @@ function WheelColumn({
   const [near, setNear] = useState(() => Math.round(start / STEP) * STEP);
   const change = useRef(onChange);
   change.current = onChange;
+  const wanted = useRef(value);
+  wanted.current = value;
+  /**
+   * Quem move a rodinha: a pessoa ou o código (abrir na hora certa, acertar no número, seguir
+   * o AM/PM). Só o movimento da pessoa muda o horário. Sem isto, a posição que o código manda
+   * volta como se fosse um toque, e a hora e o AM/PM ficam corrigindo um ao outro sem parar.
+   */
+  const byPerson = useRef(false);
+  /** O que esta rodinha já avisou e ainda vai voltar em `value`: não é mudança de fora. */
+  const sent = useRef<number[]>([]);
 
-  const goTo = useCallback((i: number, animated: boolean) => scroll.current?.scrollTo({ y: i * ROW, animated }), []);
+  const place = useCallback((i: number, animated: boolean) => {
+    byPerson.current = false;
+    scroll.current?.scrollTo({ y: i * ROW, animated });
+  }, []);
+  /** A pessoa tocou num número (ou pediu o próximo pelo leitor de tela). */
+  const pick = useCallback((i: number) => {
+    byPerson.current = true;
+    scroll.current?.scrollTo({ y: i * ROW, animated: true });
+  }, []);
+  /** Leva a rodinha ao valor de fora, pelo caminho dentro da mesma volta. */
+  const follow = useCallback(
+    (to: number) => {
+      sent.current = [];
+      index.current += to - (index.current % count);
+      setNear(Math.round(index.current / STEP) * STEP);
+      place(index.current, false);
+    },
+    [count, place],
+  );
 
   const settle = useCallback(() => {
     if (idle.current) clearTimeout(idle.current);
     idle.current = setTimeout(() => {
-      if (!dragging.current && Math.abs(offset.current - index.current * ROW) > 1) goTo(index.current, true);
+      if (dragging.current) return;
+      sent.current = [];
+      if (index.current % count !== wanted.current) follow(wanted.current);
+      else if (Math.abs(offset.current - index.current * ROW) > 1) place(index.current, true);
     }, IDLE_MS);
-  }, [goTo]);
+  }, [count, follow, place]);
   useEffect(() => () => {
     if (idle.current) clearTimeout(idle.current);
   }, []);
@@ -76,10 +116,11 @@ function WheelColumn({
         listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
           offset.current = e.nativeEvent.contentOffset.y;
           const i = Math.max(0, Math.min(total - 1, Math.round(offset.current / ROW)));
-          if (i !== index.current) {
+          if (i !== index.current && byPerson.current) {
             index.current = i;
             KeyboardBridge.hapticTick?.();
             setNear(Math.round(i / STEP) * STEP);
+            sent.current.push(i % count);
             change.current(i % count);
           }
           settle();
@@ -88,14 +129,12 @@ function WheelColumn({
     [count, settle, total, y],
   );
 
-  // O valor mudou por fora: a rodinha vai até ele
+  // O valor mudou por fora: a rodinha vai até ele. O que ela mesma avisou só está voltando
   useEffect(() => {
-    if (index.current % count !== value) {
-      index.current += value - (index.current % count);
-      setNear(Math.round(index.current / STEP) * STEP);
-      goTo(index.current, false);
-    }
-  }, [count, goTo, value]);
+    const own = sent.current.indexOf(value);
+    if (own >= 0) sent.current.splice(0, own + 1);
+    else if (index.current % count !== value) follow(value);
+  }, [count, follow, value]);
 
   const numbers = [];
   for (let i = Math.max(0, near - WINDOW); i <= Math.min(total - 1, near + WINDOW); i++) numbers.push(i);
@@ -109,16 +148,18 @@ function WheelColumn({
       accessibilityLabel={label}
       accessibilityValue={{ text: text(value) }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={e => goTo(index.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1), true)}>
+      onAccessibilityAction={e => pick(index.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+      {...webMoves(byPerson)}>
       <Animated.ScrollView
         ref={scroll as never}
         style={{ height: rows * ROW }}
         contentContainerStyle={{ height: (total + rows - 1) * ROW }}
         contentOffset={{ x: 0, y: start * ROW }}
-        onLayout={() => goTo(index.current, false)}
+        onLayout={() => !dragging.current && place(index.current, false)}
         onScroll={onScroll}
         onScrollBeginDrag={() => {
           dragging.current = true;
+          byPerson.current = true;
         }}
         onScrollEndDrag={() => {
           dragging.current = false;
@@ -133,14 +174,14 @@ function WheelColumn({
         scrollsToTop={false}
         keyboardShouldPersistTaps="always">
         {numbers.map(i => (
-          <WheelNumber key={i} i={i} top={(i + (rows - 1) / 2) * ROW} text={text(i % count)} y={y} onPress={goTo} />
+          <WheelNumber key={i} i={i} top={(i + (rows - 1) / 2) * ROW} text={text(i % count)} y={y} onPress={pick} />
         ))}
       </Animated.ScrollView>
     </View>
   );
 }
 
-const WheelNumber = memo(({ i, top, text, y, onPress }: { i: number; top: number; text: string; y: Animated.Value; onPress: (i: number, animated: boolean) => void }) => {
+const WheelNumber = memo(({ i, top, text, y, onPress }: { i: number; top: number; text: string; y: Animated.Value; onPress: (i: number) => void }) => {
   const styles = useStyles();
   const look = useMemo(() => {
     const inputRange = [-2, -1, 0, 1, 2].map(n => (i + n) * ROW);
@@ -152,7 +193,7 @@ const WheelNumber = memo(({ i, top, text, y, onPress }: { i: number; top: number
   }, [i, y]);
   return (
     <Animated.View style={[styles.number, { top }, look]}>
-      <Pressable style={styles.numberHit} onPress={() => onPress(i, true)}>
+      <Pressable style={styles.numberHit} onPress={() => onPress(i)}>
         <Text style={styles.numberText}>{text}</Text>
       </Pressable>
     </Animated.View>
