@@ -4,7 +4,8 @@
  * Muse pode fazer e o Desconectar. É de toda conta (principal, afiliado e grátis): o que o plano não tem, o
  * servidor recusa e o Muse explica. Sem o servidor do Muse, some.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { t } from '../../i18n';
 import { brand, makeStyles, onCoralText, spacing, useColors } from '../../keyboard/theme';
@@ -110,6 +111,17 @@ export function MuseCard() {
 
 type Item = { title: string; text: string; choice?: { testID: string; label: string; value: boolean; onChange: (v: boolean) => void } };
 
+/** Android: a folha muda de largura ao abrir e o brilho do botão não acompanha; com a largura final, ele é refeito. */
+function Buttons({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  const [width, setWidth] = useState(0);
+  return (
+    <View style={styles.wide} onLayout={e => setWidth(Math.round(e.nativeEvent.layout.width))}>
+      <Fragment key={width}>{children}</Fragment>
+    </View>
+  );
+}
+
 /** No primeiro pedido o Muse pergunta se pode falar com o KEYCON; "Permitir uma vez" não chega a salvar. */
 function AlwaysAllow() {
   const styles = useStyles();
@@ -181,9 +193,9 @@ function Connect({ onClose }: { onClose: () => void }) {
         </Text>
       )}
       <AlwaysAllow />
-      <View style={styles.wide}>
+      <Buttons>
         <Button testID="muse-allow" label={t('Permitir e abrir o Muse')} loading={busy} onPress={allow} />
-      </View>
+      </Buttons>
     </>
   );
 }
@@ -215,13 +227,16 @@ function Connected({ status, onClose }: { status: Array<{ cria_itens: boolean; v
       </Text>
       <AlwaysAllow />
       <Text style={styles.sheetText}>{t('Se a conversa com o Muse não abrir, ligue o WhatsApp dentro do app do Muse, uma vez só.')}</Text>
-      <View style={styles.wide}>
+      <Buttons>
         <Button testID="muse-whatsapp" label={t('Conversar no WhatsApp')} onPress={toWhatsApp} />
         <Button testID="muse-disconnect" label={t('Desconectar')} variant="danger" loading={busy} onPress={confirm} />
-      </View>
+      </Buttons>
     </>
   );
 }
+
+/** Android: a folha vai até o fim da tela, atrás da barra de três botões (48 dp). */
+const NAV_BAR = 48;
 
 const useStyles = makeStyles(colors => ({
   pressed: { opacity: 0.8 },
@@ -250,7 +265,7 @@ const useStyles = makeStyles(colors => ({
   ctaText: { ...onCoralText, textAlign: 'center', fontSize: 13.5, lineHeight: 17, fontWeight: '700', color: '#FFFFFF' },
   back: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   sheet: { maxHeight: '88%', borderTopLeftRadius: 28, borderTopRightRadius: 28, borderTopWidth: 1, borderColor: brand.coral, overflow: 'hidden' },
-  sheetContent: { alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: 40 },
+  sheetContent: { alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: Platform.OS === 'android' ? NAV_BAR + spacing.xl : 40 },
   sheetTitle: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3, textAlign: 'center', color: colors.text },
   sheetText: { fontSize: 15, lineHeight: 21, textAlign: 'center', color: colors.textSecondary },
   items: { width: '100%', gap: spacing.sm },
