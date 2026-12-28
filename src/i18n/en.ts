@@ -2029,6 +2029,8 @@ export const EN: Record<string, string> = {
   "Conectar com o Muse": "Connect to Muse",
   "Se ele pedir o ID do cliente, digite:": "If it asks for the client ID, type:",
   "Se a tela pedir o ID do cliente, é keycon.": "If the screen asks for the client ID, it is keycon.",
+  "Se o Muse pedir permissão para o KEYCON, toque em:": "If Muse asks for permission for KEYCON, tap:",
+  "Sempre permitir este site": "Always allow this site",
   "No Muse, é só colar, enviar e tocar no botão que ele mostrar. A frase já vai copiada.": "In Muse, just paste, send and tap the button it shows. The message is already copied.",
   "Permitir e abrir o Muse": "Allow and open Muse",
   "Só olha o que você tem para achar e responder": "It only looks at what you have to find things and answer you",

@@ -110,6 +110,16 @@ export function MuseCard() {
 
 type Item = { title: string; text: string; choice?: { testID: string; label: string; value: boolean; onChange: (v: boolean) => void } };
 
+/** No primeiro pedido o Muse pergunta se pode falar com o KEYCON; "Permitir uma vez" não chega a salvar. */
+function AlwaysAllow() {
+  const styles = useStyles();
+  return (
+    <Text style={styles.sheetText}>
+      {t('Se o Muse pedir permissão para o KEYCON, toque em:')} <Text style={styles.itemTitle}>{t('Sempre permitir este site')}</Text>
+    </Text>
+  );
+}
+
 /** A pessoa escolhe o que o Muse pode fazer e, num toque só, permite e abre o Muse com a frase copiada. */
 function Connect({ onClose }: { onClose: () => void }) {
   const styles = useStyles();
@@ -170,6 +180,7 @@ function Connect({ onClose }: { onClose: () => void }) {
           {t('Se ele pedir o ID do cliente, digite:')} <Text style={styles.itemTitle}>keycon</Text>
         </Text>
       )}
+      <AlwaysAllow />
       <View style={styles.wide}>
         <Button testID="muse-allow" label={t('Permitir e abrir o Muse')} loading={busy} onPress={allow} />
       </View>
@@ -202,6 +213,7 @@ function Connected({ status, onClose }: { status: Array<{ cria_itens: boolean; v
         {creates ? t('Ele salva no KEYCON o que você pedir e responde sobre o que já está lá.') : t('Ele responde sobre o que está no KEYCON, mas não salva nada.')}{' '}
         {clients ? t('Ele vê os seus clientes.') : t('Ele não vê os seus clientes.')}
       </Text>
+      <AlwaysAllow />
       <Text style={styles.sheetText}>{t('Se a conversa com o Muse não abrir, ligue o WhatsApp dentro do app do Muse, uma vez só.')}</Text>
       <View style={styles.wide}>
         <Button testID="muse-whatsapp" label={t('Conversar no WhatsApp')} onPress={toWhatsApp} />
