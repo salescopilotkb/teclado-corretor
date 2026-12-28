@@ -189,7 +189,12 @@ export const lightColors: Palette = {
   glassFillStrong: 'rgba(255, 255, 255, 0.78)',
 };
 
-/** Raios: 10–16 para botões e cards; 18–24 para painéis. Teclas ficam em 8. */
+/**
+ * Folga dos lados do teclado: a mesma no cartão do menu e nas fileiras de teclas, para os
+ * dois começarem e terminarem na mesma linha, sem encostar na borda da tela.
+ */
+export const KEYBOARD_SIDE_PAD = 6.7;
+/** Raios: 10–16 para botões e cards; 18–24 para painéis. O desenho da tecla soma a este 8 (TypingKeyboard). */
 export const radius = { key: 8, sm: 10, md: 12, lg: 16, xl: 20, pill: 999 } as const;
 /** Escala de espaçamento 4 / 8 / 12 / 16 / 24 / 32. */
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;

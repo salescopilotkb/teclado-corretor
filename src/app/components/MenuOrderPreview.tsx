@@ -17,7 +17,7 @@ import { t } from '../../i18n';
 import { Icon } from '../../keyboard/components/Icon';
 import { KeyconMark } from '../../keyboard/components/KeyconLogo';
 import { MENU_ICON_DARK, MenuCard } from '../../keyboard/components/MenuCard';
-import { MENU_BUTTONS, MENU_CARD_HEIGHT, MENU_CARD_RADIUS, MENU_HEIGHT, MENU_PAD_X, MENU_PAD_Y, menuLabelSize } from '../../keyboard/components/SystemMenuBar';
+import { MENU_BUTTONS, MENU_CARD_HEIGHT, MENU_CARD_RADIUS, MENU_HEIGHT, MENU_ITEM_RADIUS, MENU_PAD_X, MENU_PAD_Y, menuLabelSize } from '../../keyboard/components/SystemMenuBar';
 import { makeStyles, radius } from '../../keyboard/theme';
 import type { MenuTab } from '../../types';
 import type { DragScroll } from '../../keyboard/components/Reorder';
@@ -237,7 +237,7 @@ const useStyles = makeStyles(() => ({
   logo: { width: 46, alignItems: 'center', justifyContent: 'center' },
   divider: { width: 1, height: 27, marginRight: 3, backgroundColor: 'rgba(255, 220, 210, 0.3)' },
   tabs: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', paddingVertical: 4 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 1, borderRadius: 14 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 1, borderRadius: MENU_ITEM_RADIUS },
   tabLabel: { color: '#F5F6F8', fontSize: 11, lineHeight: 14, fontWeight: '500' },
   tabLifted: {
     zIndex: 10,
@@ -252,9 +252,9 @@ const useStyles = makeStyles(() => ({
   tabWaiting: { opacity: 0.6 },
   suggestions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8 },
   suggestion: { color: '#F5F6F8', fontSize: 13 },
-  keys: { paddingHorizontal: 4, gap: 6 },
+  keys: { paddingHorizontal: MENU_PAD_X, gap: 6 },
   keyRow: { flexDirection: 'row', justifyContent: 'center', gap: 4 },
-  key: { flex: 1, maxWidth: 34, height: 36, borderRadius: 7, backgroundColor: '#35373A', borderWidth: StyleSheet.hairlineWidth, borderColor: '#66686C', alignItems: 'center', justifyContent: 'center' },
+  key: { flex: 1, maxWidth: 34, height: 36, borderRadius: 9, backgroundColor: '#35373A', borderWidth: StyleSheet.hairlineWidth, borderColor: '#66686C', alignItems: 'center', justifyContent: 'center' },
   keyLabel: { color: '#F5F6F8', fontSize: 14 },
   keyWide: { maxWidth: 64 },
   keyCoral: { backgroundColor: '#3B3234', borderColor: '#8E7672' },

@@ -3,7 +3,7 @@ import { Platform, Text, View } from 'react-native';
 import type { GestureResponderEvent, LayoutChangeEvent, NativeTouchEvent } from 'react-native';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { ClipInfo, InputContext, NativeKeyEvent, NativeKeysState } from '../../native/KeyboardBridge';
-import { makeStyles, onCoralText, radius, useColors } from '../theme';
+import { KEYBOARD_SIDE_PAD, makeStyles, onCoralText, radius, useColors } from '../theme';
 import { isKnownWord, lexiconSnapshot, predictNext, prepareLexicon, suggest, warmLexicon } from '../typing/lexicon';
 import type { Suggestions } from '../typing/lexicon';
 import { acceptWord, flushUserWords, isElongated, learnWord, reloadUserWords } from '../typing/userWords';
@@ -1627,12 +1627,12 @@ export function TypingKeyboard({ sink, initialMode = 'alpha' }: Props = {}) {
         // O balão é da cor da tecla (no escuro, um pouco mais claro, como no iPhone)
         popup,
         enterText: enterIconColor(colors.scheme === 'dark'),
-        keyRadius: radius.key + 1.5,
+        keyRadius: radius.key + 3.5,
         popupRadius: radius.sm,
         optionRadius: radius.key,
         rowGap: compact ? 5 : 11,
         keyGap: 6.3,
-        padH: 6.7,
+        padH: KEYBOARD_SIDE_PAD,
         padTop: compact ? 1 : 2,
         padBottom: compact ? 2 : 4,
         fontScale,
@@ -1750,7 +1750,7 @@ const KeyView = memo(({ label, icon, kind, flex, active, scale, blank }: KeyView
       testID={kind === 'space' ? 'key-espaço' : `key-${label}`}
       accessibilityLabel={kind === 'space' ? `${t('espaço')}, ${label}` : label}
       style={[styles.key, styles.keyClear, { flex }, blank && styles.keyBlank]}>
-      <KeyFace kind={kind === 'enter' ? 'enter' : kind === 'func' ? 'func' : 'char'} active={active} radius={radius.key + 2} />
+      <KeyFace kind={kind === 'enter' ? 'enter' : kind === 'func' ? 'func' : 'char'} active={active} radius={radius.key + 4} />
       {blank ? null : kind === 'space' ? (
         <View style={styles.spaceRow}>
           <Icon name="globo" size={Math.round(17 * scale)} color={colors.textSecondary} strokeWidth={1.6} />
@@ -1909,7 +1909,7 @@ const useStyles = makeStyles(colors => ({
   },
   rows: {
     flex: 1,
-    paddingHorizontal: 3,
+    paddingHorizontal: KEYBOARD_SIDE_PAD,
     paddingTop: 2,
     paddingBottom: 4,
     gap: ROW_GAP,
@@ -1955,7 +1955,7 @@ const useStyles = makeStyles(colors => ({
     fontWeight: '600',
   },
   key: {
-    borderRadius: radius.key + 2,
+    borderRadius: radius.key + 4,
     backgroundColor: colors.key,
     alignItems: 'center',
     justifyContent: 'center',

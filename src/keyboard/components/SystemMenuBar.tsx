@@ -4,7 +4,7 @@ import type { GestureResponderEvent, LayoutChangeEvent } from 'react-native';
 import { t } from '../../i18n';
 import { KeyboardBridge } from '../../native/KeyboardBridge';
 import type { MainSystemTab, MenuTab } from '../../types';
-import { makeStyles, useColors } from '../theme';
+import { KEYBOARD_SIDE_PAD, makeStyles, useColors } from '../theme';
 import type { IconName } from './Icon';
 import { Icon } from './Icon';
 import { KeyconMark } from './KeyconLogo';
@@ -30,13 +30,15 @@ const TAP_SLOP = 12;
 
 /** Altura do cartão do menu (o K e as seis abas, com o nome embaixo do ícone). */
 export const MENU_CARD_HEIGHT = 58;
-export const MENU_CARD_RADIUS = 20;
+export const MENU_CARD_RADIUS = 24;
+/** Canto do K e das abas: acompanha a curva do cartão, que passa 5 pontos por fora. */
+export const MENU_ITEM_RADIUS = MENU_CARD_RADIUS - 5;
 /** Largura do K, antes da linha que o separa das abas. */
 export const MENU_LOGO_WIDTH = 56;
 /** Respiro entre a borda de cima do teclado e o cartão, e embaixo dele. */
 export const MENU_PAD_Y = 3;
-/** Folga dos lados do cartão. */
-export const MENU_PAD_X = 3;
+/** Folga dos lados do cartão: a mesma das teclas. */
+export const MENU_PAD_X = KEYBOARD_SIDE_PAD;
 /** Altura do menu em pé: o cartão e o respiro. */
 export const MENU_HEIGHT = MENU_CARD_HEIGHT + MENU_PAD_Y * 2;
 /**
@@ -361,13 +363,13 @@ const useStyles = makeStyles(colors => {
       marginVertical: 5,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: 14,
+      borderRadius: MENU_ITEM_RADIUS,
     },
     divider: { width: 1, height: 27, marginRight: 4, backgroundColor: dark ? 'rgba(255, 220, 210, 0.3)' : 'rgba(27, 30, 38, 0.16)' },
     dividerCompact: { height: 18 },
     /** As seis abas dividem o resto do cartão igualmente (a conta do arrasto depende disso). */
     tabs: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', paddingVertical: 4 },
-    tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 1, borderRadius: 14 },
+    tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 1, borderRadius: MENU_ITEM_RADIUS },
     tabCompact: { flexDirection: 'row', gap: 6 },
     label: { color: colors.text, fontSize: 11.5, lineHeight: 14, fontWeight: '500' },
     /** Aba aberta: um toque de coral por trás. */
