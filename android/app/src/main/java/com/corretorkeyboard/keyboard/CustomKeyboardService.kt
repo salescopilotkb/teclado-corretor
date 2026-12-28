@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Rect
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
@@ -24,6 +25,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
@@ -88,6 +90,9 @@ class CustomKeyboardService : InputMethodService() {
     companion object {
         /** Nome registrado via AppRegistry.registerComponent no index.js */
         const val MODULE_NAME = "CorretorKeyboard"
+
+        /** Cantos de cima do teclado arredondados (combina com o cartão do menu). */
+        private const val TOP_CORNER_DP = 20
 
         /** Altura total do teclado (toolbar + conteúdo + barra inferior) em pé. */
         private const val KEYBOARD_HEIGHT_DP = 350
@@ -213,6 +218,20 @@ class CustomKeyboardService : InputMethodService() {
         context: android.content.Context,
         initialHeightPx: Int
     ) : FrameLayout(context) {
+        /**
+         * Recorta tudo (fundo, placeholder e React Native) com os cantos de cima curvos: atrás
+         * deles aparece o fundo do app. O contorno passa da borda de baixo, que fica reta.
+         */
+        init {
+            val corner = TOP_CORNER_DP * resources.displayMetrics.density
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height + corner.toInt(), corner)
+                }
+            }
+            clipToOutline = true
+        }
+
         /** Pode mudar ao girar o celular; o filho (ReactRootView) acompanha via MATCH_PARENT. */
         var targetHeightPx: Int = initialHeightPx
             set(value) {
