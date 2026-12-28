@@ -40,6 +40,19 @@ class MainActivity : ReactActivity() {
       view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
       WindowInsetsCompat.CONSUMED
     }
+    // Ao mostrar a barra de status, o React Native religa a margem do próprio sistema (Android 11
+    // a 14). Ela se somava à de cima e sobrava uma faixa vazia no topo e embaixo: desliga de novo
+    var undone = false
+    content.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+      val place = IntArray(2)
+      view.getLocationInWindow(place)
+      if (place[1] <= 0) {
+        undone = false
+      } else if (!undone) {
+        undone = true
+        view.post { WindowCompat.setDecorFitsSystemWindows(window, false) }
+      }
+    }
   }
 
   override fun onResume() {

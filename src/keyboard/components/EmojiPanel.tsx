@@ -192,7 +192,8 @@ const useStyles = makeStyles(colors => ({
   grid: { flex: 1, paddingHorizontal: 4 },
   cell: { flex: 1 / COLUMNS, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   cellPressed: { backgroundColor: colors.surfaceAlt },
-  emoji: { fontSize: 26 },
+  // Sem cor, o Android usa a do tema claro (preto meio transparente) e o emoji sai apagado
+  emoji: { fontSize: 26, color: colors.text },
   empty: { color: colors.textMuted, fontSize: 13, textAlign: 'center', marginTop: spacing.lg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4, paddingVertical: 4, borderTopWidth: 1, borderTopColor: colors.divider },
   barKey: {
@@ -207,6 +208,6 @@ const useStyles = makeStyles(colors => ({
   tabs: { gap: 2, alignItems: 'center', paddingHorizontal: 2 },
   tab: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   tabActive: { backgroundColor: colors.primarySoft },
-  tabIcon: { fontSize: 20 },
+  tabIcon: { fontSize: 20, color: colors.text },
   tabIconIdle: { opacity: 0.55 },
 }));
