@@ -915,12 +915,12 @@ var EN_EXTRA = {
     });
   });
 
-  // Celular: botão fixo embaixo depois da abertura; some quando a seção de baixar aparece.
+  // Celular: botão fixo embaixo depois da abertura; some no capítulo do Muse (cobriria os botões dele) e quando a seção de baixar aparece.
   var bar = document.querySelector('[data-mobile-cta]');
   var small = window.matchMedia('(max-width: 640px)');
   if ('IntersectionObserver' in window) {
-    var hide = { inicio: true, baixar: false };
-    var updateBar = function () { bar.hidden = !small.matches || hide.inicio || hide.baixar; };
+    var hide = { inicio: true, muse: false, baixar: false };
+    var updateBar = function () { bar.hidden = !small.matches || hide.inicio || hide.muse || hide.baixar; };
     var watch = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) { hide[e.target.id] = e.isIntersecting; });
       updateBar();
@@ -1248,10 +1248,10 @@ var EN_EXTRA = {
   var film = document.querySelector('[data-filme]');
   if (film && !still && !saveData && 'IntersectionObserver' in window) {
     var FRAMES = 96, canvas = film.querySelector('canvas'), g = canvas.getContext('2d');
-    var small = Math.min(innerWidth, innerHeight) < 640, dir = small ? 'm' : 'g';
+    var pequena = Math.min(innerWidth, innerHeight) < 640, dir = pequena ? 'm' : 'g';
     var pics = [], drawn = -1, eased = 0, filmRaf = 0;
     var steps = Array.prototype.slice.call(film.querySelectorAll('.filme-p li'));
-    canvas.width = small ? 960 : 1600; canvas.height = small ? 540 : 900;
+    canvas.width = pequena ? 960 : 1600; canvas.height = pequena ? 540 : 900;
     film.classList.add('viva');
     var ready = function (i) { return pics[i] && pics[i].complete && pics[i].naturalWidth; };
     // O quadro pedido ou o mais perto que já chegou
@@ -1293,21 +1293,21 @@ var EN_EXTRA = {
   // Passos: 0 pasta, 1 arrastando, 2 cadastro, 3 salvo, 4 no teclado. Sem movimento, fica no 4.
   var pc = document.querySelector('[data-pc]');
   if (pc) {
-    var cena = pc.querySelector('[data-pc-cena]'), pcTabs = [].slice.call(pc.querySelectorAll('[data-pc-aba]')), pcStop = pc.querySelector('[data-pc-pausa]');
+    var pcCena = pc.querySelector('[data-pc-cena]'), pcTabs = [].slice.call(pc.querySelectorAll('[data-pc-aba]')), pcStop = pc.querySelector('[data-pc-pausa]');
     var PASSOS = [1700, 1500, 2500, 1100, 4600], pcAt = 0, pcTimer = 0, pcSeen = false, pcPaused = false;
     var pcStep = function () {
-      cena.dataset.passo = pcAt;
+      pcCena.dataset.passo = pcAt;
       pcTimer = setTimeout(function () { pcAt = (pcAt + 1) % PASSOS.length; pcStep(); }, PASSOS[pcAt]);
     };
     var pcRun = function () {
       clearTimeout(pcTimer);
-      if (pcSeen && !pcPaused && !still && cena.dataset.aba === 'produtos') pcStep();
+      if (pcSeen && !pcPaused && !still && pcCena.dataset.aba === 'produtos') pcStep();
     };
     var pcOpen = function (tab) {
       pcTabs.forEach(function (b) { var on = b === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-      cena.dataset.aba = tab.dataset.pcAba;
+      pcCena.dataset.aba = tab.dataset.pcAba;
       pc.querySelector('.pc-tela').setAttribute('aria-labelledby', tab.id);
-      if (!still) { pcStop.style.visibility = cena.dataset.aba === 'produtos' ? '' : 'hidden'; pcAt = 0; }
+      if (!still) { pcStop.style.visibility = pcCena.dataset.aba === 'produtos' ? '' : 'hidden'; pcAt = 0; }
       pcRun();
     };
     pcTabs.forEach(function (b, i) {
@@ -1330,7 +1330,7 @@ var EN_EXTRA = {
         label.textContent = tr(label.dataset.i18n);
         pcRun();
       });
-      whileSeen(cena, function () { pcSeen = true; pcRun(); }, function () { pcSeen = false; pcRun(); }, .4);
+      whileSeen(pcCena, function () { pcSeen = true; pcRun(); }, function () { pcSeen = false; pcRun(); }, .4);
     }
   }
 
