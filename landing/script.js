@@ -2,7 +2,7 @@
 
 // Versão dos arquivos: troque a cada publicação para o navegador não usar imagens antigas
 // (a mesma usada no ?v= de index.html)
-var ASSET_VERSION = '2026122800';
+var ASSET_VERSION = '2026122801';
 
 // ── Preencha aqui quando tiver os links ────────────────────────────────
 // Enquanto um link das lojas estiver vazio, o botão mostra "Em breve".
@@ -30,44 +30,74 @@ var CONFIG = {
 // ── Textos em português e espanhol (o inglês está no próprio HTML) ─────
 var I18N = {
   pt: {
-    "ab.bolsa.i": "Bolsa vinho",
-    "ab.bolsa.tab": "Bolsas",
-    "ab.bolsa.ask": "Oi! A bolsa vinho ainda tem?",
-    "ab.title2": "O cliente pede, você toca, a foto vai.",
-    "ab.lead2": "Suas fotos e preços ficam no menu acima das letras. Ache o produto, toque em Usar e continue na mesma conversa.",
-    "ab.muse": "Agora com o Muse, o assistente oficial da Meta, no WhatsApp",
-    "ms.m.cal": "Agenda",
+    "cv.b1": "Olá, tudo bem? Quanto é esse bolo?",
+    "cv.b2": "$145. Massa de baunilha e morango fresco.",
+    "cv.b3": "Que lindo! Quero um para sábado.",
+    "cv.c1": "Você tem fotos e vídeos desse carro?",
+    "cv.c2": "$28,900. Um dono, revisões em dia.",
+    "cv.c3": "Perfeito! Posso ver amanhã?",
+    "cv.s1": "Olá, tudo bem? Pode me explicar mais sobre essa bolsa?",
+    "cv.s2": "Adorei! Vou querer.",
+    "cv.h1": "Oi! Posso visitar essa casa amanhã?",
+    "cv.h2": "Visita marcada: amanhã às 3:00 PM. Te espero lá!",
+    "cv.h3": "Ótimo, até amanhã!",
+    "cv.bt": "foto e preço",
+    "cv.ct": "fotos e vídeo",
+    "cv.st": "áudio salvo",
+    "cv.ht": "visita marcada",
+    "ms.m.lk": "Locker",
     "ms.m.prod": "Produtos",
     "ms.m.at": "Atalhos",
-    "ms.m.cl": "Clientes",
+    "ms.m.cal": "Agenda",
+    "ms.m.cl": "CRM",
     "ms.m.ask": "Perguntas",
-    "ms.m.lk": "Locker",
-    "ms.1a": "Agenda no KEYCON uma reunião com a Marina amanhã às 3 da tarde e me lembra 30 minutos antes.",
-    "ms.1r": "Pronto. Marina, amanhã às 3:00 PM, com lembrete às 2:30.",
-    "ms.1b": "Reunião com Marina",
-    "ms.1c": "Amanhã, 3:00 PM. Lembrete 30 min antes.",
-    "ms.2a": "Tenho alguma reunião amanhã?",
-    "ms.2r": "Tem duas: Marina às 3:00 PM e a entrega da igreja às 5:30 PM.",
-    "ms.2b": "Amanhã: 2 compromissos",
-    "ms.2c": "3:00 PM Marina, 5:30 PM Entrega da igreja",
-    "ms.3a": "Cadastra esse buquê por 68 dólares.",
-    "ms.3r": "Está nos seus produtos: Buquê de rosas coral, $68.",
-    "ms.3b": "Buquê de rosas coral",
-    "ms.3c": "$68, com a foto",
-    "ms.4a": "Salva um atalho: entregamos até as 6 da tarde, de segunda a sábado.",
-    "ms.4r": "Salvei como Horário de entrega.",
-    "ms.4b": "Horário de entrega",
-    "ms.4c": "Pronto para mandar pelo teclado",
-    "ms.5a": "A Ana quer 40 arranjos para um casamento. Coloca ela nos meus clientes.",
+    "ms.1a": "Guarda esse vídeo no KEYCON, na pasta Casamentos.",
+    "ms.1r": "Pronto. Está no Locker, na pasta Casamentos.",
+    "ms.1o": "No KEYCON, em Locker",
+    "ms.1b": "Casamentos",
+    "ms.1c": "1 vídeo novo",
+    "ms.2a": "Cadastra esse buquê no KEYCON por 68 dólares.",
+    "ms.2r": "Está nos seus produtos: Buquê de rosas coral, $68.",
+    "ms.2o": "No KEYCON, em Produtos",
+    "ms.2b": "Buquê de rosas coral",
+    "ms.2c": "$68, com a foto",
+    "ms.3a": "Salva um atalho no KEYCON: entregamos até as 6 da tarde, de segunda a sábado.",
+    "ms.3r": "Salvei como Horário de entrega.",
+    "ms.3o": "No KEYCON, em Atalhos",
+    "ms.3b": "Horário de entrega",
+    "ms.3c": "Pronto para mandar pelo teclado",
+    "ms.4a": "Agenda no KEYCON uma reunião com a Marina amanhã às 3 da tarde e me lembra 30 minutos antes.",
+    "ms.4r": "Pronto. Marina, amanhã às 3:00 PM, com lembrete às 2:30.",
+    "ms.4o": "No KEYCON, em Agenda",
+    "ms.4b": "Reunião com Marina",
+    "ms.4c": "Amanhã, 3:00 PM. Lembrete 30 min antes.",
+    "ms.5a": "Coloca a Ana nos meus clientes do KEYCON. Ela quer 40 arranjos para um casamento.",
     "ms.5r": "A Ana está nos seus clientes, com a anotação do casamento.",
+    "ms.5o": "No KEYCON, em CRM",
     "ms.5b": "Ana",
     "ms.5c": "Anotação: 40 arranjos, casamento",
-    "ms.6a": "Guarda esse vídeo na pasta Casamentos.",
-    "ms.6r": "Está no Locker, na pasta Casamentos.",
-    "ms.6b": "Casamentos",
-    "ms.6c": "1 vídeo novo",
+    "ms.6a": "Tenho alguma reunião amanhã no KEYCON?",
+    "ms.6r": "Tem duas: Marina às 3:00 PM e a entrega da igreja às 5:30 PM.",
+    "ms.6o": "No KEYCON, em Agenda",
+    "ms.6b": "Amanhã: 2 compromissos",
+    "ms.6c": "3:00 PM Marina, 5:30 PM Entrega da igreja",
+    "ms.lead": "Fale com o Muse, o assistente oficial da Meta, no seu próprio WhatsApp. Mande um áudio, um texto ou uma foto e vai direto para o seu KEYCON, no lugar certo.",
+    "pl.pro.5": "Produtos e Locker sincronizados com toda a equipe",
+    "pl.pro.6": "Você escolhe quais atalhos, compromissos e clientes a equipe vê",
+    "pl.pro.7": "Produtos, atalhos e arquivos sem limite",
+    "pl.pro.8": "Agenda e CRM",
+    "pl.pro.9": "Acesso completo ao teclado, com correção e tradução",
+    "pl.pro.10": "Muse pelo WhatsApp para tudo isso",
+    "pl.pro.11": "Pastas inteiras por link",
+    "pl.pro.12": "KEYCON no computador, com arquivos sem internet",
+    "pl.pro.t": "Você e mais 5 pessoas vendendo com o KEYCON",
+    "pl.pro.cm": "Menos de $10 por mês para cada uma das 6 pessoas",
+    "pl.pro.ca": "Menos de $7 por mês para cada uma das 6 pessoas",
+    "pl.pro.d2": "O KEYCON completo, para a equipe inteira:",
+    "ab.bolsa.i": "Bolsa vinho",
+    "ab.bolsa.tab": "Bolsas",
+    "ab.muse": "Agora com o Muse, o assistente oficial da Meta, no WhatsApp",
     "ms.title": "Mande um áudio. Já está no KEYCON.",
-    "ms.lead": "Ligue o KEYCON ao Muse, o assistente oficial da Meta, e peça pelo WhatsApp, por áudio, texto ou foto. Ele salva no seu KEYCON e responde sobre o que já está lá.",
     "ms.who": "Assistente oficial da Meta, no WhatsApp",
     "ms.how": "Conecte uma vez",
     "ms.s1": "Na tela inicial do KEYCON, toque em Conectar com o Muse.",
@@ -202,9 +232,7 @@ var I18N = {
     "pl.plus.4": "Produtos e Locker sincronizados com a equipe",
     "pl.plus.5": "Você escolhe quais atalhos, compromissos e clientes a equipe vê",
     "pl.pro": "Pro",
-    "pl.pro.d": "Para equipes maiores, com tudo desbloqueado.",
     "pl.pro.1": "1 TB no Locker",
-    "pl.pro.2": "Tudo do Plus",
     "pl.pro.3": "1 conta principal + 5 pessoas na equipe",
     "pl.pro.4": "Suporte prioritário",
     "how.title": "Pronto em três passos.",
@@ -341,44 +369,74 @@ var I18N = {
     "s.agTime": "Roda de horário com hora, minuto, AM e PM",
   },
   es: {
-    "ab.bolsa.i": "Bolso borgoña",
-    "ab.bolsa.tab": "Bolsos",
-    "ab.bolsa.ask": "¡Hola! ¿Todavía tienes el bolso borgoña?",
-    "ab.title2": "El cliente pide, tú tocas, la foto sale.",
-    "ab.lead2": "Tus fotos y precios viven en el menú sobre las letras. Encuentra el producto, toca Usar y sigue en la misma conversación.",
-    "ab.muse": "Ahora con Muse, el asistente oficial de Meta, en WhatsApp",
-    "ms.m.cal": "Agenda",
+    "cv.b1": "¡Hola! ¿Cómo estás? ¿Cuánto cuesta este pastel?",
+    "cv.b2": "$145. Vainilla y fresas frescas.",
+    "cv.b3": "¡Qué lindo! Quiero uno para el sábado.",
+    "cv.c1": "¿Tienes fotos y videos de este auto?",
+    "cv.c2": "$28,900. Un dueño, servicios al día.",
+    "cv.c3": "¡Perfecto! ¿Puedo verlo mañana?",
+    "cv.s1": "¡Hola! ¿Me puedes contar más sobre este bolso?",
+    "cv.s2": "¡Me encantó! Lo quiero.",
+    "cv.h1": "¡Hola! ¿Puedo visitar esta casa mañana?",
+    "cv.h2": "Visita agendada: mañana a las 3:00 PM. ¡Te espero!",
+    "cv.h3": "¡Genial, hasta mañana!",
+    "cv.bt": "foto y precio",
+    "cv.ct": "fotos y video",
+    "cv.st": "audio guardado",
+    "cv.ht": "visita agendada",
+    "ms.m.lk": "Locker",
     "ms.m.prod": "Productos",
     "ms.m.at": "Accesos",
-    "ms.m.cl": "Clientes",
+    "ms.m.cal": "Agenda",
+    "ms.m.cl": "CRM",
     "ms.m.ask": "Preguntas",
-    "ms.m.lk": "Locker",
-    "ms.1a": "Agenda en KEYCON una reunión con Marina mañana a las 3 de la tarde y recuérdame 30 minutos antes.",
-    "ms.1r": "Listo. Marina, mañana a las 3:00 PM, con recordatorio a las 2:30.",
-    "ms.1b": "Reunión con Marina",
-    "ms.1c": "Mañana, 3:00 PM. Recordatorio 30 min antes.",
-    "ms.2a": "¿Tengo alguna reunión mañana?",
-    "ms.2r": "Tienes dos: Marina a las 3:00 PM y la entrega de la iglesia a las 5:30 PM.",
-    "ms.2b": "Mañana: 2 citas",
-    "ms.2c": "3:00 PM Marina, 5:30 PM Entrega de la iglesia",
-    "ms.3a": "Registra este ramo a 68 dólares.",
-    "ms.3r": "Ya está en tus productos: Ramo de rosas coral, $68.",
-    "ms.3b": "Ramo de rosas coral",
-    "ms.3c": "$68, con la foto",
-    "ms.4a": "Guarda un acceso: entregamos hasta las 6 de la tarde, de lunes a sábado.",
-    "ms.4r": "Lo guardé como Horario de entrega.",
-    "ms.4b": "Horario de entrega",
-    "ms.4c": "Listo para enviar desde el teclado",
-    "ms.5a": "Ana quiere 40 arreglos para una boda. Agrégala a mis clientes.",
+    "ms.1a": "Guarda este video en KEYCON, en la carpeta Bodas.",
+    "ms.1r": "Listo. Está en el Locker, en la carpeta Bodas.",
+    "ms.1o": "En KEYCON, Locker",
+    "ms.1b": "Bodas",
+    "ms.1c": "1 video nuevo",
+    "ms.2a": "Registra este ramo en KEYCON a 68 dólares.",
+    "ms.2r": "Ya está en tus productos: Ramo de rosas coral, $68.",
+    "ms.2o": "En KEYCON, Productos",
+    "ms.2b": "Ramo de rosas coral",
+    "ms.2c": "$68, con la foto",
+    "ms.3a": "Guarda un acceso en KEYCON: entregamos hasta las 6 de la tarde, de lunes a sábado.",
+    "ms.3r": "Lo guardé como Horario de entrega.",
+    "ms.3o": "En KEYCON, Accesos",
+    "ms.3b": "Horario de entrega",
+    "ms.3c": "Listo para enviar desde el teclado",
+    "ms.4a": "Agenda en KEYCON una reunión con Marina mañana a las 3 de la tarde y recuérdame 30 minutos antes.",
+    "ms.4r": "Listo. Marina, mañana a las 3:00 PM, con recordatorio a las 2:30.",
+    "ms.4o": "En KEYCON, Agenda",
+    "ms.4b": "Reunión con Marina",
+    "ms.4c": "Mañana, 3:00 PM. Recordatorio 30 min antes.",
+    "ms.5a": "Agrega a Ana a mis clientes de KEYCON. Quiere 40 arreglos para una boda.",
     "ms.5r": "Ana está en tus clientes, con la nota de la boda.",
+    "ms.5o": "En KEYCON, CRM",
     "ms.5b": "Ana",
     "ms.5c": "Nota: 40 arreglos, boda",
-    "ms.6a": "Guarda este video en la carpeta Bodas.",
-    "ms.6r": "Está en el Locker, en la carpeta Bodas.",
-    "ms.6b": "Bodas",
-    "ms.6c": "1 video nuevo",
+    "ms.6a": "¿Tengo alguna reunión mañana en KEYCON?",
+    "ms.6r": "Tienes dos: Marina a las 3:00 PM y la entrega de la iglesia a las 5:30 PM.",
+    "ms.6o": "En KEYCON, Agenda",
+    "ms.6b": "Mañana: 2 citas",
+    "ms.6c": "3:00 PM Marina, 5:30 PM Entrega de la iglesia",
+    "ms.lead": "Habla con Muse, el asistente oficial de Meta, en tu propio WhatsApp. Manda un audio, un texto o una foto y va directo a tu KEYCON, en el lugar correcto.",
+    "pl.pro.5": "Productos y Locker sincronizados con todo el equipo",
+    "pl.pro.6": "Tú eliges qué accesos rápidos, citas y clientes ve el equipo",
+    "pl.pro.7": "Productos, accesos y archivos sin límite",
+    "pl.pro.8": "Agenda y CRM",
+    "pl.pro.9": "Acceso completo al teclado, con corrección y traducción",
+    "pl.pro.10": "Muse por WhatsApp para todo eso",
+    "pl.pro.11": "Carpetas completas por enlace",
+    "pl.pro.12": "KEYCON en la computadora, con archivos sin internet",
+    "pl.pro.t": "Tú y 5 personas más vendiendo con KEYCON",
+    "pl.pro.cm": "Menos de $10 al mes por cada una de las 6 personas",
+    "pl.pro.ca": "Menos de $7 al mes por cada una de las 6 personas",
+    "pl.pro.d2": "El KEYCON completo, para todo el equipo:",
+    "ab.bolsa.i": "Bolso borgoña",
+    "ab.bolsa.tab": "Bolsos",
+    "ab.muse": "Ahora con Muse, el asistente oficial de Meta, en WhatsApp",
     "ms.title": "Manda un audio. Ya está en KEYCON.",
-    "ms.lead": "Conecta KEYCON con Muse, el asistente oficial de Meta, y pide por WhatsApp, con audio, texto o foto. Él guarda en tu KEYCON y responde sobre lo que ya está ahí.",
     "ms.who": "Asistente oficial de Meta, en WhatsApp",
     "ms.how": "Conecta una sola vez",
     "ms.s1": "En la pantalla de inicio de KEYCON, toca Conectar con Muse.",
@@ -513,9 +571,7 @@ var I18N = {
     "pl.plus.4": "Productos y Locker sincronizados con el equipo",
     "pl.plus.5": "Tú eliges qué accesos rápidos, citas y clientes ve el equipo",
     "pl.pro": "Pro",
-    "pl.pro.d": "Para equipos más grandes, con todo desbloqueado.",
     "pl.pro.1": "1 TB en el Locker",
-    "pl.pro.2": "Todo lo de Plus",
     "pl.pro.3": "1 cuenta principal + 5 personas en el equipo",
     "pl.pro.4": "Soporte prioritario",
     "how.title": "Listo en tres pasos.",
@@ -922,24 +978,26 @@ var EN_EXTRA = {
     window.addEventListener('scroll', noTopo, { passive: true }); noTopo();
   }
 
-  // ── Abertura: quatro negócios filmados. A marca segue o produto; com a rolagem, o filme vira a foto da conversa ──
+  // ── Abertura: quatro negócios filmados. A marca segue o produto e, ao lado, a pessoa responde o cliente pelo teclado ──
   var abre = document.querySelector('[data-abre]');
   if (abre && !still) {
-    // Onde o produto está em cada quinto de segundo: x0, y0, x1, y1, em fração do quadro do computador
+    // Onde o produto está ao longo do filme: x0, y0, x1, y1, em fração do quadro do computador
     var RASTRO = { bolo: [[0.655,0.334,0.855,0.8],[0.651,0.334,0.852,0.803],[0.646,0.333,0.85,0.806],[0.642,0.332,0.847,0.809],[0.638,0.331,0.844,0.813],[0.634,0.331,0.842,0.816],[0.629,0.33,0.839,0.819],[0.624,0.329,0.835,0.823],[0.619,0.328,0.832,0.827],[0.613,0.327,0.829,0.831],[0.609,0.326,0.826,0.834],[0.603,0.325,0.823,0.838],[0.597,0.324,0.819,0.842],[0.591,0.322,0.815,0.846],[0.585,0.32,0.811,0.852],[0.58,0.319,0.807,0.855],[0.573,0.317,0.804,0.86],[0.567,0.316,0.8,0.865],[0.561,0.314,0.796,0.87],[0.555,0.312,0.793,0.875],[0.55,0.31,0.79,0.879],[0.544,0.308,0.786,0.883],[0.539,0.306,0.783,0.888],[0.533,0.304,0.78,0.894],[0.527,0.302,0.777,0.899],[0.524,0.301,0.775,0.902]],
       carro: [[0.432,0.334,0.893,0.805],[0.43,0.334,0.894,0.806],[0.429,0.333,0.895,0.808],[0.427,0.333,0.896,0.809],[0.426,0.331,0.897,0.811],[0.424,0.331,0.898,0.813],[0.423,0.33,0.899,0.815],[0.421,0.329,0.9,0.817],[0.419,0.328,0.901,0.819],[0.417,0.328,0.902,0.82],[0.416,0.328,0.903,0.822],[0.414,0.327,0.904,0.823],[0.412,0.326,0.905,0.825],[0.411,0.325,0.906,0.827],[0.409,0.325,0.907,0.829],[0.408,0.324,0.908,0.83],[0.406,0.323,0.909,0.833],[0.404,0.319,0.913,0.839],[0.402,0.318,0.915,0.841],[0.4,0.316,0.916,0.844],[0.397,0.317,0.918,0.845],[0.395,0.315,0.92,0.849],[0.393,0.314,0.921,0.851],[0.391,0.312,0.923,0.854],[0.389,0.311,0.924,0.856],[0.388,0.31,0.925,0.857]],
       bolsa: [[0.525,0.334,0.795,0.859],[0.523,0.334,0.791,0.858],[0.52,0.334,0.788,0.857],[0.518,0.334,0.784,0.857],[0.515,0.336,0.781,0.856],[0.512,0.336,0.778,0.856],[0.51,0.338,0.773,0.854],[0.508,0.338,0.77,0.853],[0.506,0.339,0.767,0.852],[0.505,0.339,0.765,0.851],[0.504,0.34,0.763,0.848],[0.503,0.339,0.762,0.846],[0.504,0.339,0.756,0.845],[0.504,0.339,0.754,0.843],[0.504,0.34,0.752,0.842],[0.503,0.34,0.749,0.841],[0.502,0.342,0.747,0.841],[0.5,0.342,0.747,0.842],[0.5,0.343,0.744,0.841],[0.499,0.344,0.741,0.839],[0.498,0.345,0.739,0.838],[0.497,0.345,0.736,0.836],[0.496,0.345,0.733,0.833],[0.495,0.345,0.73,0.831],[0.494,0.345,0.728,0.83],[0.485,0.345,0.736,0.828]],
       casa: [[0.487,0.119,0.8,0.665],[0.487,0.119,0.8,0.665],[0.486,0.119,0.799,0.665],[0.486,0.119,0.799,0.665],[0.485,0.119,0.799,0.665],[0.485,0.119,0.798,0.665],[0.484,0.118,0.798,0.665],[0.483,0.118,0.797,0.665],[0.483,0.118,0.797,0.666],[0.482,0.118,0.796,0.666],[0.482,0.117,0.796,0.666],[0.481,0.117,0.796,0.666],[0.481,0.117,0.795,0.666],[0.48,0.117,0.795,0.666],[0.479,0.117,0.794,0.666],[0.479,0.116,0.794,0.666],[0.478,0.116,0.793,0.666],[0.477,0.116,0.793,0.666],[0.476,0.116,0.792,0.666],[0.476,0.116,0.791,0.666],[0.475,0.115,0.791,0.666],[0.474,0.115,0.79,0.666],[0.473,0.115,0.789,0.666],[0.472,0.114,0.789,0.667],[0.471,0.114,0.788,0.667],[0.471,0.113,0.788,0.667]] };
-    var DESVIO = { bolo: .09, carro: .05, bolsa: .08, casa: .03 }; // no computador o produto vai um pouco para a direita, longe do título
     var CORTE = { bolo: .42, carro: .44, bolsa: .44, casa: .46 }; // no celular o filme é um recorte de 900 dos 1920 pontos
-    var fixo = abre.querySelector('.abre-fixo'), cine = abre.querySelector('[data-cine]'), vaga = abre.querySelector('[data-vaga]');
-    var um = abre.querySelector('[data-abre-um]'), dois = abre.querySelector('.abre-dois'), copy2 = abre.querySelector('.abre-copy2'), fone = abre.querySelector('.abre-fone');
-    var marca = abre.querySelector('[data-marca]'), trilha = abre.querySelector('[data-trilha]'), luz = abre.querySelector('.abre-luz');
+    var DESVIO = { bolo: -.12, carro: -.14, bolsa: -.16, casa: -.16 }; // no computador a cena diminui e vai para a esquerda, para caber o celular (igual ao CSS)
+    var cine = abre.querySelector('[data-cine]'), tela = abre.querySelector('[data-abre-tela]');
+    var marca = abre.querySelector('[data-marca]'), trilha = abre.querySelector('[data-trilha]');
     var tomadas = Array.prototype.slice.call(abre.querySelectorAll('[data-tomada]'));
     var idas = Array.prototype.slice.call(abre.querySelectorAll('[data-ir]'));
+    var convs = tomadas.map(function (x) { return abre.querySelector('[data-conv="' + x.dataset.tomada + '"]'); });
+    var passos = convs.map(function (c) { return Array.prototype.slice.call(c.querySelectorAll('[data-de]')).map(function (e) { return { e: e, de: +e.dataset.de, ate: +(e.dataset.ate || 999), on: false }; }); });
+    var duras = convs.map(function (c) { return +c.dataset.dura; });
     var parar = abre.querySelector('[data-cine-pausa]'), pararT = parar.querySelector('span');
-    var altura = 0, mede = function () { cine.style.height = ''; altura = cine.offsetHeight; };
-    var agora = 0, rodando = !economia, naTela = false, abreRaf = 0;
+    var etiqueta = marca.querySelector('.marca-n'), larga = 0, limite = 0, chao = 0;
+    var agora = 0, tempo = 0, ultimo = 0, rodando = true, naTela = false, abreRaf = 0;
     abre.classList.add('viva'); trilha.hidden = false;
     var filmeDe = function (i) { return tomadas[i].querySelector('video'); };
     var carrega = function (i) {
@@ -950,71 +1008,71 @@ var EN_EXTRA = {
       return v;
     };
     var toca = function () {
-      if (!rodando || !naTela) return;
+      if (economia || !rodando || !naTela) return;
       var p = carrega(agora).play(); if (p) p.catch(function () {});
-      carrega((agora + 1) % tomadas.length);
     };
-    var vai = function (i) {
-      var antes = filmeDe(agora), nome = tomadas[i].dataset.tomada;
-      agora = i;
-      tomadas.forEach(function (x, n) { x.classList.toggle('ativa', n === i); });
-      idas.forEach(function (b, n) { if (n === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); b.querySelector('i').style.transform = n < i ? 'scaleX(1)' : 'scaleX(0)'; });
-      abre.querySelectorAll('[data-nome], [data-fala], [data-teclas]').forEach(function (x) { x.hidden = (x.dataset.nome || x.dataset.fala || x.dataset.teclas) !== nome; });
-      if (rodando) { var v = carrega(i); if (v.readyState) v.currentTime = 0; }
-      setTimeout(function () { if (filmeDe(agora) !== antes) antes.pause(); }, 700);
-      marca.classList.remove('entra'); void marca.offsetWidth; marca.classList.add('entra');
-      toca();
-    };
-    tomadas.forEach(function (x, i) {
-      var v = filmeDe(i);
-      v.addEventListener('playing', function () { v.classList.add('pronto'); });
-      v.addEventListener('ended', function () { if (i === agora) vai((i + 1) % tomadas.length); });
-    });
-    var cobre = function (W, H, nome, tempo, e) {
-      // A foto cobre a caixa (object-fit: cover): converte a fração do quadro em pontos da caixa
-      var m = estreita.matches, aw = m ? 720 : 1920, ah = m ? 864 : 1080, s = Math.max(W / aw, H / ah), k = RASTRO[nome];
-      var pos = lim(tempo * 5, 0, k.length - 1), a = Math.floor(pos), b = Math.min(k.length - 1, a + 1), f = pos - a;
-      var oy = m ? .5 : .6;
-      return [0, 1, 2, 3].map(function (j) {
-        var v = k[a][j] + (k[b][j] - k[a][j]) * f;
-        if (j % 2) return (H - ah * s) * oy + v * ah * s;
-        if (m) v = (v - CORTE[nome]) / .46875;
-        return (W - aw * s) * .5 + v * aw * s + (m ? 0 : DESVIO[nome] * W * (1 - e));
+    var conversa = function () {
+      passos[agora].forEach(function (s) {
+        var on = tempo >= s.de && tempo < s.ate;
+        if (on === s.on) return;
+        s.on = on; s.e.classList.toggle('on', on);
+        if (on && s.e.tagName === 'IMG') tela.dataset.modo = 'painel' in s.e.dataset ? 'painel' : 'keys';
       });
     };
-    var quadro = function () {
-      var p = rolado(abre), W = fixo.clientWidth, H = fixo.clientHeight, m = estreita.matches;
-      var e = macio(parte(p, .1, .6)), base = fixo.getBoundingClientRect(), v = vaga.getBoundingClientRect();
-      // O celular sobe junto: a conta usa a posição final dele, sem o deslocamento da entrada
-      var sobe = (1 - macio(parte(p, .22, .6))) * H * .5;
-      var x = (v.left - base.left) * e, y = (v.top - base.top - (fone._y || 0)) * e;
-      var H0 = altura, w = W + (v.width - W) * e, alt = H0 + (v.height - H0) * e;
-      fone.style.transform = 'translateY(' + sobe.toFixed(1) + 'px)'; fone._y = sobe;
-      cine.style.cssText = 'left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + w.toFixed(1) + 'px;height:' + alt.toFixed(1) + 'px;border-radius:' + (e * 15).toFixed(1) + 'px;--e:' + (1 - e).toFixed(4);
-      luz.style.opacity = (1 - e).toFixed(3);
-      var some = 1 - parte(p, .06, .24);
-      um.style.opacity = some.toFixed(3); um.style.transform = 'translateY(' + ((some - 1) * 90).toFixed(1) + 'px)'; um.style.visibility = some ? '' : 'hidden';
-      dois.style.opacity = parte(p, .22, .42).toFixed(3);
-      var c = macio(parte(p, .46, .68)); copy2.style.opacity = c.toFixed(3); copy2.style.transform = 'translateY(' + ((1 - c) * 50).toFixed(1) + 'px)';
-      var nome = tomadas[agora].dataset.tomada, f = filmeDe(agora), t = f.currentTime || 0;
-      var r = cobre(w, alt, nome, t, e), folga = m ? 6 : 14, x0 = lim(r[0] - folga, 14, w), x1 = lim(r[2] + folga, 0, w - 14);
-      marca.style.cssText = 'left:' + x0.toFixed(1) + 'px;top:' + (r[1] - folga).toFixed(1) + 'px;width:' + (x1 - x0).toFixed(1) + 'px;height:' + (r[3] - r[1] + folga * 2).toFixed(1) + 'px;opacity:' + (1 - parte(p, .1, .26)).toFixed(3);
-      if (f.duration) idas[agora].querySelector('i').style.transform = 'scaleX(' + (t / f.duration).toFixed(3) + ')';
+    var mede = function () { larga = etiqueta.offsetWidth; limite = estreita.matches ? cine.clientWidth - 14 : abre.querySelector('.abre-fone').getBoundingClientRect().left - 18; chao = estreita.matches ? 9999 : trilha.getBoundingClientRect().top - abre.getBoundingClientRect().top - 38; };
+    window.addEventListener('resize', mede);
+    var vai = function (i) {
+      var antes = filmeDe(agora), nome = tomadas[i].dataset.tomada;
+      passos[agora].forEach(function (s) { s.on = false; s.e.classList.remove('on'); });
+      agora = i; tempo = 0;
+      tomadas.forEach(function (x, n) { x.classList.toggle('ativa', n === i); convs[n].hidden = n !== i; });
+      idas.forEach(function (b, n) { if (n === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); b.querySelector('i').style.transform = n < i ? 'scaleX(1)' : 'scaleX(0)'; });
+      marca.querySelectorAll('[data-nome]').forEach(function (x) { x.hidden = x.dataset.nome !== nome; });
+      mede();
+      if (!economia) { var v = carrega(i); if (v.readyState) v.currentTime = 0; }
+      setTimeout(function () { if (filmeDe(agora) !== antes) antes.pause(); }, 700);
+      marca.classList.remove('entra'); void marca.offsetWidth; marca.classList.add('entra');
+      convs[(i + 1) % convs.length].querySelectorAll('img').forEach(function (g) { g.loading = 'eager'; });
+      conversa(); toca();
+    };
+    tomadas.forEach(function (x, i) { var v = filmeDe(i); v.addEventListener('playing', function () { v.classList.add('pronto'); }); });
+    var cobre = function (W, H, nome, andou) {
+      // O filme cobre a caixa (object-fit: cover): converte a fração do quadro em pontos da caixa
+      var m = estreita.matches, aw = m ? 720 : 1920, ah = m ? 864 : 1080, s = Math.max(W / aw, H / ah), k = RASTRO[nome];
+      var pos = lim(andou, 0, 1) * (k.length - 1), a = Math.floor(pos), b = Math.min(k.length - 1, a + 1), f = pos - a;
+      return [0, 1, 2, 3].map(function (j) {
+        var v = k[a][j] + (k[b][j] - k[a][j]) * f;
+        var z = m ? 1 : nome === 'carro' ? .8 : .85;
+        if (j % 2) return H - (H - ((H - ah * s) * (m ? .5 : .6) + v * ah * s)) * z;
+        if (m) v = (v - CORTE[nome]) / .46875;
+        return W * .5 + ((W - aw * s) * .5 + v * aw * s - W * .5) * z + (m ? 0 : DESVIO[nome] * W);
+      });
+    };
+    var quadro = function (ms) {
+      var passou = Math.min(.1, (ms - (ultimo || ms)) / 1000); ultimo = ms;
+      if (rodando) tempo += passou;
+      if (tempo >= duras[agora]) vai((agora + 1) % tomadas.length);
+      conversa();
+      var f = filmeDe(agora), W = cine.clientWidth, H = cine.clientHeight, folga = estreita.matches ? 6 : 14;
+      var r = cobre(W, H, tomadas[agora].dataset.tomada, f.duration ? f.currentTime / f.duration : 0);
+      var x0 = lim(r[0] - folga, 14, W), x1 = lim(r[2] + folga, 0, limite), y0 = Math.max(r[1] - folga, estreita.matches ? 86 : 78), y1 = Math.min(r[3] + folga, chao);
+      marca.style.cssText = 'left:' + x0.toFixed(1) + 'px;top:' + y0.toFixed(1) + 'px;width:' + (x1 - x0).toFixed(1) + 'px;height:' + (y1 - y0).toFixed(1) + 'px';
+      etiqueta.style.left = (estreita.matches ? Math.min(10, limite - x0 - larga) : x1 - x0 - larga - 34).toFixed(1) + 'px';
+      idas[agora].querySelector('i').style.transform = 'scaleX(' + lim(tempo / duras[agora], 0, 1).toFixed(3) + ')';
       abreRaf = requestAnimationFrame(quadro);
     };
     idas.forEach(function (b, i) { b.addEventListener('click', function () { vai(i); }); });
     parar.addEventListener('click', function () {
-      rodando = !rodando; parar.setAttribute('aria-pressed', String(!rodando));
+      rodando = !rodando; parar.setAttribute('aria-pressed', String(!rodando)); abre.classList.toggle('parada', !rodando);
       pararT.dataset.i18n = rodando ? 'demo.pause' : 'demo.play'; pararT.textContent = tr(pararT.dataset.i18n);
       if (rodando) toca(); else filmeDe(agora).pause();
     });
-    marca.classList.add('entra');
-    window.addEventListener('resize', mede); mede();
-    whileSeen(abre, function () { naTela = true; toca(); abreRaf = requestAnimationFrame(quadro); },
+    vai(0);
+    whileSeen(abre, function () { if (naTela) return; naTela = true; ultimo = 0; toca(); abreRaf = requestAnimationFrame(quadro); },
       function () { naTela = false; cancelAnimationFrame(abreRaf); filmeDe(agora).pause(); });
   }
 
-  // ── Muse: a cada trecho da rolagem, um pedido; a câmera chega perto do buquê a partir do terceiro ──
+  // ── Muse: a cada trecho da rolagem, um pedido; a câmera chega perto do buquê no segundo e no terceiro ──
   var museEl = document.querySelector('[data-muse]');
   if (museEl && !still) {
     var falas = Array.prototype.slice.call(museEl.querySelectorAll('[data-ms-cena]'));
@@ -1036,7 +1094,7 @@ var EN_EXTRA = {
         falas.forEach(function (f, n) { f.classList.toggle('ativa', n === i); f.classList.toggle('foi', n < i); });
         indo.forEach(function (b, n) { if (n === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
         var fila = indo[i].closest('ul'); fila.scrollTo({ left: indo[i].parentNode.offsetLeft - fila.clientWidth / 2 + indo[i].offsetWidth / 2, behavior: 'smooth' });
-        var q = i >= 2;
+        var q = i === 1 || i === 2;
         if (q !== perto) { perto = q; museEl.classList.toggle('perto', q); if (q) { if (vb.readyState) vb.currentTime = 0; liga(vb); } else liga(va); }
       }
       museRaf = requestAnimationFrame(olha);
