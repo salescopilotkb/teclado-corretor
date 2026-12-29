@@ -9,7 +9,7 @@ nome (até 30), descrição curta (até 80) e descrição completa (até 4.000).
 números de clientes enquanto não forem decididos.
 
 Imagens (as mesmas para todos os idiomas, em `store/google-play/`): `icon-512.png`,
-`feature-graphic-1024x500.png` e `screenshots/` (6 capturas, nesta ordem).
+`feature-graphic-1024x500.png` e `screenshots-2.0/` (8 capturas, nesta ordem; `screenshots/` são as antigas).
 
 ---
 
@@ -40,9 +40,10 @@ HOW IT WORKS
 WHAT YOU GET
 • Products: your catalog with photos, price and description. One tap puts the product card in the chat.
 • Shortcuts: ready-made replies as text, audio and links — payment, hours, delivery, returns.
-• Files: photos, videos and audio organized in folders, ready to send.
+• Locker: photos, videos, audio and files organized in folders, ready to send.
 • Customers (CRM): every customer at a stage of the sale, with notes and tags.
 • Calendar: visits, meetings and follow-ups without leaving the keyboard.
+• Teams: choose which shortcuts, appointments and customers your team sees.
 • Translation: write in your language and send it translated. Translation runs on your phone.
 • An everyday keyboard: spell check and word suggestions in English, Spanish and Portuguese.
 
@@ -50,7 +51,7 @@ MADE FOR YOUR INDUSTRY
 Pick your industry — retail, real estate, insurance, restaurants, beauty, vehicles, law firms or any other business — and KEYCON adapts product fields and sales stages.
 
 YOUR TYPING STAYS ON YOUR PHONE
-What you type is processed only on your phone to correct words and suggest the next ones. It is never stored or sent. Your products, shortcuts, customers and calendar are stored on the device. We never sell your data.
+What you type is processed only on your phone to correct words and suggest the next ones. It is never stored or sent. Your products, shortcuts, customers and calendar stay on your phone, with a private cloud copy so you get them back when you change phones. We never sell your data.
 
 Available in English, Spanish and Portuguese.
 
@@ -86,9 +87,10 @@ CÓMO FUNCIONA
 LO QUE OBTIENES
 • Productos: tu catálogo con fotos, precio y descripción. Un toque pone la ficha del producto en la conversación.
 • Atajos: respuestas listas en texto, audio y enlace — pago, horario, entrega, cambios.
-• Archivos: fotos, videos y audios organizados en carpetas, listos para enviar.
+• Locker: fotos, videos, audios y archivos organizados en carpetas, listos para enviar.
 • Clientes (CRM): cada cliente en una etapa de la venta, con notas y etiquetas.
 • Agenda: visitas, reuniones y seguimientos sin salir del teclado.
+• Equipos: elige qué atajos, citas y clientes ve tu equipo.
 • Traducción: escribe en tu idioma y envíalo traducido. La traducción funciona en el propio celular.
 • Un teclado para todo el día: corrector ortográfico y sugerencias de palabras en español, inglés y portugués.
 
@@ -96,7 +98,7 @@ A LA MEDIDA DE TU RUBRO
 Elige tu rubro — tienda, inmobiliaria, seguros, restaurante, belleza, vehículos, abogados o cualquier otro negocio — y KEYCON ajusta los campos de los productos y las etapas de la venta.
 
 LO QUE ESCRIBES SE QUEDA EN TU CELULAR
-Lo que escribes se procesa solo en el celular, para corregir palabras y sugerir las siguientes. Nunca se guarda ni se envía. Tus productos, atajos, clientes y agenda se guardan en el dispositivo. Nunca vendemos tus datos.
+Lo que escribes se procesa solo en el celular, para corregir palabras y sugerir las siguientes. Nunca se guarda ni se envía. Tus productos, atajos, clientes y agenda quedan en tu celular, con una copia privada en la nube para recuperarlos si cambias de equipo. Nunca vendemos tus datos.
 
 Disponible en español, inglés y portugués.
 
@@ -132,9 +134,10 @@ COMO FUNCIONA
 O QUE VOCÊ TEM
 • Produtos: seu catálogo com fotos, preço e descrição. Um toque coloca a ficha do produto na conversa.
 • Atalhos: respostas prontas em texto, áudio e link — pagamento, horário, entrega, trocas.
-• Arquivos: fotos, vídeos e áudios organizados em pastas, prontos para enviar.
+• Locker: fotos, vídeos, áudios e arquivos organizados em pastas, prontos para enviar.
 • Clientes (CRM): cada cliente numa etapa da venda, com anotações e etiquetas.
 • Agenda: visitas, reuniões e retornos sem sair do teclado.
+• Equipes: escolha quais atalhos, compromissos e clientes a sua equipe vê.
 • Tradução: escreva no seu idioma e envie traduzido. A tradução roda no próprio celular.
 • Um teclado para o dia todo: corretor ortográfico e sugestões de palavras em português, inglês e espanhol.
 
@@ -142,7 +145,7 @@ DO JEITO DO SEU RAMO
 Escolha seu ramo — loja, imobiliária, seguros, restaurante, beleza, veículos, advocacia ou qualquer outro negócio — e o KEYCON ajusta os campos dos produtos e as etapas da venda.
 
 O QUE VOCÊ DIGITA FICA NO SEU CELULAR
-O que você digita é processado só no celular, para corrigir palavras e sugerir as próximas. Nunca é guardado nem enviado. Seus produtos, atalhos, clientes e agenda ficam guardados no aparelho. Nós nunca vendemos seus dados.
+O que você digita é processado só no celular, para corrigir palavras e sugerir as próximas. Nunca é guardado nem enviado. Seus produtos, atalhos, clientes e agenda ficam no celular, com uma cópia privada na nuvem para voltarem se você trocar de aparelho. Nós nunca vendemos seus dados.
 
 Disponível em português, inglês e espanhol.
 
@@ -150,6 +153,44 @@ O KEYCON não é afiliado ao WhatsApp nem à Meta.
 ```
 
 ---
+
+## Notas da versão 2.0 (cole os 3 blocos juntos no campo da versão)
+
+```
+<en-US>
+KEYCON 2.0 has a new look and works better for teams.
+
+• New keyboard design, with a named menu and glass keys
+• New home screen for Locker, Teams and Products
+• Calendar with Private and Team tabs
+• The main account chooses which shortcuts, appointments and customers the team sees
+• Connect Muse, Meta's assistant, to create items by message
+• Audio goes out as a voice message
+• New annual plans
+</en-US>
+<es-US>
+KEYCON 2.0 tiene un nuevo diseño y funciona mejor para equipos.
+
+• Teclado renovado, con menú con nombres y teclas de vidrio
+• Nuevo inicio con Locker, Equipos y Productos
+• Agenda con pestañas Privada y Del equipo
+• La cuenta principal elige qué atajos, citas y clientes ve el equipo
+• Conecta Muse, el asistente de Meta, para crear elementos por mensaje
+• El audio se envía como mensaje de voz
+• Nuevos planes anuales
+</es-US>
+<pt-BR>
+O KEYCON 2.0 tem visual novo e funciona melhor para equipes.
+
+• Teclado renovado, com menu com nomes e teclas de vidro
+• Novo início com Locker, Equipes e Produtos
+• Agenda com as abas Privada e Da equipe
+• A conta principal escolhe quais atalhos, compromissos e clientes a equipe vê
+• Conecte o Muse, o assistente oficial da Meta, para criar itens por mensagem
+• O áudio sai como mensagem de voz
+• Novos planos anuais
+</pt-BR>
+```
 
 ## Notas da versão 1.0.40 (cole os 3 blocos juntos no campo da versão)
 

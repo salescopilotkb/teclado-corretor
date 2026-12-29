@@ -8,7 +8,7 @@
  */
 export const REVENUECAT_KEYS = {
   /** App Store (começa com appl_) */
-  ios: '',
+  ios: 'appl_cXTfxIYvEKRQNLLcMDZlwkCoURV',
   /** Google Play (começa com goog_) */
   android: 'goog_huZNdDYfzXLuAUlmKHwbJNQuRMc',
 };
